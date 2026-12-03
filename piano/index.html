@@ -27,9 +27,27 @@
   </header>
   <h1 class="brand">mõd<i>Keys</i></h1>
   <p class="lede">Watch a tune, then play it on your piano. mõdKeys listens and waits for each note.</p>
-  <a class="freeplay" href="#free"><span class="fp-keys" aria-hidden="true"></span><span><b>Free play</b><br>Just play the piano on the screen</span></a>
-  <h2 class="shelf-h">Tunes</h2>
-  <ol id="tunes" class="tunes"></ol>
+  <div class="starts">
+    <a class="freeplay" href="#free"><span class="fp-keys" aria-hidden="true"></span><span><b>Free play</b><br>Play the piano on the screen, or with your computer keys</span></a>
+    <a class="freeplay" href="#scales"><span class="fp-keys scl" aria-hidden="true"></span><span><b>Scales</b><br>Every scale from mõdRïff, shown on the keys</span></a>
+  </div>
+  <p class="lede small">Every tune has levels: 1 the tune, 2 with a bass note, 3 with a moving bass, 4 full piano.</p>
+  <div id="tunes"></div>
+  <section class="charts" aria-labelledby="charts-h">
+    <h2 class="shelf-h" id="charts-h">iReal Pro charts</h2>
+    <p class="hint">Chord charts play as chords in the right hand, with the same four levels. Charts you have added to mõdRïff on this device show up here too.</p>
+    <ol id="charts" class="tunes"></ol>
+    <details id="add-charts" class="add">
+      <summary>Add charts from iReal Pro</summary>
+      <p>In iReal Pro, open a song or playlist, tap Share, and choose <b>Copy link</b> (or save it as an HTML file). Paste the link here, or pick the file.</p>
+      <textarea id="chart-text" rows="3" placeholder="irealb://…" spellcheck="false" autocapitalize="off"></textarea>
+      <div class="row">
+        <button id="chart-add" class="mode main"><span class="lbl">Add</span></button>
+        <label class="seg file">Choose a file…<input id="chart-file" type="file" accept=".html,.htm,.txt,text/html,text/plain"></label>
+      </div>
+      <p id="chart-msg" class="say" aria-live="polite"></p>
+    </details>
+  </section>
   <footer class="foot">Tunes are public domain, arranged for mõdKeys. Piano: Salamander Grand (CC-BY). Your stars stay on this device.
     <br>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdScore</a> · <a href="../playground/">Music Playground</a></footer>
 </main>
@@ -41,11 +59,19 @@
     <h1 class="bar-title">Free play</h1>
     <button id="free-names" class="seg" aria-pressed="false">Note names</button>
   </header>
+  <div class="scalebar" id="scalebar">
+    <label class="pick"><span>Key</span><select id="sc-root"></select></label>
+    <label class="pick wide"><span>Scale</span><select id="sc-type"></select></label>
+    <button id="sc-hear" class="seg" disabled>Hear it</button>
+    <a id="sc-play" class="seg" aria-disabled="true">Play it ›</a>
+  </div>
+  <p id="sc-notes" class="sc-notes" aria-live="polite"></p>
   <div class="free-stage"><div id="free-note" class="free-note" aria-live="polite">Play!</div></div>
   <div class="row center">
     <button id="free-down" class="seg">‹ Lower</button>
     <button id="free-up" class="seg">Higher ›</button>
   </div>
+  <p id="type-hint" class="hint center-t" hidden>Computer keys play too: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> … and <kbd>Z</kbd> <kbd>X</kbd> move an octave.</p>
   <div id="free-kb" class="kb big"></div>
 </main>
 
@@ -57,6 +83,10 @@
     <span id="best"></span>
   </header>
 
+  <div class="levelrow">
+    <div id="levels" class="levels" role="group" aria-label="Level"></div>
+    <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
+  </div>
   <div class="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
@@ -67,7 +97,6 @@
       <span id="beatdot" class="beatdot" aria-hidden="true"></span>
     </div>
     <div class="opts">
-      <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
       <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
       <button id="speed" class="seg"></button>
       <button id="names" class="seg" aria-pressed="false">Note names</button>
@@ -95,6 +124,7 @@
 <script src="../score/lib/vexflow.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/music.js"></script>
+<script src="js/ireal.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/keyboard.js"></script>

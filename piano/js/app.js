@@ -14,7 +14,33 @@
   var prefs = store.get("mk_prefs", { input: "mic", names: false, speed: 1 });
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function starsRow(n, cls) { var d = el("span", "stars " + (cls || "")); d.setAttribute("aria-label", n + " of 5 stars"); for (var i = 1; i <= 5; i++) d.appendChild(el("i", i <= n ? "on" : "", "★")); return d; }
-  function bestOf(id) { var p = progress[id] || {}; return Math.max(p.rh || 0, p.lh || 0, p.both || 0); }
+  // progress: {songId: {L1: stars, L2: stars, "L2-rh": stars, ...}}. Before levels
+  // it was {rh, lh, both}: the right hand alone was the tune, both hands level 2.
+  Object.keys(progress).forEach(function (id) {
+    var p = progress[id]; if (!p || !("rh" in p || "lh" in p || "both" in p)) return;
+    var q = {}; if (p.rh) q.L1 = p.rh; if (p.both) q.L2 = p.both; if (p.lh) q["L2-lh"] = p.lh; progress[id] = q;
+  });
+  store.set("mk_progress", progress);
+  function bestOf(id) { var p = progress[id] || {}, b = 0; for (var k in p) b = Math.max(b, p[k] || 0); return b; }
+  function topLevel(id) { var p = progress[id] || {}, top = 0; for (var k in p) { var m = /^L(\d)$/.exec(k); if (m && p[k] > 0) top = Math.max(top, +m[1]); } return top; }
+
+  // ── iReal Pro charts: the ones added here, and mõdRïff's on this device
+  function chartList() {
+    var mine = store.get("mk_charts", []), theirs = store.get("modo-ireal-songs", []), seen = {}, out = [];
+    [[mine, false], [theirs, true]].forEach(function (pair) {
+      (Array.isArray(pair[0]) ? pair[0] : []).forEach(function (st) {
+        try { var s = MKIReal.toSong(st, MK); if (seen[s.id]) return; seen[s.id] = 1; s.fromRiff = pair[1]; s.stored = st; out.push(s); } catch (e) {}
+      });
+    });
+    return out.sort(function (a, b) { return a.title.localeCompare(b.title); });
+  }
+  function findSong(id) {
+    var s = SONGS.filter(function (x) { return x.id === id; })[0]; if (s) return s;
+    s = chartList().filter(function (x) { return x.id === id; })[0]; if (s) return s;
+    var m = /^scale-([A-G](?:b|s)?)-(\w+)$/.exec(id);
+    if (m) { var sc = MK.SCALES.filter(function (x) { return x.id === m[2]; })[0], r = m[1].replace(/s$/, "#"); if (sc && MK.ROOTS.indexOf(r) >= 0) { var sg = MK.scaleSong(r, sc); sg.id = id; return sg; } }
+    return null;
+  }
   function pretty(n) { return n.replace("#", "♯").replace(/([A-G])b/, "$1♭"); }
 
   // ───────────── MIDI (laptops and Android with a cable; Safari has none) ─────────────
@@ -39,52 +65,179 @@
   var route = { name: "" };
   function go() {
     leave();
-    var h = location.hash.replace(/^#/, "");
-    if (h === "free") showFree();
-    else if (/^song-/.test(h) && SONGS.some(function (s) { return "song-" + s.id === h; })) showSong(h.slice(5));
+    var h = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (h === "free" || h === "scales") showFree(h === "scales");
+    else if (/^song-/.test(h) && findSong(h.slice(5))) showSong(h.slice(5));
     else showShelf();
-    window.scrollTo(0, 0);
+    if (h !== "scales") window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", go);
-  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; }
+  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; typingTo(); }
 
   // ───────────── shelf ─────────────
+  var TINT = ["var(--nC)", "var(--nD)", "var(--nE)", "var(--nF)", "var(--nG)", "var(--nA)", "var(--nB)"];
+  function tile(s, i, extra) {
+    var li = el("li"), a = el("a", "tune"); a.href = "#song-" + s.id;
+    a.style.setProperty("--tint", TINT[i % 7]);
+    a.appendChild(el("span", "staffy"));
+    a.appendChild(el("span", "tt", s.title));
+    a.appendChild(el("span", "by", s.by));
+    var top = topLevel(s.id), foot = el("span", "tfoot");
+    if (top) { foot.appendChild(el("span", "lvl", "Level " + top)); foot.appendChild(starsRow((progress[s.id] || {})["L" + top] || 0)); }
+    else foot.appendChild(el("span", "lvl new", MK.levels(s).length > 1 ? MK.levels(s).length + " levels" : "New"));
+    a.appendChild(foot); li.appendChild(a);
+    if (extra) extra(li);
+    return li;
+  }
   function showShelf() {
     show("shelf");
-    var u = MK.unlocked(progress, SONGS), list = $("#tunes"); list.innerHTML = "";
-    SONGS.forEach(function (s, i) {
-      var open = u[s.id].open, li = el("li");
-      var a = el(open ? "a" : "div", "tune" + (open ? "" : " locked")); if (open) a.href = "#song-" + s.id;
-      a.style.setProperty("--tint", ["var(--nC)", "var(--nD)", "var(--nE)", "var(--nF)", "var(--nG)", "var(--nA)", "var(--nB)"][i % 7]);
-      a.appendChild(el("span", "staffy"));
-      a.appendChild(el("span", "tt", s.title));
-      a.appendChild(el("span", "by", s.by + (s.lh ? " · two hands" : "")));
-      if (open) a.appendChild(starsRow(bestOf(s.id)));
-      else a.appendChild(el("span", "lock", "Earn a star on " + SONGS[i - 1].title + " to open"));
-      li.appendChild(a); list.appendChild(li);
+    var box = $("#tunes"); box.innerHTML = "";
+    var n = 0;
+    Object.keys(SONGS.GROUPS).forEach(function (g) {
+      var list = SONGS.filter(function (s) { return s.group === g; }); if (!list.length) return;
+      box.appendChild(el("h2", "shelf-h", SONGS.GROUPS[g]));
+      var ol = el("ol", "tunes"); list.forEach(function (s) { ol.appendChild(tile(s, n++)); }); box.appendChild(ol);
     });
-    var total = SONGS.reduce(function (t, s) { return t + bestOf(s.id); }, 0);
-    $("#total").textContent = total ? total + " of " + SONGS.length * 5 + " stars" : "";
+    renderCharts();
+    var total = 0; for (var id in progress) for (var k in progress[id]) if (/^L\d$/.test(k)) total += progress[id][k] || 0;
+    $("#total").textContent = total ? "★ " + total : "";
   }
+  function renderCharts() {
+    var ol = $("#charts"); ol.innerHTML = "";
+    var list = chartList();
+    list.forEach(function (s, i) {
+      ol.appendChild(tile(s, i + 3, function (li) {
+        if (s.fromRiff) { li.querySelector(".by").textContent += " · in mõdRïff"; return; }
+        var x = el("button", "del", "×"); x.setAttribute("aria-label", "Remove " + s.title);
+        x.onclick = function () {
+          var mine = store.get("mk_charts", []).filter(function (st) { return MKIReal.chartId(st) !== s.id; });
+          store.set("mk_charts", mine); renderCharts();
+        };
+        li.appendChild(x);
+      }));
+    });
+    $("#add-charts").open = !list.length && $("#add-charts").open;
+    ol.hidden = !list.length;
+  }
+  function addCharts(text) {
+    var r = MKIReal.read(text), msg = $("#chart-msg");
+    if (!r.charts.length) {
+      msg.className = "say warn";
+      msg.textContent = r.old ? "That is iReal Pro's older irealbook:// format. Share it again as an irealb:// link." : "No iReal Pro chart in that. Paste a link that starts with irealb://";
+      return;
+    }
+    var mine = store.get("mk_charts", []), ids = mine.map(MKIReal.chartId), added = 0;
+    r.charts.forEach(function (st) { var id = MKIReal.chartId(st), at = ids.indexOf(id); if (at >= 0) mine[at] = st; else { mine.push(st); ids.push(id); } added++; });
+    store.set("mk_charts", mine);
+    msg.className = "say good";
+    msg.textContent = "Added " + added + " chart" + (added > 1 ? "s" : "") + (r.failed ? " (" + r.failed + " could not be read)" : "") + ".";
+    $("#chart-text").value = "";
+    renderCharts();
+  }
+  $("#chart-add").onclick = function () { addCharts($("#chart-text").value); };
+  $("#chart-text").addEventListener("paste", function () { var t = this; setTimeout(function () { if (/irealb:\/\//.test(t.value)) addCharts(t.value); }, 0); });
+  $("#chart-file").onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var rd = new FileReader(); rd.onload = function () { addCharts(String(rd.result || "")); }; rd.readAsText(f);
+    this.value = "";
+  };
 
-  // ───────────── free play ─────────────
+  // ───────────── free play and scales ─────────────
   var freeKb = null, freeBase = 48, freeVoices = {};
   function freeSpan() { return window.innerWidth >= 900 ? 24 : window.innerWidth >= 600 ? 19 : 12; }
-  function showFree() {
+  function freeNote(m) { $("#free-note").textContent = pretty(MK.name(m).replace(/-?\d+$/, "")) ; $("#free-note").style.color = MKKeyboard.colourOf(m); }
+  function showFree(scales) {
     show("free");
     if (!freeKb) freeKb = new MKKeyboard($("#free-kb"), {
-      onPress: function (m) { MKSound.init(); MKSound.load(m, m); freeVoices[m] = MKSound.down(m); $("#free-note").textContent = pretty(MK.name(m)); $("#free-note").style.color = MKKeyboard.colourOf(m); },
+      onPress: function (m) { MKSound.init(); MKSound.load(m, m); if (freeVoices[m]) MKSound.up(freeVoices[m]); freeVoices[m] = MKSound.down(m); freeNote(m); },
       onRelease: function (m) { MKSound.up(freeVoices[m]); delete freeVoices[m]; }
     });
     freeKb.range(freeBase, freeBase + freeSpan()); freeKb.labels(prefs.names);
     $("#free-names").setAttribute("aria-pressed", prefs.names);
     MKSound.init(); MKSound.load(freeBase, freeBase + freeSpan());
-    midiIn.onOn = function (n) { freeKb.flash(n, 300); $("#free-note").textContent = pretty(MK.name(n)); $("#free-note").style.color = MKKeyboard.colourOf(n); };
+    midiIn.onOn = function (n) { freeKb.flash(n, 300); freeNote(n); };
     midiIn.onOff = null;
+    typingTo();
+    showScale();
+    if (scales) $("#scalebar").scrollIntoView({ block: "start" });
   }
   $("#free-down").onclick = function () { if (freeBase > 24) { freeBase -= 12; showFree(); } };
   $("#free-up").onclick = function () { if (freeBase + freeSpan() < 96) { freeBase += 12; showFree(); } };
   $("#free-names").onclick = function () { prefs.names = !prefs.names; store.set("mk_prefs", prefs); freeKb.labels(prefs.names); this.setAttribute("aria-pressed", prefs.names); };
+
+  (function () {
+    var r = $("#sc-root"), t = $("#sc-type");
+    MK.ROOTS.forEach(function (n) { r.add(new Option(pretty(n), n)); });
+    t.add(new Option("Choose a scale…", ""));
+    var g1 = document.createElement("optgroup"); g1.label = "Major, minor and the modes";
+    var g2 = document.createElement("optgroup"); g2.label = "From around the world";
+    MK.SCALES.forEach(function (sc, i) { (i < 12 ? g1 : g2).appendChild(new Option(sc.label, sc.id)); });
+    t.appendChild(g1); t.appendChild(g2);
+    r.value = prefs.scRoot || "C"; t.value = prefs.scType || "";
+    r.onchange = t.onchange = function () { prefs.scRoot = r.value; prefs.scType = t.value; store.set("mk_prefs", prefs); showScale(); this.blur(); };   // so letter keys go back to the piano
+  })();
+  function curScale() { var id = $("#sc-type").value; return MK.SCALES.filter(function (x) { return x.id === id; })[0] || null; }
+  function showScale() {
+    var sc = curScale(), root = $("#sc-root").value, notes = $("#sc-notes"), play = $("#sc-play");
+    $("#sc-hear").disabled = !sc;
+    play.setAttribute("aria-disabled", !sc);
+    if (!sc) { if (freeKb) freeKb.marks(null); notes.innerHTML = ""; play.removeAttribute("href"); return; }
+    var rpc = MK.pcOf(root), steps = MK.scaleSteps(sc), pcs = steps.map(function (st) { return (rpc + st.semis) % 12; });
+    if (freeKb) freeKb.marks(function (m) { var pc = m % 12; return pc === rpc ? "root" : pcs.indexOf(pc) >= 0 ? "in" : null; });
+    notes.innerHTML = "";
+    steps.forEach(function (st) {
+      var nm = MK.spell(60 + rpc + st.semis, root, st.n).replace(/-?\d+$/, ""), d = el("span", "sn");
+      d.appendChild(el("b", "", pretty(nm))); d.appendChild(el("small", "", st.deg.replace(/b/g, "♭").replace(/#/g, "♯")));
+      d.style.setProperty("--c", MKKeyboard.colourOf(MK.midi(MK.spell(60 + rpc + st.semis, root, st.n))));
+      notes.appendChild(d);
+    });
+    play.href = "#song-scale-" + root.replace("#", "s") + "-" + sc.id;
+  }
+  $("#sc-hear").onclick = function () {
+    var sc = curScale(); if (!sc) return;
+    MKSound.init();
+    var song = MK.scaleSong($("#sc-root").value, sc), ctx = MKSound.ctx(), sp = 0.32, t0 = ctx.currentTime + 0.1, t = 0;
+    MKSound.load(48, 84);
+    song.rh.forEach(function (n) {
+      var m = MK.midi(n[0]), at = t;
+      MKSound.play(m, t0 + at * sp, sp * 1.1, 0.8);
+      setTimeout(function () { if (!freeKb) return; freeKb.flash(m, sp * 900); freeNote(m); }, at * sp * 1000 + 100);
+      t += 1;
+    });
+  };
+
+  // ───────────── computer keys play the piano ─────────────
+  // A row of letters is a piano: A is C, W is C♯, S is D … K is the next C. Z and X
+  // move an octave. Letters show on the keys once the computer keys are used.
+  var CODES = ["KeyA", "KeyW", "KeyS", "KeyE", "KeyD", "KeyF", "KeyT", "KeyG", "KeyY", "KeyH", "KeyU", "KeyJ", "KeyK", "KeyO", "KeyL", "KeyP", "Semicolon", "Quote"];
+  var typing = { base: null, used: false };
+  function activeKb() { return route.name === "free" ? freeKb : route.name === "song" && S ? kb : null; }
+  function typingTo() {
+    var k = activeKb(); if (!k) return;
+    if (route.name === "free") typing.base = freeBase + (freeSpan() >= 19 ? 12 : 0);
+    else { var b = 60; while (b + 12 > k.hi && b - 12 >= k.lo) b -= 12; while (b < k.lo) b += 12; typing.base = b; }
+    k.typeLabels(typing.used ? typing.base : null);
+  }
+  var hint = $("#type-hint");
+  if (window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches) hint.hidden = false;
+  document.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var tg = e.target && e.target.tagName; if (tg === "TEXTAREA" || tg === "INPUT" || tg === "SELECT") return;
+    var k = activeKb(); if (!k || !$("#cheer").hidden) return;
+    if (e.code === "KeyZ" || e.code === "KeyX") {
+      e.preventDefault();
+      var up = e.code === "KeyX";
+      if (route.name === "free") { if (up) $("#free-up").click(); else $("#free-down").click(); }
+      else { var nb = typing.base + (up ? 12 : -12); if (nb + 12 > k.lo && nb <= k.hi) typing.base = nb; }
+      typing.used = true; k.typeLabels(typing.base); return;
+    }
+    var i = CODES.indexOf(e.code); if (i < 0) return;
+    e.preventDefault(); if (e.repeat) return;
+    if (!typing.used) { typing.used = true; k.typeLabels(typing.base); }
+    k.press(typing.base + i, "key-" + e.code);
+  });
+  document.addEventListener("keyup", function (e) { var k = activeKb(); if (k && CODES.indexOf(e.code) >= 0) k.releaseId("key-" + e.code); });
+  window.addEventListener("blur", function () { var k = activeKb(); if (k) CODES.forEach(function (c) { k.releaseId("key-" + c); }); });
 
   // ───────────── a song ─────────────
   var S = null; // the open song's state
@@ -94,47 +247,62 @@
   });
   var staff = new MKStaff($("#staff"));
 
-  function handsFor(pick) { return pick === "both" ? ["rh", "lh"] : [pick]; }
   function showSong(id) {
     show("song");
-    var song = SONGS.filter(function (s) { return s.id === id; })[0];
-    var u = MK.unlocked(progress, SONGS)[id];
-    if (!u.open) { location.hash = "#shelf"; return; }
-    S = { song: song, pick: "rh", mode: null, voices: {}, timers: [] };
+    var song = findSong(id);
+    if (!song) { location.hash = "#shelf"; return; }
+    var lv = MK.levels(song), want = (prefs.lvl || {})[id] || 1;
+    if (!lv.some(function (L) { return L.n === want; })) want = 1;
+    S = { song: song, level: want, hand: "both", mode: null, voices: {}, timers: [] };
     $("#song-title").textContent = song.title;
     $("#song-by").textContent = song.by;
-    renderHands(); renderInputs(); renderSpeed();
-    setHands("rh");
+    renderInputs(); renderSpeed();
+    setLevel(want, "both");
   }
-  function setHands(pick) {
-    S.pick = pick; S.hands = handsFor(pick); S.moms = MK.moments(S.song, S.hands);
+  // The arranged tune for the level, and which hands play it.
+  function setLevel(level, hand) {
+    S.level = level; S.hand = level > 1 ? hand : "both";
+    S.play = MK.arrange(S.song, level);
+    S.hands = !S.play.lh ? ["rh"] : S.hand === "both" ? ["rh", "lh"] : [S.hand];
+    S.key = "L" + level + (S.hand === "both" ? "" : "-" + S.hand);
+    prefs.lvl = prefs.lvl || {}; prefs.lvl[S.song.id] = level; store.set("mk_prefs", prefs);
+    S.moms = MK.moments(S.play, S.hands);
     var lo = 127, hi = 0;
     S.moms.forEach(function (m) { m.midis.forEach(function (x) { lo = Math.min(lo, x); hi = Math.max(hi, x); }); });
     S.lo = lo; S.hi = hi;
-    lo = Math.min(lo - 2, 60 - (pick === "rh" ? 0 : 24)); hi = Math.max(hi + 2, lo + 14);
+    lo = Math.min(lo - 2, S.hands.indexOf("lh") >= 0 ? 48 : 60); hi = Math.max(hi + 2, lo + 14);
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12;
     kb.range(lo, hi); kb.labels(prefs.names); kb.clear();
     MKSound.init(); MKSound.load(lo, hi);
-    staff.set(S.song, S.hands);
-    $("#best").replaceChildren(starsRow((progress[S.song.id] || {})[pick] || 0, "small"));
-    renderHands();
-    say("Tap Watch to hear it first, or Your turn to play it.");
+    staff.set(S.play, S.hands);
+    $("#best").replaceChildren(starsRow((progress[S.song.id] || {})[S.key] || 0, "small"));
+    renderLevels();
+    typingTo();
+    var L = MK.levels(S.song).filter(function (x) { return x.n === level; })[0];
+    say((MK.levels(S.song).length > 1 ? "Level " + level + ": " + L.tip.toLowerCase() + ". " : "") + "Tap Watch to hear it, or Your turn to play.");
   }
-  function renderHands() {
-    var box = $("#hands"); box.innerHTML = "";
-    if (!S.song.lh) { box.hidden = true; return; }
-    box.hidden = false;
-    var u = MK.unlocked(progress, SONGS)[S.song.id].hands;
-    [["rh", "Right hand"], ["lh", "Left hand"], ["both", "Both hands"]].forEach(function (h) {
-      var b = el("button", "seg", h[1]); b.setAttribute("aria-pressed", S.pick === h[0]);
-      if (!u[h[0]]) { b.disabled = true; b.title = "Earn a star with the right hand first"; b.appendChild(el("span", "lk", " 🔒")); }
-      b.onclick = function () { stop(); setHands(h[0]); };
+  function renderLevels() {
+    var box = $("#levels"), lv = MK.levels(S.song); box.innerHTML = "";
+    box.hidden = lv.length < 2;
+    lv.forEach(function (L) {
+      var got = (progress[S.song.id] || {})["L" + L.n] || 0;
+      var b = el("button", "lv"); b.setAttribute("aria-pressed", S.level === L.n); b.title = L.tip;
+      b.appendChild(el("span", "n", String(L.n))); b.appendChild(el("span", "nm", L.name));
+      if (got) b.appendChild(el("span", "got", "★" + got));
+      b.onclick = function () { stop(); setLevel(L.n, S.hand); };
       box.appendChild(b);
+    });
+    var hb = $("#hands"); hb.innerHTML = "";
+    hb.hidden = !S.play.lh;
+    [["both", "Both hands"], ["rh", "Right only"], ["lh", "Left only"]].forEach(function (h) {
+      var b = el("button", "seg", h[1]); b.setAttribute("aria-pressed", S.hand === h[0]);
+      b.onclick = function () { stop(); setLevel(S.level, h[0]); };
+      hb.appendChild(b);
     });
   }
   function renderInputs() {
     var box = $("#inputs"); if (!box || !S) return; box.innerHTML = "";
-    var opts = [["mic", "My piano"], ["screen", "This screen"]];
+    var opts = [["mic", "My piano"], ["screen", typing.used ? "Screen or keys" : "This screen"]];
     if (midiIn.ok) opts.unshift(["midi", "Piano cable"]);
     if (!opts.some(function (o) { return o[0] === prefs.input; })) prefs.input = "mic";
     opts.forEach(function (o) {
@@ -151,7 +319,7 @@
   $("#names").onclick = function () { prefs.names = !prefs.names; store.set("mk_prefs", prefs); kb.labels(prefs.names); this.setAttribute("aria-pressed", prefs.names); };
 
   function say(t, cls) { var s = $("#say"); s.textContent = t; s.className = "say" + (cls ? " " + cls : ""); }
-  function spb() { return 60 / (S.song.tempo * prefs.speed); }
+  function spb() { return 60 / (S.play.tempo * prefs.speed); }
   function later(fn, ms) { var id = setTimeout(fn, ms); S.timers.push(id); return id; }
   function setModeButtons(mode) {
     [["watch", "#watch"], ["turn", "#turn"], ["intime", "#intime"]].forEach(function (p) {
@@ -177,7 +345,7 @@
     if (S.mode === "watch") { stop(); return; }
     stop(); MKSound.init(); S.mode = "watch"; setModeButtons("watch");
     staff.reset(); say("Listen and watch the keys.");
-    var ctx = MKSound.ctx(), t0 = ctx.currentTime + 0.35, sp = spb(), song = S.song, perf0 = performance.now() + 350;
+    var ctx = MKSound.ctx(), t0 = ctx.currentTime + 0.35, sp = spb(), song = S.play, perf0 = performance.now() + 350;
     S.moms.forEach(function (m) {
       var when = t0 + m.t * sp, dur = 0;
       m.refs.forEach(function (r) { var d = r.beats * sp; dur = Math.max(dur, d); r.keys.forEach(function (k) { MKSound.play(k, when, d * 0.92, r.hand === "lh" ? 0.55 : 0.8); }); });
@@ -272,7 +440,7 @@
     withInput(function () {
       if (S.mode !== "intime") return;
       hookInputs();
-      var sp = spb(), count = S.song.time[1] === 8 ? 3 : S.song.time[0], dot = $("#beatdot");
+      var sp = spb(), count = S.play.time[1] === 8 ? Math.max(2, S.play.time[0] / 2) : S.play.time[0], dot = $("#beatdot");
       S.wrong = 0; S.matched = {}; S.marked = {};
       S.start = performance.now() + 500 + count * sp * 1000;
       for (var c = 0; c < count; c++) (function (c) {
@@ -334,17 +502,15 @@
   // ── the end of a tune
   function finish(r, note) {
     r = r || { misses: S.misses, firstTry: S.firstTry, total: S.moms.length };
-    var stars = MK.stars(r), id = S.song.id, before = MK.unlocked(progress, SONGS);
-    var p = progress[id] = progress[id] || {}; var newBest = stars > (p[S.pick] || 0);
-    p[S.pick] = Math.max(p[S.pick] || 0, stars); store.set("mk_progress", progress);
-    var after = MK.unlocked(progress, SONGS), opened = SONGS.filter(function (s) { return after[s.id].open && !before[s.id].open; });
-    var handsOpened = S.pick === "rh" && S.song.lh && !before[id].hands.lh && after[id].hands.lh;
+    var stars = MK.stars(r), id = S.song.id;
+    var p = progress[id] = progress[id] || {}; var newBest = stars > (p[S.key] || 0);
+    p[S.key] = Math.max(p[S.key] || 0, stars); store.set("mk_progress", progress);
     stop();
-    celebrate(stars, r, note, opened[0], handsOpened, newBest);
-    $("#best").replaceChildren(starsRow(p[S.pick], "small")); renderHands();
+    celebrate(stars, r, note, newBest);
+    $("#best").replaceChildren(starsRow(p[S.key], "small")); renderLevels();
   }
   var CHEER = { 5: "Perfect!", 4: "Brilliant!", 3: "Great playing!", 2: "Nice work!", 1: "You finished it!" };
-  function celebrate(stars, r, note, opened, handsOpened, newBest) {
+  function celebrate(stars, r, note, newBest) {
     var box = $("#cheer"); box.hidden = false;
     $("#cheer-title").textContent = CHEER[stars];
     var st = $("#cheer-stars"); st.innerHTML = "";
@@ -353,12 +519,19 @@
     lines.push(r.misses === 0 ? "Every note right." : r.misses === 1 ? "Just one slip." : r.misses + " slips, and you kept going.");
     if (note) lines.push(note);
     if (newBest && stars < 5) lines.push("Your best yet on this one.");
-    if (handsOpened) lines.push("The left hand and both hands are open now.");
-    if (opened) lines.push("New tune: " + opened.title + "!");
+    var lv = MK.levels(S.song), up = lv.filter(function (L) { return L.n === S.level + 1; })[0];
+    if (stars >= 4 && up && S.hand === "both") lines.push("Ready for level " + up.n + ", " + up.name.replace(/^\+ /, "with ").toLowerCase() + "?");
     $("#cheer-text").textContent = lines.join(" ");
-    var next = $("#cheer-next");
-    var idx = SONGS.indexOf(S.song), nx = SONGS[idx + 1], ok = nx && MK.unlocked(progress, SONGS)[nx.id].open;
-    next.hidden = !ok; if (ok) next.onclick = function () { box.hidden = true; location.hash = "#song-" + nx.id; };
+    var next = $("#cheer-next"), list = S.song.chart ? chartList() : SONGS, idx = -1;
+    list.forEach(function (x, k) { if (x.id === S.song.id) idx = k; });
+    var nx = idx >= 0 ? list[idx + 1] : null;
+    if (stars >= 4 && up && S.hand === "both") {
+      next.hidden = false; next.querySelector(".lbl").textContent = "Level " + up.n + " ›";
+      next.onclick = function () { box.hidden = true; setLevel(up.n, "both"); };
+    } else {
+      next.hidden = !nx; next.querySelector(".lbl").textContent = "Next tune ›";
+      if (nx) next.onclick = function () { box.hidden = true; location.hash = "#song-" + nx.id; };
+    }
     $("#cheer-again").focus();
   }
   $("#cheer-again").onclick = function () { $("#cheer").hidden = true; staff.reset(); staff.show(0); };

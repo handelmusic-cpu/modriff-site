@@ -13,7 +13,8 @@ play/           the free browser version of the app. Generated: do not edit by h
                 Made by `npm run publish:web -- ../modriff-site` in the modriff repo.
 score/          mõdScore, copied from the Mobile-Notation repo by build/sync-apps.sh.
 piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real piano;
-                it listens through the mic (or a MIDI cable, or the screen) and gives stars.
+                it listens through the mic (or a MIDI cable, the screen or computer keys) and
+                gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.
                 Tests: node --test piano/test/*.test.js
                 Hand-written here, one file, noindex and not in the sitemap while it's a test.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh

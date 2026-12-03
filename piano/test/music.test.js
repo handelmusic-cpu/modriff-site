@@ -13,7 +13,8 @@ test("every bar of every song adds up, every pitch and duration is known", () =>
       bars.forEach((b, i) => {
         const sum = b.notes.reduce((a, n) => a + n.beats, 0);
         const want = i === 0 && s.pickup ? s.pickup : full;
-        assert.ok(Math.abs(sum - want) < 1e-9, `${s.id} ${hand} bar ${i + 1}: ${sum} beats, want ${want}`);
+        const lastShort = i === bars.length - 1 && s.pickup && Math.abs(sum - (full - s.pickup)) < 1e-9;
+        assert.ok(lastShort || Math.abs(sum - want) < 1e-9, `${s.id} ${hand} bar ${i + 1}: ${sum} beats, want ${want}`);
         b.notes.forEach(n => { MK.durCode(n.beats); n.keys.forEach(k => assert.ok(k >= 21 && k <= 108)); });
       });
     }
@@ -65,19 +66,61 @@ test("rests are not moments", () => {
   assert.equal(ms.length, notes);
 });
 
-test("unlocks: four open, a star opens the next, right hand opens the others", () => {
-  const u0 = MK.unlocked({}, SONGS);
-  const open = SONGS.filter(s => u0[s.id].open).map(s => s.id);
-  assert.deepEqual(open, SONGS.slice(0, 4).map(s => s.id));
-  assert.equal(u0["hot-cross-buns"].hands.lh, false);
-  assert.equal(u0["hot-cross-buns"].hands.rh, true);
-  const u1 = MK.unlocked({ "ode-to-joy": { rh: 2 } }, SONGS);
-  assert.equal(u1["london-bridge"].open, true);
-  assert.equal(u1["ode-to-joy"].hands.lh, true);
-  assert.equal(u1["ode-to-joy"].hands.both, true);
-  assert.equal(u1["old-macdonald"].open, false);
-  const u2 = MK.unlocked({ "london-bridge": { rh: 1 } }, SONGS);  // no left hand part
-  assert.equal(u2["london-bridge"].hands.lh, false);
+test("every level of every song is playable: bars add up, both hands the same length", () => {
+  for (const s of SONGS) {
+    const lv = MK.levels(s);
+    assert.ok(lv.length >= 1);
+    if (s.ch) assert.equal(lv.length, 4, s.id);
+    for (const L of lv) {
+      const a = MK.arrange(s, L.n);
+      if (L.n === 1) assert.equal(a.lh, undefined);
+      else assert.ok(a.lh, `${s.id} level ${L.n} has a left hand`);
+      for (const h of ["rh", "lh"]) if (a[h]) MK.bars(a, h).forEach(b => b.notes.forEach(n => { MK.durCode(n.beats); n.keys.forEach(k => assert.ok(k >= 28 && k <= 96, `${s.id} L${L.n} ${h} ${k}`)); }));
+      if (a.lh) assert.equal(MK.bars(a, "lh").length, MK.bars(a, "rh").length, `${s.id} level ${L.n}`);
+    }
+  }
+});
+
+test("chords: plain and iReal Pro symbols, spelt from their root", () => {
+  const tones = sym => MK.chord(sym).tones.map(t => t[0]);
+  assert.deepEqual(tones("C"), [0, 4, 7]);
+  assert.deepEqual(tones("Am"), [0, 3, 7]);
+  assert.deepEqual(tones("G7"), [0, 4, 7, 10]);
+  assert.deepEqual(tones("C-7"), [0, 3, 7, 10]);
+  assert.deepEqual(tones("F^7"), [0, 4, 7, 11]);
+  assert.deepEqual(tones("Bh7"), [0, 3, 6, 10]);
+  assert.deepEqual(tones("Eo7"), [0, 3, 6, 9]);
+  assert.deepEqual(tones("G7b9"), [0, 4, 7, 10]);
+  assert.deepEqual(tones("Csus"), [0, 5, 7]);
+  assert.equal(MK.chord("D/F#").bass, "F#");
+  assert.equal(MK.chord("nonsense"), null);
+  assert.equal(MK.spell(68, "E", 3), "G#4");
+  assert.equal(MK.spell(60, "Ab", 3), "C4");
+  assert.equal(MK.spell(63, "C", 3), "Eb4");
+  assert.equal(MK.chordLabel("Bb-7"), "B♭m7");
+});
+
+test("levels: bass on the chord root, moving bass walks, full piano adds harmony", () => {
+  const tw = SONGS.find(s => s.id === "twinkle");
+  const two = MK.arrange(tw, 2), three = MK.arrange(MK.levels(tw).length && Object.assign({}, tw, { lh: undefined }), 3), four = MK.arrange(tw, 4);
+  assert.deepEqual(MK.bars(three, "lh")[0].notes.map(n => n.names[0]), ["C3", "G3", "C4", "G3"]);
+  assert.deepEqual(MK.bars(four, "lh")[0].notes.map(n => n.names[0]), ["C3", "G3", "E3", "G3", "C3", "G3", "E3", "G3"]);
+  assert.equal(MK.bars(four, "rh")[0].notes[0].keys.length, 2);             // harmony on beat 1
+  assert.equal(MK.bars(four, "rh")[0].notes[1].keys.length, 1);             // not on beat 2
+  assert.ok(two.lh);
+});
+
+test("every scale from mõdRïff makes a playable scale tune in every key", () => {
+  assert.equal(MK.SCALES.length, 36);
+  for (const r of MK.ROOTS) for (const sc of MK.SCALES) {
+    const s = MK.scaleSong(r, sc);
+    for (const h of ["rh", "lh"]) MK.bars(s, h).forEach(b => {
+      assert.equal(b.notes.reduce((a, n) => a + n.beats, 0), 4, s.id);
+      b.notes.forEach(n => MK.durCode(n.beats));
+    });
+    const notes = s.rh.map(n => MK.midi(n[0]));
+    assert.equal(notes[0] + 12, notes[sc.deg.split(" ").length], s.id);   // up an octave exactly
+  }
 });
 
 test("matching: mic forgives an octave, exact does not", () => {

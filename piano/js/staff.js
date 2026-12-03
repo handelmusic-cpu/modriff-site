@@ -15,7 +15,14 @@
     this.bars = {}; var self = this;
     hands.forEach(function (h) { self.bars[h] = MK.bars(song, h); });
     this.nBars = this.bars[hands[0]].length;
-    this.perPage = this.el.clientWidth < 560 ? 2 : 4;
+    // as many bars a line as fit: about 26px a note at the drawing scale, never more than 4
+    var dense = 1, self2 = this;
+    for (var b = 0; b < this.nBars; b++) {
+      var on = {}; hands.forEach(function (h) { var bar = self2.bars[h][b]; if (bar) bar.notes.forEach(function (n) { on[n.start.toFixed(4)] = 1; }); });
+      dense = Math.max(dense, Object.keys(on).length);
+    }
+    var w = this.el.clientWidth, sc = w >= 700 ? 1.35 : w >= 480 ? 1.15 : 0.95;
+    this.perPage = Math.max(1, Math.min(w < 560 ? 2 : 4, Math.floor((w / sc - 80) / (dense * 26 + 30))));
     this.pages = Math.ceil(this.nBars / this.perPage);
     this.show(0);
   };
@@ -33,7 +40,9 @@
     el.innerHTML = "";
     var both = this.hands.length > 1;
     var scale = el.clientWidth >= 700 ? 1.35 : el.clientWidth >= 480 ? 1.15 : 0.95;
-    var W = el.clientWidth / scale, rowH = 100, top = 10;
+    // chord names above the tune from level 2 up, and always on a chart
+    var spans = (song.level >= 2 || song.chart) && song.spans ? song.spans : null;
+    var W = el.clientWidth / scale, rowH = 100, top = spans ? 26 : 10;
     var H = (both ? rowH * 2 + 10 : rowH) + top + 10;
     var renderer = new VF.Renderer(el, VF.Renderer.Backends.SVG);
     renderer.resize(el.clientWidth, H * scale);
@@ -68,6 +77,12 @@
           var sn = new VF.StaveNote({ clef: clef, keys: n.rest ? [clef === "bass" ? "d/3" : "b/4"] : n.names.map(vfKey), duration: base + (dots ? "d" : "") + (n.rest ? "r" : "") });
           n.names.forEach(function (nm, ki) { var acc = /^[A-G](#|b)/.exec(nm); if (acc) sn.addModifier(new VF.Accidental(acc[1]), ki); });
           if (dots) VF.Dot.buildAndAttach([sn], { all: true });
+          if (spans && h === self.hands[0]) spans.forEach(function (sp) {
+            if (sp.sym && Math.abs(sp.t - n.start) < 1e-9) {
+              var an = new VF.Annotation(MK.chordLabel(sp.sym)); an.setFont("Outfit, sans-serif", 12, "bold");
+              an.setVerticalJustification(VF.Annotation.VerticalJustify.TOP); sn.addModifier(an, 0);
+            }
+          });
           sn._mk = { hand: h, i: n.i, rest: n.rest };
           return sn;
         });

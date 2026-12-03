@@ -26,18 +26,41 @@
     var w = 100 / whites.length, self = this;
     whites.forEach(function (m, i) {
       var k = document.createElement("div"); k.className = "w"; k.style.left = (i * w) + "%"; k.style.width = w + "%";
-      k.dataset.m = m; var lab = document.createElement("span"); lab.className = "lab"; k.appendChild(lab);
+      k.dataset.m = m; k.style.setProperty("--kc", colourOf(m)); var lab = document.createElement("span"); lab.className = "lab"; k.appendChild(lab);
       self.el.appendChild(k); self.keys[m] = k;
     });
     for (m = lo; m <= hi; m++) if (isBlack(m)) {
       var idx = whites.indexOf(m - 1), k = document.createElement("div"); k.className = "b";
-      k.style.left = ((idx + 1) * w - w * 0.3) + "%"; k.style.width = (w * 0.6) + "%"; k.dataset.m = m;
+      k.style.left = ((idx + 1) * w - w * 0.3) + "%"; k.style.width = (w * 0.6) + "%"; k.dataset.m = m; k.style.setProperty("--kc", colourOf(m));
       var lab = document.createElement("span"); lab.className = "lab"; k.appendChild(lab);
       this.el.appendChild(k); this.keys[m] = k;
     }
     this.labels(this.names);
     this.want(this.wanted);
+    this.marks(this.markFn);
+    this.typeLabels(this.typeBase);
   };
+  // Scale marks: fn(midi) -> "root" | "in" | null, or null to clear.
+  Keyboard.prototype.marks = function (fn) {
+    this.markFn = fn || null;
+    for (var m in this.keys) { var v = fn ? fn(+m) : null; this.keys[m].classList.toggle("inscale", !!v); this.keys[m].classList.toggle("isroot", v === "root"); }
+  };
+  // Computer-key letters on the keys, from `base` (a C) up; null clears them.
+  var TYPE = ["A", "W", "S", "E", "D", "F", "T", "G", "Y", "H", "U", "J", "K", "O", "L", "P", ";", "'"];
+  Keyboard.TYPE = TYPE;
+  Keyboard.prototype.typeLabels = function (base) {
+    this.typeBase = base == null ? null : base;
+    for (var m in this.keys) { var off = +m - base; this.keys[m].dataset.type = base != null && off >= 0 && off < TYPE.length ? TYPE[off] : ""; }
+  };
+  // Play a key from elsewhere (a computer key); `id` releases it later.
+  Keyboard.prototype.press = function (m, id) {
+    if (!this.keys[m]) return false;
+    if (this.down[id] !== undefined) this._release(id);
+    this.down[id] = m; this.light(m, true);
+    if (this.opts.onPress) this.opts.onPress(m);
+    return true;
+  };
+  Keyboard.prototype.releaseId = function (id) { this._release(id); };
   Keyboard.prototype.labels = function (on) {
     this.names = on;
     for (var m in this.keys) {
