@@ -81,22 +81,39 @@
     this.bars = {}; var self = this;
     hands.forEach(function (h) { self.bars[h] = MK.bars(song, h); });
     this.nBars = this.bars[hands[0]].length;
-    // as many bars a line as fit: about 26px a note at the drawing scale, never more than 4
-    var dense = 1, self2 = this;
-    for (var b = 0; b < this.nBars; b++) {
-      var on = {}; hands.forEach(function (h) { var bar = self2.bars[h][b]; if (bar) bar.notes.forEach(function (n) { on[n.start.toFixed(4)] = 1; }); });
-      dense = Math.max(dense, Object.keys(on).length);
-    }
+    // as many bars a line as fit, about 26px a note at the drawing scale, never more
+    // than 4 (2 on a phone). Each line is filled on its own, so one busy bar in a long
+    // piece doesn't leave every other line with a single bar.
     var w = this.el.clientWidth, sc = w >= 700 ? 1.35 : w >= 480 ? 1.15 : 0.95;
-    this.perPage = Math.max(1, Math.min(w < 560 ? 2 : 4, Math.floor((w / sc - 80) / (dense * 26 + 30))));
-    this.pages = Math.ceil(this.nBars / this.perPage);
+    var room = w / sc - 96, most = w < 560 ? 2 : 4;
+    this.need = [];
+    for (var b = 0; b < this.nBars; b++) {
+      var on = {};
+      hands.forEach(function (h) {
+        var bar = self.bars[h][b];
+        if (bar) bar.notes.forEach(function (n) { on[n.start.toFixed(4)] = n.grace ? 14 : 26; });
+      });
+      this.need.push(30 + Object.keys(on).reduce(function (t, k) { return t + on[k]; }, 0));
+    }
+    this.lines = [];
+    for (var i = 0; i < this.nBars;) {
+      var j = i + 1, used = this.need[i];
+      while (j < this.nBars && j - i < most && used + this.need[j] <= room) used += this.need[j++];
+      this.lines.push([i, j]); i = j;
+    }
+    this.pages = this.lines.length;
     this.show(0);
   };
 
   Staff.prototype.pageOf = function (hand, i) {
     var bars = this.bars[hand]; if (!bars) return 0;
-    for (var b = 0; b < bars.length; b++) for (var k = 0; k < bars[b].notes.length; k++) if (bars[b].notes[k].i === i) return Math.floor(b / this.perPage);
+    for (var b = 0; b < bars.length; b++) for (var k = 0; k < bars[b].notes.length; k++) if (bars[b].notes[k].i === i) return this.lineOf(b);
     return 0;
+  };
+
+  Staff.prototype.lineOf = function (b) {
+    for (var p = 0; p < this.lines.length; p++) if (b < this.lines[p][1]) return p;
+    return this.lines.length - 1;
   };
 
   Staff.prototype.show = function (page) {
@@ -108,7 +125,7 @@
     var scale = el.clientWidth >= 700 ? 1.35 : el.clientWidth >= 480 ? 1.15 : 0.95;
     // chord names above the tune from level 2 up, and always on a chart
     var spans = (song.level >= 2 || song.chart) && song.spans ? song.spans : null;
-    var first = page * this.perPage, last = Math.min(this.nBars, first + this.perPage);
+    var first = this.lines[page][0], last = this.lines[page][1];
     var W = el.clientWidth / scale, rowH = 100, top = spans ? 26 : 10;
     if (song.score) {
       var onsets = {};
@@ -127,10 +144,13 @@
     var ctx = renderer.getContext(); ctx.scale(scale, scale);
 
     var lead = 70, x = 8, avail = W - x - 8;
-    var barW = (avail - lead) / this.perPage;
+    // bars share the line by how many notes they hold
+    var needs = this.need.slice(first, last), total = needs.reduce(function (t, n) { return t + n; }, 0);
+    var widths = needs.map(function (n) { return (avail - lead) * n / total; });
     var staves = {};
     for (var b = first; b < last; b++) {
-      var bx = b === first ? x : x + lead + (b - first) * barW, bw = b === first ? lead + barW : barW;
+      var bw = widths[b - first] + (b === first ? lead : 0), bx = x + (b === first ? 0 : lead);
+      for (var q = first; q < b; q++) bx += widths[q - first];
       this.hands.forEach(function (h, row) {
         var st = new VF.Stave(bx, top + row * (rowH + 10), bw);
         if (b === first) { st.addClef(h === "lh" ? "bass" : "treble"); if (page === 0) st.addTimeSignature(song.time[0] + "/" + song.time[1]); }
