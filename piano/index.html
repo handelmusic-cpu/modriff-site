@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mõdKeys: piano check</title>
+<meta name="description" content="mõdKeys will be a piano teacher that listens while you play. This page checks the first part: can your iPad or phone hear your piano?">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#05060c">
+<link rel="icon" type="image/png" href="../assets/favicon-32.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<!-- The piano check for mõdKeys, the suite's piano teacher (design: General-Music repo,
+     docs/superpowers/specs/2026-11-29-modkeys-piano-teacher-design.md). It answers one question
+     before the app is built: can an iPad hear an acoustic piano well enough? Single notes,
+     repeated notes, timing, and two hands at once. One file, no libraries, nothing loaded from
+     anywhere but this site, and nothing sent anywhere: the results stay on the device until
+     the person copies them. Not in the sitemap, and noindex, while it is a test. -->
+<style>
+@font-face { font-family:'Outfit'; font-weight:400; font-display:swap; src:url('../assets/fonts/outfit-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family:'Outfit'; font-weight:600; font-display:swap; src:url('../assets/fonts/outfit-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family:'Outfit'; font-weight:700; font-display:swap; src:url('../assets/fonts/outfit-latin-700-normal.woff2') format('woff2'); }
+/* Layout: a music stand. The listening stage (note, tuning needle, keyboard) stays on top;
+   the checks run down the page in the order they're done. Suite colours from SUITE.md. */
+:root{
+  --bg:#05060c; --panel:#0b0d18; --line:#1c2036; --text:#f2f3fa; --dim:#9aa0bd; --accent:#3a9bff;
+  --good:#5fdc6a; --miss:#ff5a5f; --warn:#ffd23f;
+  --nC:#ff5a5f; --nD:#ff9a3c; --nE:#ffd23f; --nF:#5fdc6a; --nG:#2ad4c8; --nA:#3a9bff; --nB:#b46bff;
+  --ivory:#eeeadf; --ebony:#14151c;
+  --rainbow:linear-gradient(90deg,#ff5a5f,#ff9a3c,#ffd23f,#5fdc6a,#2ad4c8,#3a9bff,#b46bff);
+  --font:Outfit,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 var(--font);
+  padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+main{max-width:820px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--dim);margin-bottom:22px}
+.brand{font:700 44px/1 var(--font);letter-spacing:.2px;margin:0;display:inline-block;padding-bottom:8px;
+  background:var(--rainbow) left bottom/100% 3px no-repeat}
+.brand i{font-weight:600}
+.lede{color:var(--dim);margin:14px 0 0;max-width:60ch}
+.lede b{color:var(--text);font-weight:600}
+
+/* stage */
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:26px 0 8px;position:sticky;top:max(6px,env(safe-area-inset-top));z-index:5}
+.readout{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center}
+#note{font:700 76px/1 var(--font);min-width:2.6ch;text-align:center;color:var(--dim);transition:color .12s}
+.gauges{display:flex;flex-direction:column;gap:10px;min-width:0}
+.needle{position:relative;height:30px}
+.needle .scale{position:absolute;left:0;right:0;top:13px;height:2px;background:var(--line)}
+.needle .mid{position:absolute;left:50%;top:5px;width:2px;height:18px;margin-left:-1px;background:var(--dim)}
+.needle .pin{position:absolute;top:3px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:var(--text);left:50%;transition:left .08s;opacity:0}
+.needle .lab{position:absolute;top:18px;font-size:12px;color:var(--dim)}
+#detail{font:13px/1.3 var(--mono);color:var(--dim);white-space:pre-line;min-height:2.6em}
+#meter{height:6px;background:var(--line);border-radius:3px;position:relative;overflow:hidden}
+#meter span{position:absolute;inset:0 auto 0 0;width:0;background:var(--rainbow) left/820px 100%}
+#meter i{position:absolute;top:0;bottom:0;width:2px;background:var(--text);opacity:.5;left:0}
+
+.kb{position:relative;display:flex;height:96px;margin-top:16px;user-select:none;-webkit-user-select:none}
+.kb .w{flex:1;background:var(--ivory);border-right:1px solid #b9b4a6;border-radius:0 0 5px 5px;position:relative;transition:background .08s}
+.kb .w:first-child{border-left:1px solid #b9b4a6}
+.kb .b{position:absolute;top:0;height:60%;background:var(--ebony);border-radius:0 0 4px 4px;box-shadow:inset 0 -4px 0 #2a2c38;z-index:2;transition:background .08s}
+.kb .lab{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;color:#6d685c}
+.kb .lab.mc{color:var(--ebony)}
+.kb .want::after{content:"";position:absolute;left:50%;bottom:20px;width:12px;height:12px;margin-left:-6px;border-radius:50%;
+  border:3px solid var(--accent);background:transparent}
+.kb .b.want::after{bottom:8px;border-color:#9cc9ff}
+
+/* steps */
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.step{border-top:1px solid var(--line);padding:22px 0 24px;display:grid;grid-template-columns:44px 1fr;gap:0 14px}
+.step::before{counter-increment:s;content:counter(s);font:700 28px/1.1 var(--font);color:var(--dim)}
+.step.done::before{content:"✓";color:var(--good)}
+.step h2{font:600 21px/1.25 var(--font);margin:0 0 4px}
+.step p{margin:0 0 12px;color:var(--dim);max-width:62ch}
+.body{min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 16px var(--font);color:var(--text);background:transparent;border:1.5px solid var(--line);border-radius:10px;
+  padding:10px 16px;min-height:46px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--dim)}
+button.go{background:var(--text);color:var(--bg);border-color:var(--text)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.big{font-size:19px;padding:14px 26px}
+.notes{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.chip{font:600 16px var(--font);padding:5px 10px;border-radius:8px;border:1.5px solid var(--line);color:var(--dim);min-width:3em;text-align:center}
+.chip.now{border-color:var(--text);color:var(--text)}
+.chip.ok{border-color:var(--good);color:var(--good)}
+.chip.oct{border-color:var(--warn);color:var(--warn)}
+.chip.bad{border-color:var(--miss);color:var(--miss)}
+.say{margin-top:12px;font-size:17px;min-height:1.5em}
+.say.good{color:var(--good)}
+.sum{font-size:15px;color:var(--text);margin-top:10px}
+.sum div::before{content:"✓ ";color:var(--good)}
+.sum div.meh::before{content:"• ";color:var(--warn)}
+#beat{width:58px;height:58px;border-radius:50%;border:3px solid var(--dim);flex:none;transition:background .05s,border-color .05s}
+#beat.count{background:var(--dim);border-color:var(--dim)}
+#beat.on{background:var(--nC);border-color:var(--nC)}
+.notice{background:#1b1220;border:1px solid #4a2733;border-radius:10px;padding:12px 14px;color:var(--text);margin-top:12px}
+details{margin-top:14px;color:var(--dim);font-size:15px}
+summary{cursor:pointer}
+label{display:flex;gap:10px;align-items:center;margin-top:10px}
+input[type=range]{width:170px;accent-color:var(--accent)}
+#log{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;padding:10px;max-height:300px;overflow:auto;margin:10px 0 0;color:var(--dim)}
+footer{border-top:1px solid var(--line);margin-top:10px;padding-top:18px;font-size:14px;color:var(--dim)}
+.hidden{display:none!important}
+@media (max-width:560px){
+  .brand{font-size:36px}
+  #note{font-size:58px}
+  .kb{height:78px}
+  .kb .lab{font-size:8px}
+  .step{grid-template-columns:32px 1fr}
+}
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="../">← modriff.com</a><span>Early test</span></div>
+
+  <h1 class="brand">mõd<i>Keys</i></h1>
+  <p class="lede">A piano teacher that listens while you play. It isn't built yet: this page checks the hard part first, <b>can your iPad hear your piano?</b> Stand the iPad on the music stand and work down the page.</p>
+
+  <section class="stage" aria-label="What the microphone hears">
+    <div class="readout">
+      <div id="note" aria-live="polite">–</div>
+      <div class="gauges">
+        <div class="needle" aria-hidden="true"><div class="scale"></div><div class="mid"></div><div class="pin" id="pin"></div>
+          <span class="lab" style="left:0">flat</span><span class="lab" style="right:0">sharp</span></div>
+        <div id="detail">Tap Start below, then allow the microphone.</div>
+        <div id="meter" aria-hidden="true"><span></span><i></i></div>
+      </div>
+    </div>
+    <div class="kb" id="keys" aria-hidden="true"></div>
+  </section>
+
+  <ol class="steps">
+    <li class="step" id="s-start">
+      <div class="body">
+        <h2>Start listening</h2>
+        <p>The microphone is only used on this page, and nothing you play leaves your device.</p>
+        <button class="go big" id="start">Start</button>
+        <div class="notice hidden" id="start-msg"></div>
+      </div>
+    </li>
+
+    <li class="step" id="s-tune">
+      <div class="body">
+        <h2>Tune to your piano</h2>
+        <p>Home pianos drift a little sharp or flat. Play middle C once, so the check can allow for it.</p>
+        <button id="tune" disabled>Play middle C</button>
+        <div class="say" id="tune-msg"></div>
+      </div>
+    </li>
+
+    <li class="step" id="s-single">
+      <div class="body">
+        <h2>Single notes</h2>
+        <p>Pick a set, then play each note in turn. The next key is marked on the keyboard above. A wrong note is noted, then it waits for the right one.</p>
+        <div class="row" id="seq-btns"></div>
+        <div class="notes" id="seq-steps"></div>
+        <div class="say" id="seq-msg"></div>
+        <div class="sum" id="seq-sum"></div>
+      </div>
+    </li>
+
+    <li class="step" id="s-beat">
+      <div class="body">
+        <h2>Steady beat</h2>
+        <p>Four grey flashes count you in. Then play any key each time the circle flashes red: eight notes.</p>
+        <div class="row"><div id="beat"></div><button id="beat-go" disabled>Start at 80 bpm</button></div>
+        <div class="say" id="beat-msg"></div>
+      </div>
+    </li>
+
+    <li class="step" id="s-two">
+      <div class="body">
+        <h2>Two hands</h2>
+        <p>Play both marked keys at the same moment, left hand low and right hand high. The last pair is wrong on purpose, to see that it notices.</p>
+        <button id="two-go" disabled>Start two hands</button>
+        <div class="notes" id="two-steps"></div>
+        <div class="say" id="two-msg"></div>
+      </div>
+    </li>
+
+    <li class="step" id="s-send">
+      <div class="body">
+        <h2>Send the results</h2>
+        <p>Copy the results and paste them into the conversation about mõdKeys. They say what was heard, how well, and how hard the device worked.</p>
+        <div class="row"><button class="go" id="copy">Copy results</button><span id="copy-msg"></span></div>
+        <details><summary>Listening settings</summary>
+          <label for="sens">Strike sensitivity <input type="range" id="sens" min="3" max="14" step="1" value="7"> <span id="sens-v"></span></label>
+          <p style="margin-top:6px">Lower hears softer playing but may catch noises. Change it only if notes are being missed or invented.</p>
+        </details>
+        <details><summary>Show what it heard</summary><pre id="log"></pre></details>
+      </div>
+    </li>
+  </ol>
+
+  <footer>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdScore</a> · <a href="../playground/">Music Playground</a>. No accounts, nothing sent anywhere.</footer>
+</main>
+
+<script>
+(function(){
+"use strict";
+// ───────────────────────── note helpers ─────────────────────────
+var NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+function midiName(m){ return NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1); }
+function nameMidi(s){ var m=/^([A-G])(#|b)?(-?\d)$/.exec(s); var b={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]];
+  return b+(m[2]==="#"?1:m[2]==="b"?-1:0)+(parseInt(m[3],10)+1)*12; }
+function midiFreq(m){ return 440*Math.pow(2,(m-69)/12); }
+function pretty(s){ return s.replace("#","♯"); }
+
+// ───────────────────────── state ─────────────────────────
+var ctx=null, an=null, anF=null, tbuf=null, fbuf=null, sbuf=null, sprev=null, sr=48000;
+var tuneCents=0;            // the piano's offset from A440, from the middle-C check
+var sens=7;                 // strike sensitivity, 3–14: lower hears softer strikes
+var listeners=[];           // functions called with each detected note event
+var logLines=[];
+var T0=performance.now();
+window.__mk={events:[]};    // for automated testing
+
+function log(s){ var t=((performance.now()-T0)/1000).toFixed(2); logLines.push("["+t+"s] "+s);
+  var el=document.getElementById("log"); el.textContent=logLines.join("\n"); el.scrollTop=1e9; }
+
+// ───────────────────────── pitch: YIN ─────────────────────────
+// de Cheveigné & Kawahara's YIN on a 2048-sample window. Small, proven, and
+// fast enough for an old iPad at ~30 readings a second.
+var yinD=null;
+function yin(buf){
+  var W=1024, tauMax=Math.min(W, Math.floor(sr/50)), tauMin=Math.floor(sr/2100);
+  if(!yinD||yinD.length<tauMax+1) yinD=new Float32Array(tauMax+1);
+  var d=yinD, tau, i, sum=0;
+  d[0]=1;
+  for(tau=1;tau<=tauMax;tau++){
+    var s=0; for(i=0;i<W;i++){ var x=buf[i]-buf[i+tau]; s+=x*x; }
+    sum+=s; d[tau]= sum? s*tau/sum : 1;
+  }
+  var th=0.15, best=-1;
+  for(tau=tauMin;tau<tauMax;tau++){
+    if(d[tau]<th){ while(tau+1<tauMax && d[tau+1]<d[tau]) tau++; best=tau; break; }
+  }
+  if(best<0){ // no dip under the threshold: take the global minimum if it's reasonably clear
+    var mv=1; for(tau=tauMin;tau<tauMax;tau++) if(d[tau]<mv){mv=d[tau];best=tau;}
+    if(mv>0.35) return null;
+  }
+  var x0=best>1?best-1:best, x2=best+1<tauMax?best+1:best, b;
+  if(x0===best) b=best; else if(x2===best) b=best; else {
+    var s0=d[x0], s1=d[best], s2=d[x2]; b=best+(s2-s0)/(2*(2*s1-s2-s0)||1);
+  }
+  return {f:sr/b, clarity:1-d[best]};
+}
+
+// ───────────────────────── listening loop ─────────────────────────
+// A key strike is found by "spectral flux": how much new energy appeared across
+// the spectrum since the last frame. A piano hammer adds energy everywhere at
+// once, so this catches a re-strike of a note that is still ringing, where a
+// plain loudness jump misses it.
+// Which note was struck is then read from the *new* energy only: the spectrum
+// ~110 ms after the strike minus the spectrum just before it. Notes still
+// ringing from before (legato, a held left hand) cancel out.
+var micOpenedAt=0, floorDb=-70, fluxHist=[], lastAttack=-1e9, pending=null, ring=[];
+function rmsDb(buf,from,to){ var s=0; for(var i=from;i<to;i++) s+=buf[i]*buf[i]; return 10*Math.log10(s/(to-from)+1e-12); }
+function median(a){ var c=a.slice().sort(function(x,y){return x-y;}); return c.length?c[c.length>>1]:0; }
+
+var perf={n:0,sum:0,max:0};
+function frame(){
+  if(!ctx) return;
+  var tStart=performance.now();
+  if(an.getFloatTimeDomainData) an.getFloatTimeDomainData(tbuf);
+  else { var u=new Uint8Array(tbuf.length); an.getByteTimeDomainData(u); for(var k=0;k<u.length;k++) tbuf[k]=(u[k]-128)/128; }
+  var now=performance.now();
+  var shortDb=rmsDb(tbuf,tbuf.length-512,tbuf.length), fullDb=rmsDb(tbuf,tbuf.length-2048,tbuf.length);
+  if(shortDb<floorDb) floorDb=shortDb; else floorDb+=0.03;
+  var gate=Math.max(floorDb+10,-62);
+
+  // flux
+  an.getFloatFrequencyData(sbuf);
+  var fl=0,nb=0,b0=Math.floor(150*an.fftSize/sr),b1=Math.floor(5000*an.fftSize/sr);
+  // only bins within 60 dB of the loudest count, so a soft player and a loud one look alike
+  var mx=-200; for(var q=b0;q<b1;q++) if(sbuf[q]>mx) mx=sbuf[q];
+  var fb=Math.max(-115, mx-60);
+  for(q=b0;q<b1;q++){ if(sbuf[q]>fb){ var dd=sbuf[q]-Math.max(sprev[q],fb); if(dd>0) fl+=dd; } nb++; }
+  fl/=nb; sprev.set(sbuf);
+  var thr=Math.max(1.4+sens*0.12, median(fluxHist)*(1.6+sens*0.12));
+  fluxHist.push(fl); if(fluxHist.length>40) fluxHist.shift();
+
+  // long spectrum ring, for the before/after comparison
+  anF.getFloatFrequencyData(fbuf);
+  var spec=ring.length>=4? ring.shift(): new Float32Array(fbuf.length); spec.set(fbuf); ring.push(spec);
+
+  // meter
+  var pct=Math.max(0,Math.min(100,(fullDb+70)/60*100));
+  document.querySelector("#meter span").style.width=pct+"%";
+  document.querySelector("#meter i").style.left=Math.max(0,Math.min(100,(gate+70)/60*100))+"%";
+
+  if(fl>thr && shortDb>gate && now-lastAttack>90 && now-micOpenedAt>1000){
+    lastAttack=now;
+    var pre=new Float32Array(ring[0]);  // ~3 frames old: before the strike
+    pending={t:now, pre:pre, flux:fl, level:shortDb, yins:[]};
+    if(onAttack) onAttack(now, pre);
+  }
+
+  // continuous readout (YIN on the newest 2048 samples)
+  var p=fullDb>gate? yin(tbuf.subarray(tbuf.length-2048)):null, m=null, cents=0;
+  if(p && p.f>40 && p.f<2200){
+    var exact=69+12*Math.log2(p.f/440)-tuneCents/100;
+    m=Math.round(exact); cents=Math.round((exact-m)*100);
+    showPitch(p.f,cents,fullDb,m);
+    lightKey(m);
+  } else { lightKey(null); }
+
+  if(pending){
+    if(m!==null) pending.yins.push({m:m,c:cents,f:p.f});
+    if(now-pending.t>=110){
+      var best=bestNewNote(compare(pending.pre, fbuf));
+      var y=pending.yins.filter(function(r){ return best && r.m===best.m; }).pop();
+      var yAny=pending.yins.length? mode(pending.yins).m: null;
+      if(!best){ log("strike heard but no clear new note (yin "+(yAny===null?"–":midiName(yAny))+")"); pending=null; }
+      else {
+        var ev={t:pending.t, midi:best.m, name:midiName(best.m), cents:y?y.c:0, f:y?y.f:midiFreq(best.m), score:Math.round(best.score), yin:yAny===null?null:midiName(yAny)};
+        pending=null; window.__mk.events.push(ev);
+        for(var j=0;j<listeners.length;j++) listeners[j](ev);
+      }
+    }
+  }
+  var used=performance.now()-tStart; perf.n++; perf.sum+=used; if(used>perf.max) perf.max=used;
+  requestAnimationFrame(frame);
+}
+function mode(r){ var c={},best=r[0]; r.forEach(function(x){ c[x.m]=(c[x.m]||0)+1; if(c[x.m]>c[best.m]) best=x; }); return best; }
+
+// Before/after comparison. lvl[b] = how far bin b now stands above the
+// background; gain[b] = how many dB it rose since just before the strike.
+function compare(pre,post){
+  var n=post.length, lvl=new Float32Array(n), gain=new Float32Array(n), lo=Math.floor(binOf(50)), hi=Math.min(n,Math.floor(binOf(5000)));
+  var vals=[]; for(var b=lo;b<hi;b++) vals.push(post[b]); var noise=median(vals), top=-200;
+  for(b=lo;b<hi;b++){ var L=post[b]-noise; if(L>0){ lvl[b]=L; gain[b]=post[b]-Math.max(pre[b],noise); } if(post[b]>top) top=post[b]; }
+  return {lvl:lvl, gain:gain, post:post, noise:noise, top:top, lo:lo, hi:hi};
+}
+var HW=[1,1,.8,.7,.6,.5];
+function peakBin(arr,f){ var c=binOf(f), w=Math.max(1, c*0.018), lo=Math.max(1,Math.floor(c-w)), hi=Math.min(arr.length-1,Math.ceil(c+w)), bi=lo;
+  for(var b=lo;b<=hi;b++) if(arr[b]>arr[bi]) bi=b; return bi; }
+function tc(){ return Math.pow(2,tuneCents/1200); }
+// how strongly note m sounds now (harmonic sum of levels), and how much it rose
+function noteNow(c,m){ var f0=midiFreq(m)*tc(), s=0, g=0, gn=0;
+  for(var h=1;h<=HW.length;h++){ var f=f0*h; if(f>5000) break; var bi=peakBin(c.lvl,f); s+=HW[h-1]*Math.min(c.lvl[bi],60);
+    if(h<=3 && c.lvl[bi]>15){ g+=c.gain[bi]; gn++; } }
+  return {score:s, rise:gn? g/gn : -99}; }
+// the struck note: the strongest-sounding note that also got louder at the strike
+function bestNewNote(c){
+  var best=null;
+  for(var m=33;m<=96;m++){ var r=noteNow(c,m); if(r.rise>=2.5 && (!best||r.score>best.score)) best={m:m,score:r.score,rise:r.rise}; }
+  return best && best.score>=40 ? best : null;
+}
+var onAttack=null;
+
+function binOf(f){ return f*anF.fftSize/sr; }
+function analyseChord(expect, pre){
+  anF.getFloatFrequencyData(fbuf);
+  var c=compare(pre, fbuf), lo=Math.floor(binOf(55)), hi=Math.floor(binOf(4200));
+  // From C4 up a piano note's own fundamental is strong, so require it: otherwise
+  // a lower note's overtones (C3's 5th is an E) can pass for a note never played.
+  var found=expect.map(function(n){ var m=nameMidi(n), r=noteNow(c,m), ok=r.score>=40 && r.rise>=2.5;
+    if(ok && m>=60){ var f=midiFreq(m)*tc(), bi=peakBin(c.lvl,f), cb=binOf(f), w=Math.max(1,cb*0.018);
+      // a real peak inside the window, not the skirt of a loud neighbour's peak
+      var real=c.post[bi]>=c.post[bi-1] && c.post[bi]>=c.post[bi+1] && bi>Math.floor(cb-w) && bi<Math.ceil(cb+w);
+      if(!real || c.lvl[bi]<20 || c.gain[bi]<2.5) ok=false; }
+    return {n:n, score:Math.round(r.score), rise:Math.round(r.rise), ok:ok}; });
+  // real spectral peaks, loud, newly risen, that no expected note explains
+  // (within a semitone of a partial counts as explained: piano strings shimmer around each one)
+  var extras=[];
+  for(var b=lo+1;b<hi-1;b++){
+    if(c.post[b]>c.post[b-1] && c.post[b]>=c.post[b+1] && c.post[b]>=c.top-12 && c.lvl[b]>=30 && c.gain[b]>=10){
+      var f=b*sr/anF.fftSize, ok=false;
+      expect.forEach(function(n){ var f0=midiFreq(nameMidi(n))*tc(); for(var h=1;h<=10;h++){ if(Math.abs(1200*Math.log2(f/(f0*h)))<90) ok=true; } });
+      if(!ok){ var m=Math.round(69+12*Math.log2(f/440)-tuneCents/100); if(extras.indexOf(midiName(m))<0) extras.push(midiName(m)); } } }
+  return {found:found, extras:extras};
+}
+
+// ───────────────────────── stage: note, needle, keyboard ─────────────────────────
+var LETTER_VAR={C:"--nC",D:"--nD",E:"--nE",F:"--nF",G:"--nG",A:"--nA",B:"--nB"};
+function noteColour(m){ return "var("+LETTER_VAR[midiName(m).charAt(0)]+")"; }
+function showPitch(f,cents,db,m){
+  var n=document.getElementById("note"); n.textContent=pretty(midiName(m));
+  n.style.color=noteColour(m);
+  var pin=document.getElementById("pin"); pin.style.opacity=1; pin.style.left=Math.max(2,Math.min(98,50+cents))+"%";
+  document.getElementById("detail").textContent=f.toFixed(1)+" Hz · "+(cents>=0?"+":"")+cents+" cents\nlevel "+db.toFixed(0)+" dB";
+}
+var keyEls={}, litKey=null, KB_LO=nameMidi("C2"), KB_HI=nameMidi("C6");
+(function buildKeys(){
+  var box=document.getElementById("keys"), whites=[], m;
+  for(m=KB_LO;m<=KB_HI;m++) if([1,3,6,8,10].indexOf(m%12)<0) whites.push(m);
+  var w=100/whites.length;
+  whites.forEach(function(m){ var d=document.createElement("div"); d.className="w";
+    if(m%12===0){ var l=document.createElement("span"); l.className="lab"+(m===60?" mc":""); l.textContent=m===60?"C4":midiName(m); d.appendChild(l); }
+    box.appendChild(d); keyEls[m]=d; });
+  for(m=KB_LO;m<=KB_HI;m++) if([1,3,6,8,10].indexOf(m%12)>=0){
+    var idx=whites.indexOf(m-1), d=document.createElement("div"); d.className="b";
+    d.style.left=((idx+1)*w-w*0.3)+"%"; d.style.width=(w*0.6)+"%"; box.appendChild(d); keyEls[m]=d; }
+})();
+function lightKey(m){
+  if(m===litKey) return;
+  if(litKey!==null&&keyEls[litKey]) keyEls[litKey].style.background="";
+  litKey=m;
+  if(m===null){ document.getElementById("pin").style.opacity=0; return; }
+  if(keyEls[m]) keyEls[m].style.background=noteColour(m);
+}
+var wanted=[];
+function wantKeys(names){
+  wanted.forEach(function(m){ if(keyEls[m]) keyEls[m].classList.remove("want"); });
+  wanted=names.map(nameMidi);
+  wanted.forEach(function(m){ if(keyEls[m]) keyEls[m].classList.add("want"); });
+}
+function done(id){ document.getElementById(id).classList.add("done"); }
+function chips(boxId,labels){ var box=document.getElementById(boxId); box.innerHTML="";
+  return labels.map(function(t){ var d=document.createElement("div"); d.className="chip"; d.textContent=t; box.appendChild(d); return d; }); }
+
+// ───────────────────────── start ─────────────────────────
+document.getElementById("start").onclick=async function(){
+  var msg=document.getElementById("start-msg"), btn=this;
+  function fail(t){ msg.textContent=t; msg.classList.remove("hidden"); }
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    fail("This browser can't use the microphone here. Open modriff.com/piano in Safari or Chrome."); return; }
+  btn.disabled=true; btn.textContent="Starting…";
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext; ctx=new AC();
+    var stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(ctx.state==="suspended") await ctx.resume();
+    sr=ctx.sampleRate;
+    var src=ctx.createMediaStreamSource(stream);
+    an=ctx.createAnalyser(); an.fftSize=4096; an.smoothingTimeConstant=0; src.connect(an);
+    anF=ctx.createAnalyser(); anF.fftSize=8192; anF.smoothingTimeConstant=0; src.connect(anF);
+    tbuf=new Float32Array(an.fftSize); fbuf=new Float32Array(anF.frequencyBinCount); sbuf=new Float32Array(an.frequencyBinCount); sprev=new Float32Array(an.frequencyBinCount).fill(-120);
+    var tr=stream.getAudioTracks()[0], st=tr&&tr.getSettings?tr.getSettings():{};
+    log("device: "+navigator.userAgent);
+    log("sample rate "+sr+" Hz; mic echoCancellation="+st.echoCancellation+" noiseSuppression="+st.noiseSuppression+" autoGainControl="+st.autoGainControl);
+    btn.textContent="Listening"; done("s-start");
+    document.getElementById("detail").textContent="Listening. Play a key.";
+    ["tune","beat-go","two-go"].forEach(function(id){ document.getElementById(id).disabled=false; });
+    document.querySelectorAll("#seq-btns button").forEach(function(b){ b.disabled=false; });
+    if(navigator.wakeLock) navigator.wakeLock.request("screen").catch(function(){});
+    micOpenedAt=performance.now(); requestAnimationFrame(frame);
+  }catch(e){
+    btn.disabled=false; btn.textContent="Start";
+    fail((e&&e.name==="NotAllowedError")?"The microphone was blocked. In Safari, tap ᴀA in the address bar, then Website Settings, set Microphone to Allow, and reload.":"Couldn't start the microphone: "+(e&&e.message||e));
+    log("start failed: "+(e&&e.name)+" "+(e&&e.message));
+  }
+};
+
+var sensEl=document.getElementById("sens");
+function showSens(){ sens=+sensEl.value; document.getElementById("sens-v").textContent=sens; }
+sensEl.oninput=function(){ showSens(); log("sensitivity set to "+sens); }; showSens();
+
+// ───────────────────────── tune ─────────────────────────
+function once(fn){ var w=function(ev){ listeners.splice(listeners.indexOf(w),1); fn(ev); }; listeners.push(w); }
+document.getElementById("tune").onclick=function(){
+  var tm=document.getElementById("tune-msg"); tm.className="say"; tm.textContent="Play middle C now.";
+  wantKeys(["C4"]);
+  var saved=tuneCents; tuneCents=0;
+  once(function(ev){
+    wantKeys([]);
+    var exact=69+12*Math.log2(ev.f/440), off=Math.round((exact-nameMidi("C4"))*100);
+    if(Math.abs(off)>150){ tuneCents=saved; tm.textContent="That sounded like "+pretty(ev.name)+". Tap again and play the C in the middle of the piano."; log("tune: heard "+ev.name+", ignored"); return; }
+    tuneCents=off; tm.className="say good";
+    tm.textContent=Math.abs(off)<=5?"Your piano is right in tune.":"Your piano is "+Math.abs(off)+" cents "+(off>0?"sharp":"flat")+". Allowed for.";
+    log("tune: middle C is "+off+" cents from standard pitch"); done("s-tune");
+  });
+};
+
+// ───────────────────────── single notes ─────────────────────────
+var SEQS={
+  "Up the scale":["C4","D4","E4","F4","G4","A4","B4","C5"],
+  "Same note ×4":["C4","C4","C4","C4","E4","E4","E4","E4"],
+  "Low notes":["C3","E3","G3","C3","G2","C2"],
+  "High notes":["C5","E5","G5","C6"],
+  "Black keys":["F#4","G#4","A#4","C#5","D#5"]
+};
+var seqL=null, seqDone={};
+Object.keys(SEQS).forEach(function(n){ var b=document.createElement("button"); b.textContent=n; b.disabled=true; b.onclick=function(){ runSeq(n); }; document.getElementById("seq-btns").appendChild(b); });
+function runSeq(name){
+  if(seqL) listeners.splice(listeners.indexOf(seqL),1);
+  var notes=SEQS[name], i=0, wrong=0, octs=0, msg=document.getElementById("seq-msg");
+  var els=chips("seq-steps",notes.map(pretty));
+  function next(){ els[i].classList.add("now"); wantKeys([notes[i]]); msg.className="say"; msg.textContent="Play "+pretty(notes[i])+"."; }
+  next(); log("— single notes: "+name+" —");
+  seqL=function(ev){
+    var want=nameMidi(notes[i]);
+    if(ev.midi===want){ els[i].className="chip ok"; log("  want "+notes[i]+" heard "+ev.name+" ("+fmtC(ev.cents)+", score "+ev.score+", yin "+ev.yin+") ✓"); i++; }
+    else if(ev.midi%12===want%12){ els[i].className="chip oct"; octs++; log("  want "+notes[i]+" heard "+ev.name+": octave off (counted)"); i++; }
+    else { wrong++; log("  want "+notes[i]+" heard "+ev.name+" (score "+ev.score+", yin "+ev.yin+") ✗");
+      var el=els[i]; el.classList.add("bad"); setTimeout(function(){ el.classList.remove("bad"); },450);
+      msg.textContent="That was "+pretty(ev.name)+". Try "+pretty(notes[i])+"."; return; }
+    if(i>=notes.length){ listeners.splice(listeners.indexOf(seqL),1); seqL=null; wantKeys([]);
+      var s=wrong===0&&octs===0?"Every note heard right.":wrong+" wrong note"+(wrong===1?"":"s")+(octs?", "+octs+" an octave off":"")+".";
+      msg.className="say good"; msg.textContent=name+": "+s; log("  result: "+s);
+      seqDone[name]=s; var sum=document.getElementById("seq-sum"); sum.innerHTML="";
+      Object.keys(seqDone).forEach(function(k){ var d=document.createElement("div"); if(seqDone[k].indexOf("Every")<0) d.className="meh"; d.textContent=k+": "+seqDone[k]; sum.appendChild(d); });
+      if(Object.keys(seqDone).length>=3) done("s-single");
+      return; }
+    next();
+  };
+  listeners.push(seqL);
+}
+function fmtC(c){ return (c>=0?"+":"")+c+"¢"; }
+
+// ───────────────────────── steady beat ─────────────────────────
+document.getElementById("beat-go").onclick=function(){
+  var bpm=80, ms=60000/bpm, start=performance.now()+600, dot=document.getElementById("beat"), msg=document.getElementById("beat-msg");
+  var beats=[]; for(var k=0;k<8;k++) beats.push(start+(4+k)*ms);
+  var hits=[], btn=this; msg.className="say"; msg.textContent="Get ready…"; btn.disabled=true;
+  log("— steady beat at "+bpm+" bpm —");
+  for(var b=0;b<12;b++) (function(b){ setTimeout(function(){ dot.className=b<4?"count":"on"; setTimeout(function(){ dot.className=""; },130);
+    if(b===3) msg.textContent="Play on every red flash!"; }, start+b*ms-performance.now()); })(b);
+  var L=function(ev){ hits.push(ev.t); };
+  listeners.push(L);
+  setTimeout(function(){
+    listeners.splice(listeners.indexOf(L),1); btn.disabled=false;
+    var offs=[], missed=0, used={};
+    beats.forEach(function(bt){ var best=null; hits.forEach(function(h,hi){ if(used[hi]) return; var d=h-bt; if(Math.abs(d)<ms/2 && (best===null||Math.abs(d)<Math.abs(best.d))) best={d:d,hi:hi}; });
+      if(best){ used[best.hi]=1; offs.push(Math.round(best.d)); } else missed++; });
+    var extra=hits.filter(function(h,hi){ return !used[hi] && h>beats[0]-ms/2; }).length;
+    if(!offs.length){ msg.textContent="No notes heard on the beats. Try again, a little louder."; log("  no strikes matched"); return; }
+    var avg=offs.reduce(function(a,b){return a+b;},0)/offs.length;
+    var spread=Math.sqrt(offs.reduce(function(a,b){return a+(b-avg)*(b-avg);},0)/offs.length);
+    var s="Heard "+offs.length+" of 8"+(missed?" ("+missed+" missed)":"")+(extra?", "+extra+" extra":"")+". On average "+Math.abs(Math.round(avg))+" ms "+(avg>=0?"after":"before")+" the flash, give or take "+Math.round(spread)+" ms.";
+    msg.className="say good"; msg.textContent=s; log("  offsets ms: "+offs.join(", ")); log("  result: "+s);
+    if(offs.length>=6) done("s-beat");
+  }, start+12.6*ms-performance.now());
+};
+
+// ───────────────────────── two hands ─────────────────────────
+var PAIRS=[["C3","E4"],["F3","A4"],["G3","B4"],["A2","C4"],["C3","G4"],["C3","C4"],["C3","F4",true]];
+document.getElementById("two-go").onclick=function(){
+  var i=0, msg=document.getElementById("two-msg"), btn=this, good=0; btn.disabled=true;
+  var els=chips("two-steps",PAIRS.map(function(p){ return pretty(p[0])+" + "+pretty(p[1]); }));
+  log("— two hands —");
+  function prompt(){ els[i].classList.add("now"); wantKeys([PAIRS[i][0],PAIRS[i][1]]); msg.className="say";
+    msg.textContent=PAIRS[i][2]?"Last one, wrong on purpose: play "+pretty(PAIRS[i][0])+" and "+pretty(PAIRS[i][1])+" together.":"Play "+pretty(PAIRS[i][0])+" and "+pretty(PAIRS[i][1])+" together."; }
+  prompt();
+  var busy=false;
+  onAttack=function(t,pre){
+    if(busy) return; busy=true;
+    setTimeout(function(){
+      var p=PAIRS[i], r=analyseChord([p[0],p[1]],pre);
+      if(r.found.every(function(x){ return x.rise<2.5; }) && !r.extras.length){ busy=false; log("  (a strike with nothing new in it, ignored)"); return; }
+      var allOk=r.found.every(function(x){return x.ok;}) && !r.extras.length;
+      var detail=r.found.map(function(x){ return x.n+(x.ok?" found":" not found")+" (score "+x.score+", rose "+x.rise+" dB)"; }).join("; ")+(r.extras.length?"; extra: "+r.extras.join(" "):"; no extra notes");
+      log("  "+p[0]+"+"+p[1]+(p[2]?" [wrong on purpose: checked as C3+E4 below]":"")+": "+(allOk?"MATCH":"no match")+" — "+detail);
+      var right;
+      if(p[2]){
+        var r2=analyseChord(["C3","E4"],pre), fooled=r2.found.every(function(x){return x.ok;}) && !r2.extras.length;
+        log("    checked as C3+E4: "+(fooled?"MATCHED (bad: wrong note not noticed)":"rejected (good)")+"; extra: "+(r2.extras.join(" ")||"none")+"; "+r2.found.map(function(x){return x.n+(x.ok?" found":" missing");}).join(", "));
+        right=!fooled;
+      } else right=allOk;
+      els[i].className="chip "+(right?"ok":"bad"); if(right) good++;
+      i++; busy=false;
+      if(i>=PAIRS.length){ onAttack=null; btn.disabled=false; wantKeys([]);
+        msg.className="say good"; msg.textContent=good+" of "+PAIRS.length+" heard right"+(good===PAIRS.length?", including the wrong-on-purpose pair.":".");
+        log("  result: "+good+" of "+PAIRS.length); done("s-two"); return; }
+      setTimeout(prompt,300);
+    },120);
+  };
+};
+
+// ───────────────────────── copy ─────────────────────────
+document.getElementById("copy").onclick=function(){
+  var text="mõdKeys piano check results\nwork per frame: avg "+(perf.n?(perf.sum/perf.n).toFixed(1):"–")+" ms, max "+perf.max.toFixed(1)+" ms over "+perf.n+" frames\n"+logLines.join("\n"), m=document.getElementById("copy-msg");
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ m.textContent="Copied. Paste it into the chat."; done("s-send"); },sel);
+  else sel();
+  function sel(){ var d=document.querySelector("details:last-of-type"); d.open=true; var r=document.createRange(); r.selectNodeContents(document.getElementById("log")); var s=getSelection(); s.removeAllRanges(); s.addRange(r); m.textContent="Selected below: tap Copy."; }
+};
+})();
+</script>
+</body>
+</html>

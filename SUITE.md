@@ -5,6 +5,7 @@
 | mõd*Rïff* | play it: groovebox, every part in key | `/play/` (+ iPhone, iPad, Mac) | `modriff` repo |
 | mõd*Score* | write it down: notation | `/score/` | `Mobile-Notation` repo |
 | Music Playground | teach it: games for music class | `/playground/` | `General-Music` repo |
+| mõd*Keys* (in progress) | learn it: a piano teacher that listens | `/piano/` (the piano check only, so far) | `modriff-site` repo, `piano/`; design in `General-Music` `docs/superpowers/specs/` |
 
 ## What makes them one suite today
 
