@@ -39,6 +39,31 @@
     });
   }
 
+  // The slice of a published edition that matches the tune: bars from..to, moved by
+  // `shift` semitones, plus an optional closing bar.
+  var FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  function moveGroups(text, shift, flat) {
+    if (!text || !shift) return text;
+    return text.split(" ").map(function (group) {
+      var f = group.split(":");
+      f[4] = f[4].split("+").map(function (p) {
+        var m = midi(p) + shift;
+        return (flat ? FLATS : NAMES)[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+      }).join("+");
+      return f.join(":");
+    }).join(" ");
+  }
+  function cutEdition(edition, x) {
+    var from = x.from || 0, to = x.to || edition.lengths.length;
+    var out = {}; for (var k in edition) out[k] = edition[k];
+    out.lengths = edition.lengths.slice(from, to);
+    out.rh = edition.rh.slice(from, to); out.lh = edition.lh.slice(from, to);
+    if (x.end) { out.lengths.push(x.end.len); out.rh.push(x.end.rh); out.lh.push(x.end.lh); }
+    ["rh", "lh"].forEach(function (h) { out[h] = out[h].map(function (g) { return moveGroups(g, x.shift, x.flat); }); });
+    if (x.note) out.credit = edition.credit + " · " + x.note;
+    return out;
+  }
+
   // One hand's notes cut into bars. Each note: {start, beats, keys:[midi], names:[str], rest, i}
   // (i = its index in the hand's list). A note may not cross a bar line.
   function bars(song, hand) {
@@ -241,7 +266,8 @@
   function arrange(song, level) {
     var out = {}; for (var k in song) out[k] = song[k];
     if (level === 4 && song.edition) {
-      var edition = song.edition;
+      var edition = song.excerpt ? cutEdition(song.edition, song.excerpt) : song.edition;
+      out.edition = edition;
       out.time = edition.time; out.tempo = edition.tempo; out.rh = edition.rh; out.lh = edition.lh;
       out.score = true; out.level = level; out.spans = [];
       delete out.pickup;

@@ -116,9 +116,9 @@ test("levels: bass on the chord root, moving bass walks, the generated arrangeme
   assert.equal(MK.levels(tw)[3].name, "Arranged piano");
 });
 
-test("level 4 plays the complete published edition with both hands", () => {
-  const counts = { "fur-elise": 126, "mountain-king": 88, "turkish-march": 225, "minuet-in-g": 64,
-    "ode-to-joy": 16, "amazing-grace": 16, "good-king-wenceslas": 17, "silent-night": 12, greensleeves: 17 };
+test("level 4 plays the matching part of the published edition, in the tune's key, with both hands", () => {
+  const counts = { "fur-elise": 9, "mountain-king": 9, "turkish-march": 10, "minuet-in-g": 16,
+    "ode-to-joy": 8, "amazing-grace": 16, "good-king-wenceslas": 17, "silent-night": 12, greensleeves: 17 };
   assert.deepEqual(SONGS.filter(s => s.edition).map(s => s.id).sort(), Object.keys(counts).sort());
   for (const [id, count] of Object.entries(counts)) {
     const song = SONGS.find(s => s.id === id), score = MK.arrange(song, 4);
@@ -137,11 +137,19 @@ test("level 4 plays the complete published edition with both hands", () => {
     assert.deepEqual(score.spans, [], id);
     assert.match(score.edition.source, /^https:\/\/github\.com\/MutopiaProject\/MutopiaProject\/blob\//);
   }
+  // same key as levels 1-3: the last note is the tune's own last note (or its chord's root)
+  for (const id of Object.keys(counts)) {
+    const song = SONGS.find(s => s.id === id), end = MK.moments(MK.arrange(song, 4), ["rh", "lh"]).at(-1).midis;
+    const home = MK.midi(MK.bars(song, "rh").at(-1).notes.at(-1).names[0]) % 12;
+    assert.ok(end.some(m => m % 12 === home), id + " ends on home");
+  }
   const elise = MK.arrange(SONGS.find(s => s.id === "fur-elise"), 4);
   assert.deepEqual(MK.moments(elise, ["rh", "lh"]).slice(0, 5).map(m => m.midis), [[76], [75], [76], [75], [76]]);
-  assert.ok(MK.bars(elise, "rh").some(bar => bar.notes.some(n => n.grace < 0)));
+  const whole = MK.arrange({ ...SONGS.find(s => s.id === "fur-elise"), excerpt: undefined }, 4);
+  assert.equal(MK.bars(whole, "rh").length, 126);
+  assert.ok(MK.bars(whole, "rh").some(bar => bar.notes.some(n => n.grace < 0))); // the full score keeps its grace notes
   const grieg = MK.arrange(SONGS.find(s => s.id === "mountain-king"), 4);
-  assert.deepEqual(MK.moments(grieg, ["rh", "lh"]).at(-1).midis, [47, 50, 54, 59, 86, 95]);
+  assert.deepEqual(MK.moments(grieg, ["rh", "lh"]).at(-1).midis, [45, 52, 57, 69, 81]);
 });
 
 test("every scale from mõdRïff makes a playable scale tune in every key", () => {

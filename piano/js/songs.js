@@ -188,7 +188,26 @@
   var GROUPS = ["first", "folk", "holiday", "classic"];
   SONGS = SONGS.concat(MORE);
   var editions = typeof module !== "undefined" && module.exports ? require("./editions.js") : root.MK.EDITIONS;
-  SONGS.forEach(function (song) { if (editions[song.id]) song.edition = editions[song.id]; });
+  // The part of each published score that matches the tune at levels 1-3: bars from..to,
+  // moved by `shift` semitones into the tune's key (`flat` spells black keys as flats),
+  // with an optional closing bar (len in ticks, source pitches) so it lands on home.
+  var EXCERPTS = {
+    "fur-elise": { from: 0, to: 8, note: "first theme, ending on A",
+      end: { len: 144, rh: "0:0:144:qd:A4", lh: "0:0:144:qd:A2+E3+A3" } },
+    "mountain-king": { from: 1, to: 9, shift: 22, flat: true, note: "moved to A minor, closing chord added",
+      end: { len: 384, rh: "0:0:384:w:B2+B3", lh: "0:0:384:w:B0+B1+F#1" } },
+    "turkish-march": { from: 0, to: 9, shift: -12, note: "opening theme an octave lower, closing chord added",
+      end: { len: 192, rh: "0:0:192:h:A4+C5+E5", lh: "0:0:192:h:A3+E4" } },
+    "minuet-in-g": { from: 0, to: 16, note: "first part" },
+    "ode-to-joy": { from: 0, to: 8, shift: -7, note: "moved to C" },
+    "good-king-wenceslas": { shift: -2, note: "moved to G" },
+    "silent-night": { shift: 2, note: "moved to C" },
+    greensleeves: { shift: 5, note: "first verse, moved to A minor" }
+  };
+  SONGS.forEach(function (song) {
+    if (editions[song.id]) song.edition = editions[song.id];
+    if (EXCERPTS[song.id]) song.excerpt = EXCERPTS[song.id];
+  });
   SONGS = GROUPS.reduce(function (all, g) { return all.concat(SONGS.filter(function (s) { return s.group === g; })); }, []);
   SONGS.GROUPS = { first: "First tunes", folk: "Folk, blues & fun", holiday: "Holidays", classic: "Classics" };
   if (typeof module !== "undefined" && module.exports) module.exports = SONGS;
