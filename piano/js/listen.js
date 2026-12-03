@@ -15,7 +15,7 @@
         .expectChord(midis|null); .onChord = fn({t, ok, found, extras}); .sens. */
 (function (root) {
   var ctx = null, stream = null, src = null, an = null, anF = null, tbuf, fbuf, sbuf, sprev, sr = 48000, running = false;
-  var micOpenedAt = 0, floorDb = -70, fluxHist = [], lastAttack = -1e9, pending = null, ring = [], chordWant = null, want1 = null;
+  var micOpenedAt = 0, floorDb = -70, fluxHist = [], lastAttack = -1e9, pending = null, ring = [], chordWant = null, want1 = null, curSet = null, prevSet = null;
   var api = { onNote: null, onChord: null, onLevel: null, sens: 7, events: [] };
 
   function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
@@ -49,14 +49,14 @@
 
     if (fl > thr && shortDb > gate && now - lastAttack > 90 && now - micOpenedAt > 1000) {
       lastAttack = now;
-      pending = { t: now, pre: new Float32Array(ring[0]), chord: chordWant ? chordWant.slice() : null, want1: want1 };
+      pending = { t: now, pre: new Float32Array(ring[0]), chord: chordWant ? chordWant.slice() : null, want1: want1, prev: prevSet };
     }
 
     if (pending && now - pending.t >= (pending.chord ? 120 : 110)) {
       var p = pending; pending = null;
       if (p.chord) {
-        var r = analyseChord(p.chord, p.pre);
-        var anyRise = r.found.some(function (x) { return x.rise >= 2.5; }) || r.extras.length;
+        var r = analyseChord(p.chord, p.pre, p.prev);
+        var anyRise = r.found.some(function (x) { return x.rise >= 2.5 || x.kept; }) || r.extras.length;
         if (anyRise && api.onChord) api.onChord({ t: p.t, ok: r.found.every(function (x) { return x.ok; }) && !r.extras.length, found: r.found, extras: r.extras });
       } else {
         var best = bestNewNote(compare(p.pre, fbuf)), w1 = p.want1;
@@ -90,16 +90,24 @@
     for (var m = 33; m <= 96; m++) { var r = noteNow(c, m); if (r.rise >= 2.5 && (!best || r.score > best.score)) best = { m: m, score: r.score, rise: r.rise }; }
     return best && best.score >= 40 ? best : null;
   }
-  function analyseChord(expect, pre) {
+  function analyseChord(expect, pre, prev) {
     anF.getFloatFrequencyData(fbuf);
     var c = compare(pre, fbuf), lo = Math.floor(binOf(55)), hi = Math.floor(binOf(4200));
+    // A key played again while its last note still rings (a repeated bass note) only
+    // rises ~2-3 dB at the strike, and a ringing note that was NOT struck again can look
+    // the same, so the rise cannot tell them apart. For a note that was wanted just
+    // before AND was sounding before this strike, the strike itself (the flux gate) is
+    // the evidence: it need only still sound now. Anything else keeps the rise test.
+    var before = prev && prev.length ? compare(pre, pre) : null;
     // From C4 up a piano note's own fundamental is strong, so require it: otherwise
     // a lower note's overtones (C3's 5th is an E) can pass for a note never played.
-    var found = expect.map(function (m) { var r = noteNow(c, m), ok = r.score >= 40 && r.rise >= 2.5;
+    var found = expect.map(function (m) { var r = noteNow(c, m),
+        kept = !!before && prev.indexOf(m) >= 0 && noteNow(before, m).score >= 40,
+        ok = r.score >= 40 && (kept || r.rise >= 2.5);
       if (ok && m >= 60) { var f = midiFreq(m), bi = peakBin(c.lvl, f), cb = binOf(f), w = Math.max(1, cb * 0.018);
         var real = c.post[bi] >= c.post[bi - 1] && c.post[bi] >= c.post[bi + 1] && bi > Math.floor(cb - w) && bi < Math.ceil(cb + w);
-        if (!real || c.lvl[bi] < 20 || c.gain[bi] < 2.5) ok = false; }
-      return { m: m, ok: ok, rise: r.rise }; });
+        if (!real || c.lvl[bi] < 20 || (!kept && c.gain[bi] < 2.5)) ok = false; }
+      return { m: m, ok: ok, rise: r.rise, kept: kept }; });
     // loud, newly risen peaks no expected note explains (a semitone around each
     // partial counts as explained: piano strings shimmer around each one)
     var extras = [];
@@ -129,13 +137,19 @@
       });
   };
   api.stop = function () {
-    running = false; pending = null; chordWant = null; want1 = null;
+    running = false; pending = null; chordWant = null; want1 = null; curSet = null; prevSet = null;
     try { if (src) src.disconnect(); } catch (e) {}
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
     stream = null; src = null;
   };
   api.running = function () { return running; };
   // The moment wants more than one key: check for exactly these on each strike.
-  api.expectChord = function (midis) { chordWant = midis && midis.length > 1 ? midis.slice() : null; want1 = midis && midis.length === 1 ? midis[0] : null; };
+  api.expectChord = function (midis) {
+    var next = midis && midis.length ? midis.slice() : null;
+    // remember what the moment before wanted (not when the same moment is set again)
+    if (!(next && curSet && next.join() === curSet.join())) prevSet = curSet;
+    curSet = next;
+    chordWant = midis && midis.length > 1 ? midis.slice() : null; want1 = midis && midis.length === 1 ? midis[0] : null;
+  };
   root.MKListen = api;
 })(this);
