@@ -139,3 +139,20 @@ test("timing windows", () => {
   assert.equal(MK.timing(0.2), "late");
   assert.equal(MK.timing(0.3), "miss");
 });
+
+test("every tune ends at home: the last note is in the last chord, and the bass holds it", () => {
+  for (const s of SONGS) {
+    const notes = s.rh.filter(n => n[0] !== "r"), last = notes[notes.length - 1][0];
+    const lastMidis = (Array.isArray(last) ? last : [last]).map(MK.midi);
+    if (!s.ch) continue;
+    const spans = MK.chordSpans(s).filter(x => x.sym), fin = spans[spans.length - 1], c = MK.chord(fin.sym);
+    const pcs = c.tones.map(t => (c.pc + t[0]) % 12);
+    assert.ok(lastMidis.some(m => pcs.includes(m % 12)), `${s.id}: ends on ${last} over ${fin.sym}`);
+    for (const L of [3, 4]) {
+      const a = MK.arrange(s, L), lh = MK.bars(a, "lh"), endBar = lh[lh.length - 1].notes;
+      const held = endBar.filter(n => n.start >= fin.t - 1e-9);
+      assert.ok(held.every(n => n.keys[0] % 12 === MK.pcOf(c.bass || c.root)), `${s.id} level ${L}: bass ends on the root`);
+      assert.ok(held.every(n => n.beats >= Math.min(fin.len, 1)), `${s.id} level ${L}: bass holds the last chord`);
+    }
+  }
+});

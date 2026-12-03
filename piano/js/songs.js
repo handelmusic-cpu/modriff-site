@@ -74,11 +74,12 @@
            ["C4",1],["C4",1],["D4",1],["E4",1], ["F4",1],["E4",1],["D4",1],["C4",1],
            ["B3",1],["G3",1],["A3",1],["B3",1], ["C4",2],["C4",2]] },
 
-    { id: "mountain-king", group: "classic", ch: "Am | Am | B | Bb | Am | Am | C | G", title: "In the Hall of the Mountain King", by: "Grieg", time: [4, 4], tempo: 96,
+    { id: "mountain-king", group: "classic", ch: "Am | Am | B | Bb | Am | Am | C | G | Am", title: "In the Hall of the Mountain King", by: "Grieg", time: [4, 4], tempo: 96,
       rh: [["A3",1],["B3",1],["C4",1],["D4",1], ["E4",1],["C4",1],["E4",2],
            ["Eb4",1],["B3",1],["Eb4",2], ["D4",1],["Bb3",1],["D4",2],
            ["A3",1],["B3",1],["C4",1],["D4",1], ["E4",1],["C4",1],["E4",1],["A4",1],
-           ["G4",1],["E4",1],["C4",1],["E4",1], ["G4",4]] },
+           ["G4",1],["E4",1],["C4",1],["E4",1], ["G4",4],
+           ["A3",1],["E4",1],["A4",2]] },
 
     { id: "fur-elise", group: "classic", ch: "- | - | Am | E | Am | - | Am | E | Am", title: "Für Elise", by: "Beethoven", time: [3, 8], tempo: 56, pickup: .5,
       rh: [["E5",.25],["D#5",.25],
@@ -163,8 +164,8 @@
       rh: t("E4:1.5 G4:.5 G4:2 | E4:1.5 D4:.5 C4:2 | D4:1.5 E4:.5 G4:1.5 E4:.5 | D4:4 | E4:1.5 G4:.5 G4:2 | E4:1.5 D4:.5 C4:2 | D4:1.5 E4:.5 D4:1.5 C4:.5 | C4:4"),
       ch: "C | C | G | G | C | C | G | C" },
     { id: "beethoven-five", group: "classic", title: "Symphony No. 5", by: "Beethoven", time: [2, 4], tempo: 108,
-      rh: t("r:.5 G4:.5 G4:.5 G4:.5 | Eb4:2 | r:.5 F4:.5 F4:.5 F4:.5 | D4:2"),
-      lh: t("r:.5 G3:.5 G3:.5 G3:.5 | Eb3:2 | r:.5 F3:.5 F3:.5 F3:.5 | D3:2") },
+      rh: t("r:.5 G4:.5 G4:.5 G4:.5 | Eb4:2 | r:.5 F4:.5 F4:.5 F4:.5 | D4:2 | r:.5 G4:.5 G4:.5 G4:.5 | C4+Eb4+G4:2"),
+      lh: t("r:.5 G3:.5 G3:.5 G3:.5 | Eb3:2 | r:.5 F3:.5 F3:.5 F3:.5 | D3:2 | r:.5 G3:.5 G3:.5 G3:.5 | C3:2") },
     { id: "toccata", group: "classic", title: "Toccata in D minor", by: "J. S. Bach", time: [4, 4], tempo: 60,
       rh: t("A4:.25 G4:.25 A4:1.5 r:2 | G4:.25 F4:.25 E4:.25 D4:.25 C#4:1 D4:2 | A4:.25 G4:.25 A4:1.5 r:2 | G4:.25 F4:.25 E4:.25 D4:.25 C#4:1 D4:2"),
       lh: t("A3:.25 G3:.25 A3:1.5 r:2 | G3:.25 F3:.25 E3:.25 D3:.25 C#3:1 D3:2 | A3:.25 G3:.25 A3:1.5 r:2 | G3:.25 F3:.25 E3:.25 D3:.25 C#3:1 D3:2") },
@@ -181,8 +182,8 @@
       rh: t("E5:1 D5:1 C5:1 B4:1 | A4:1 G4:1 A4:1 B4:1 | C5:1 B4:1 A4:1 G4:1 | F4:1 E4:1 F4:1 D4:1 | C5:.5 E5:.5 G5:.5 F5:.5 E5:.5 C5:.5 E5:.5 D5:.5 | C5:.5 A4:.5 C5:.5 G4:.5 F4:.5 A4:.5 G4:.5 F4:.5 | E4:4"),
       ch: "C G | Am Em | F C | F G | C G | Am Em | C" },
     { id: "turkish-march", group: "classic", title: "Turkish March", by: "Mozart", time: [2, 4], tempo: 96, pickup: 1,
-      rh: t("B3:.25 A3:.25 G#3:.25 A3:.25 | C4:1 D4:.25 C4:.25 B3:.25 C4:.25 | E4:1 F4:.25 E4:.25 D#4:.25 E4:.25 | B4:.25 A4:.25 G#4:.25 A4:.25 B4:.25 A4:.25 G#4:.25 A4:.25 | C5:1 A4:.5 C5:.5 | B4:.5 A4:.5 G4:.5 A4:.5 | B4:.5 A4:.5 G4:.5 A4:.5 | B4:.5 A4:.5 G4:.5 F#4:.5 | E4:2"),
-      ch: "- | Am | Am | E Am | Am | Em | Em | B7 | Em" }
+      rh: t("B3:.25 A3:.25 G#3:.25 A3:.25 | C4:1 D4:.25 C4:.25 B3:.25 C4:.25 | E4:1 F4:.25 E4:.25 D#4:.25 E4:.25 | B4:.25 A4:.25 G#4:.25 A4:.25 B4:.25 A4:.25 G#4:.25 A4:.25 | C5:1 A4:.5 C5:.5 | B4:.5 A4:.5 G4:.5 A4:.5 | B4:.5 A4:.5 G4:.5 A4:.5 | B4:.5 A4:.5 G4:.5 F#4:.5 | E4:2 | B3:.25 A3:.25 G#3:.25 A3:.25 C4:1 | B3:.5 G#3:.5 A3:1"),
+      ch: "- | Am | Am | E Am | Am | Em | Em | B7 | Em | Am | E Am" }
   ];
   var GROUPS = ["first", "folk", "holiday", "classic"];
   SONGS = SONGS.concat(MORE);

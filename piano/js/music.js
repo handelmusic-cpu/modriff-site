@@ -223,14 +223,18 @@
     if (level <= 1) { delete out.lh; return out; }
     if (level === 2 && song.lh) return out;
     if (!spans.length) return out;
-    var lh = [], triple = song.time[1] === 8;
-    spans.forEach(function (sp) {
+    var lh = [], triple = song.time[1] === 8, lastI = -1;
+    spans.forEach(function (sp, i) { if (sp.sym) lastI = i; });
+    spans.forEach(function (sp, si) {
       if (!sp.sym) { parts(sp.len).forEach(function (v) { lh.push(["r", v]); }); return; }
       var c = chord(sp.sym), b = bassOf(c), R = b.m - (c.bass ? (pcOf(c.bass) - c.pc + 12) % 12 : 0);
       if (R < 36) R += 12;
       var root = [b.name, b.m], fifth = toneNote(c, R, 2), oct = [spell(R + 12, c.root, 1), R + 12], third = toneNote(c, R, 1);
       var pat;
       if (level === 2) pat = parts(sp.len).map(function (v) { return [root, v]; });
+      // the last chord is held, so the tune ends where it should: the root at level 3,
+      // root and fifth together at level 4
+      else if (si === lastI) pat = parts(sp.len).map(function (v) { return [level >= 4 ? [[root[0], fifth[0]]] : root, v]; });
       else if (level === 3) {
         var L = sp.len;
         if (Math.abs(L - 4) < EPS) pat = [[root, 1], [fifth, 1], [oct, 1], [fifth, 1]];
@@ -245,7 +249,7 @@
         if (Math.abs(n * 0.5 - sp.len) > EPS) pat = parts(sp.len).map(function (v) { return [root, v]; });
         else { pat = []; for (var i = 0; i < n; i++) pat.push([cyc[i % cyc.length], .5]); }
       }
-      pat.forEach(function (p) { lh.push([p[0][0], p[1]]); });
+      pat.forEach(function (p) { lh.push([Array.isArray(p[0][0]) ? p[0][0] : p[0][0], p[1]]); });
     });
     out.lh = lh;
     if (level >= 4 && !song.chart) out.rh = harmonise(song, spans);
