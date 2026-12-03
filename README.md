@@ -12,7 +12,9 @@ terms.html      terms of use
 play/           the free browser version of the app. Generated: do not edit by hand.
                 Made by `npm run publish:web -- ../modriff-site` in the modriff repo.
 score/          mõdScore, copied from the Mobile-Notation repo by build/sync-apps.sh.
-piano/          mõdKeys piano check: an early test of whether a device can hear a piano.
+piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real piano;
+                it listens through the mic (or a MIDI cable, or the screen) and gives stars.
+                Tests: node --test piano/test/*.test.js
                 Hand-written here, one file, noindex and not in the sitemap while it's a test.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.

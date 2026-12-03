@@ -51,7 +51,7 @@
           var k = n.start.toFixed(6);
           var m = map[k] || (map[k] = { t: n.start, midis: [], refs: [] });
           n.keys.forEach(function (x) { if (m.midis.indexOf(x) < 0) m.midis.push(x); });
-          m.refs.push({ hand: hand, i: n.i, beats: n.beats });
+          m.refs.push({ hand: hand, i: n.i, beats: n.beats, keys: n.keys });
         });
       });
     });
