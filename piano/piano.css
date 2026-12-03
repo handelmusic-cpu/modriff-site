@@ -93,7 +93,7 @@ a.tune:active { transform: translateY(1px); }
 .say.big { font-size: 28px; }
 
 /* ───────── sheet music ───────── */
-.paper { background: var(--paper); border-radius: 4px; margin-top: 10px; padding: 4px 0; overflow: hidden; }
+.paper { background: var(--paper); border-radius: 4px; margin-top: 10px; padding: 4px 0; overflow-x: auto; }
 .staff { width: 100%; min-height: 120px; }
 .staff svg { display: block; }
 .staff .mk-now path, .staff .mk-now rect { fill: var(--accent); stroke: var(--accent); }

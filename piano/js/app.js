@@ -263,6 +263,12 @@
   function setLevel(level, hand) {
     S.level = level; S.hand = level > 1 ? hand : "both";
     S.play = MK.arrange(S.song, level);
+    var credit = $("#edition-credit"), source = $("#edition-source");
+    credit.hidden = !S.play.score;
+    if (S.play.score) {
+      source.textContent = S.play.edition.credit;
+      source.href = S.play.edition.source;
+    }
     S.hands = !S.play.lh ? ["rh"] : S.hand === "both" ? ["rh", "lh"] : [S.hand];
     S.key = "L" + level + (S.hand === "both" ? "" : "-" + S.hand);
     prefs.lvl = prefs.lvl || {}; prefs.lvl[S.song.id] = level; store.set("mk_prefs", prefs);

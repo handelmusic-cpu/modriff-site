@@ -20,9 +20,29 @@
 
   function barBeats(song) { return song.time[0] * 4 / song.time[1]; }
 
+  var SCORE_TICKS = 96;
+  function editionBars(song, hand) {
+    var start = 0, index = 0;
+    return song.edition.lengths.map(function (ticks, barIndex) {
+      var len = ticks / SCORE_TICKS, groups = song[hand][barIndex];
+      var notes = groups ? groups.split(" ").map(function (group) {
+        var fields = group.split(":"), names = fields[4].split("+");
+        var at = start + Number(fields[1]) / SCORE_TICKS, grace = Number(fields[5] || 0) / SCORE_TICKS;
+        var length = Number(fields[2]) / SCORE_TICKS;
+        return { start: at, beats: length, value: fields[3], voice: Number(fields[0]), grace: grace,
+          playStart: Math.max(0, at + grace / 2), playBeats: grace ? length / 2 : length,
+          names: names, keys: names.map(midi), rest: false, i: index++ };
+      }) : [];
+      var bar = { start: start, len: len, notes: notes };
+      start += len;
+      return bar;
+    });
+  }
+
   // One hand's notes cut into bars. Each note: {start, beats, keys:[midi], names:[str], rest, i}
   // (i = its index in the hand's list). A note may not cross a bar line.
   function bars(song, hand) {
+    if (song.score) return song[hand] ? editionBars(song, hand) : [];
     var list = song[hand] || [], full = barBeats(song), out = [], t = 0;
     var barStart = 0, barLen = song.pickup || full, cur = { start: 0, len: barLen, notes: [] };
     list.forEach(function (n, i) {
@@ -48,10 +68,11 @@
       bars(song, hand).forEach(function (b) {
         b.notes.forEach(function (n) {
           if (n.rest) return;
-          var k = n.start.toFixed(6);
-          var m = map[k] || (map[k] = { t: n.start, midis: [], refs: [] });
+          var at = song.score ? n.playStart : n.start;
+          var k = at.toFixed(6);
+          var m = map[k] || (map[k] = { t: at, midis: [], refs: [] });
           n.keys.forEach(function (x) { if (m.midis.indexOf(x) < 0) m.midis.push(x); });
-          m.refs.push({ hand: hand, i: n.i, beats: n.beats, keys: n.keys });
+          m.refs.push({ hand: hand, i: n.i, beats: song.score ? n.playBeats : n.beats, keys: n.keys });
         });
       });
     });
@@ -62,6 +83,7 @@
   }
 
   function songBeats(song) {
+    if (song.score) return song.edition.lengths.reduce(function (sum, ticks) { return sum + ticks; }, 0) / SCORE_TICKS;
     var s = 0; (song.rh || []).forEach(function (n) { s += n[1]; }); return s;
   }
 
@@ -207,9 +229,10 @@
     { n: 1, name: "Tune", tip: "Just the tune, right hand" },
     { n: 2, name: "+ Bass", tip: "The tune, and one bass note for each chord" },
     { n: 3, name: "Moving bass", tip: "The tune over a bass that walks" },
-    { n: 4, name: "Full piano", tip: "Harmony under the tune and broken chords below" }
+    { n: 4, name: "Arranged piano", tip: "A mõdKeys piano arrangement with harmony and accompaniment" }
   ];
   function levels(song) {
+    if (song.edition) return LEVELS.slice(0, 3).concat([{ n: 4, name: "Full piano", tip: "Play the published score for both hands" }]);
     if (song.ch) return LEVELS;
     // no chords (a scale, a tune doubled in octaves): the tune, then both hands
     return song.lh ? [LEVELS[0], { n: 2, name: "Both hands", tip: "Both hands together" }] : [LEVELS[0]];
@@ -217,6 +240,13 @@
 
   function arrange(song, level) {
     var out = {}; for (var k in song) out[k] = song[k];
+    if (level === 4 && song.edition) {
+      var edition = song.edition;
+      out.time = edition.time; out.tempo = edition.tempo; out.rh = edition.rh; out.lh = edition.lh;
+      out.score = true; out.level = level; out.spans = [];
+      delete out.pickup;
+      return out;
+    }
     var spans = chordSpans(song);
     out.spans = spans; out.level = level;
     if (song.chart) out.rh = chartChords(spans);

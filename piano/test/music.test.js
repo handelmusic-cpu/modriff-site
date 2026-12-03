@@ -75,7 +75,12 @@ test("every level of every song is playable: bars add up, both hands the same le
       const a = MK.arrange(s, L.n);
       if (L.n === 1) assert.equal(a.lh, undefined);
       else assert.ok(a.lh, `${s.id} level ${L.n} has a left hand`);
-      for (const h of ["rh", "lh"]) if (a[h]) MK.bars(a, h).forEach(b => b.notes.forEach(n => { MK.durCode(n.beats); n.keys.forEach(k => assert.ok(k >= 28 && k <= 96, `${s.id} L${L.n} ${h} ${k}`)); }));
+      for (const h of ["rh", "lh"]) if (a[h]) MK.bars(a, h).forEach(b => b.notes.forEach(n => {
+        if (a.score) assert.match(n.value, /^(w|h|q|8|16|32|64)d?$/);
+        else MK.durCode(n.beats);
+        const [low, high] = a.score ? [21, 108] : [28, 96];
+        n.keys.forEach(k => assert.ok(k >= low && k <= high, `${s.id} L${L.n} ${h} ${k}`));
+      }));
       if (a.lh) assert.equal(MK.bars(a, "lh").length, MK.bars(a, "rh").length, `${s.id} level ${L.n}`);
     }
   }
@@ -100,7 +105,7 @@ test("chords: plain and iReal Pro symbols, spelt from their root", () => {
   assert.equal(MK.chordLabel("Bb-7"), "B♭m7");
 });
 
-test("levels: bass on the chord root, moving bass walks, full piano adds harmony", () => {
+test("levels: bass on the chord root, moving bass walks, the generated arrangement adds harmony", () => {
   const tw = SONGS.find(s => s.id === "twinkle");
   const two = MK.arrange(tw, 2), three = MK.arrange(MK.levels(tw).length && Object.assign({}, tw, { lh: undefined }), 3), four = MK.arrange(tw, 4);
   assert.deepEqual(MK.bars(three, "lh")[0].notes.map(n => n.names[0]), ["C3", "G3", "C4", "G3"]);
@@ -108,6 +113,35 @@ test("levels: bass on the chord root, moving bass walks, full piano adds harmony
   assert.equal(MK.bars(four, "rh")[0].notes[0].keys.length, 2);             // harmony on beat 1
   assert.equal(MK.bars(four, "rh")[0].notes[1].keys.length, 1);             // not on beat 2
   assert.ok(two.lh);
+  assert.equal(MK.levels(tw)[3].name, "Arranged piano");
+});
+
+test("level 4 plays the complete published edition with both hands", () => {
+  const counts = { "fur-elise": 126, "mountain-king": 88, "turkish-march": 225, "minuet-in-g": 64,
+    "ode-to-joy": 16, "amazing-grace": 16, "good-king-wenceslas": 17, "silent-night": 12, greensleeves: 17 };
+  assert.deepEqual(SONGS.filter(s => s.edition).map(s => s.id).sort(), Object.keys(counts).sort());
+  for (const [id, count] of Object.entries(counts)) {
+    const song = SONGS.find(s => s.id === id), score = MK.arrange(song, 4);
+    assert.equal(MK.levels(song)[3].name, "Full piano");
+    assert.equal(MK.arrange(song, 3).score, undefined);
+    assert.equal(MK.arrange(song, 1).rh, song.rh);
+    for (const hand of ["rh", "lh"]) {
+      const bars = MK.bars(score, hand), moments = MK.moments(score, [hand]);
+      assert.equal(bars.length, count, id);
+      assert.ok(moments.length > count, `${id} ${hand}`);
+      assert.equal(bars.at(-1).start + bars.at(-1).len, MK.songBeats(score), id);
+      for (const bar of bars) for (const n of bar.notes) {
+        assert.ok(n.start >= bar.start && (n.grace || n.start + n.beats <= bar.start + bar.len + 1e-9), id);
+      }
+    }
+    assert.deepEqual(score.spans, [], id);
+    assert.match(score.edition.source, /^https:\/\/github\.com\/MutopiaProject\/MutopiaProject\/blob\//);
+  }
+  const elise = MK.arrange(SONGS.find(s => s.id === "fur-elise"), 4);
+  assert.deepEqual(MK.moments(elise, ["rh", "lh"]).slice(0, 5).map(m => m.midis), [[76], [75], [76], [75], [76]]);
+  assert.ok(MK.bars(elise, "rh").some(bar => bar.notes.some(n => n.grace < 0)));
+  const grieg = MK.arrange(SONGS.find(s => s.id === "mountain-king"), 4);
+  assert.deepEqual(MK.moments(grieg, ["rh", "lh"]).at(-1).midis, [47, 50, 54, 59, 86, 95]);
 });
 
 test("every scale from mõdRïff makes a playable scale tune in every key", () => {
@@ -149,7 +183,9 @@ test("every tune ends at home: the last note is in the last chord, and the bass 
     const pcs = c.tones.map(t => (c.pc + t[0]) % 12);
     assert.ok(lastMidis.some(m => pcs.includes(m % 12)), `${s.id}: ends on ${last} over ${fin.sym}`);
     for (const L of [3, 4]) {
-      const a = MK.arrange(s, L), lh = MK.bars(a, "lh"), endBar = lh[lh.length - 1].notes;
+      const a = MK.arrange(s, L);
+      if (a.score) continue; // editions use their written ending
+      const lh = MK.bars(a, "lh"), endBar = lh[lh.length - 1].notes;
       const held = endBar.filter(n => n.start >= fin.t - 1e-9);
       assert.ok(held.every(n => n.keys[0] % 12 === MK.pcOf(c.bass || c.root)), `${s.id} level ${L}: bass ends on the root`);
       assert.ok(held.every(n => n.beats >= Math.min(fin.len, 1)), `${s.id} level ${L}: bass holds the last chord`);

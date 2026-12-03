@@ -187,6 +187,8 @@
   ];
   var GROUPS = ["first", "folk", "holiday", "classic"];
   SONGS = SONGS.concat(MORE);
+  var editions = typeof module !== "undefined" && module.exports ? require("./editions.js") : root.MK.EDITIONS;
+  SONGS.forEach(function (song) { if (editions[song.id]) song.edition = editions[song.id]; });
   SONGS = GROUPS.reduce(function (all, g) { return all.concat(SONGS.filter(function (s) { return s.group === g; })); }, []);
   SONGS.GROUPS = { first: "First tunes", folk: "Folk, blues & fun", holiday: "Holidays", classic: "Classics" };
   if (typeof module !== "undefined" && module.exports) module.exports = SONGS;

@@ -31,7 +31,7 @@
     <a class="freeplay" href="#free"><span class="fp-keys" aria-hidden="true"></span><span><b>Free play</b><br>Play the piano on the screen, or with your computer keys</span></a>
     <a class="freeplay" href="#scales"><span class="fp-keys scl" aria-hidden="true"></span><span><b>Scales</b><br>Every scale from mõdRïff, shown on the keys</span></a>
   </div>
-  <p class="lede small">Every tune has levels: 1 the tune, 2 with a bass note, 3 with a moving bass, 4 full piano.</p>
+  <p class="lede small">Start with the tune and work up to both hands. Level 4 uses a published score where available.</p>
   <div id="tunes"></div>
   <section class="charts" aria-labelledby="charts-h">
     <h2 class="shelf-h" id="charts-h">iReal Pro charts</h2>
@@ -48,7 +48,7 @@
       <p id="chart-msg" class="say" aria-live="polite"></p>
     </details>
   </section>
-  <footer class="foot">Tunes are public domain, arranged for mõdKeys. Piano: Salamander Grand (CC-BY). Your stars stay on this device.
+  <footer class="foot">Tunes include public-domain scores and mõdKeys arrangements. Piano: Salamander Grand (CC-BY). Your stars stay on this device.
     <br>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdScore</a> · <a href="../playground/">Music Playground</a></footer>
 </main>
 
@@ -87,6 +87,7 @@
     <div id="levels" class="levels" role="group" aria-label="Level"></div>
     <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
   </div>
+  <p id="edition-credit" class="hint" hidden><a id="edition-source" target="_blank" rel="noopener"></a></p>
   <div class="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
@@ -122,6 +123,7 @@
 
 <noscript><p class="lede">mõdKeys needs JavaScript.</p></noscript>
 <script src="../score/lib/vexflow.js"></script>
+<script src="js/editions.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/music.js"></script>
 <script src="js/ireal.js"></script>
