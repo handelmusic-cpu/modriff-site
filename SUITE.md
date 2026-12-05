@@ -6,17 +6,20 @@
 | mõd*Score* | write it down: notation | `/score/` | `Mobile-Notation` repo |
 | Music Playground | teach it: games for music class | `/playground/` | `General-Music` repo |
 | mõd*Keys* | learn it: a piano teacher that listens | `/piano/` | `modriff-site` repo, `piano/`; design in `General-Music` `docs/superpowers/specs/` |
+| mõd*Vïz* | see it: chord frequencies slowed into polyrhythms, 3D views, video clips | `/viz/` | `pulse-lab` repo (`dist/`); its suite additions in `modriff-site` `build/viz/` |
 
 ## What makes them one suite today
 
-- **One home.** All three web apps are served from modriff.com, so they share one browser
+- **One home.** All the web apps are served from modriff.com, so they share one browser
   origin. dutdutrecords.com/apps/ links here.
 - **One look.** Names are mõd + an italic word. The icon is the mõdRïff tile: dark rounded
-  square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars). The
+  square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars, and
+  for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`). The
   rainbow is the seven part colours, `#ff5a5f #ff9a3c #ffd23f #5fdc6a #2ad4c8 #3a9bff #b46bff`.
-- **Links both ways.** Each app points at the other two.
+- **Links both ways.** Each app points at the others. (mõdKeys stays off the public lists
+  while it's a test; mõdScore's and Music Playground's links to mõdVïz wait on their repos.)
 - **Same promise.** No accounts, no analytics, nothing loaded from other companies, work
-  kept on the device (privacy.html says so for all three).
+  kept on the device (privacy.html says so for every app on the site).
 
 ## Integration
 
@@ -26,7 +29,32 @@ One app opens another with the work in the link's fragment:
 
     https://modriff.com/score/#mod=1&kind=midi&from=playground&title=My%20tune&data=<base64url>
 
-- `kind` is `midi` (data: the `.mid` bytes) or `musicxml` (data: the UTF-8 text).
+- `kind` is `midi` (data: the `.mid` bytes), `musicxml` (data: the UTF-8 text), or one of
+  the two below whose data is a small UTF-8 JSON object (`ModSuite.url` takes the object,
+  `ModSuite.receive` gives it back parsed).
+- `pitchset`, a chord or scale: `{"set":"minor7","root":"Eb","tuning":"pure"}`
+  - `set` is a pitch set id. mõdVïz's `pitch-sets.js` and mod-core's pitch sets share them:
+    `major minor diminished augmented sus2 sus4 power sixth minor6 major7 minor7 harmonic7`
+    (the dominant 7th, its 7th tuned 7:4) `dominant7sus4 halfDiminished7 diminished7
+    minorMajor7 add9 minorAdd9 major9 minor9 dominant9 dominant13`, the modes
+    `majorScale dorian phrygian lydian mixolydian minorScale locrian harmonicMinor
+    melodicMinor`, `majorPentatonic minorPentatonic majorBlues minorBlues wholeTone
+    halfWhole wholeHalf`.
+  - Or, for anything else, the notes: `semitones` above the root (root included, past 12
+    for upper extensions: `[0,3,7,10,20]`) or whole-number `ratios`, lowest first
+    (`[10,12,15,18]`), with `name`, the chord symbol's suffix to show (`m7♭13`). mõdVïz uses
+    the named set when the notes match one, and tunes other semitones to 5-limit just
+    ratios (♭7 = 9:5, ♭13 = 8:5 up an octave).
+  - `root`: `C`, `F#`, `Bb` (`♯` `♭` too) or a pitch class 0–11. mõdVïz's roots are
+    C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭.
+  - `tuning`: `pure` (the default) or `equal`.
+- `rhythm`, polyrhythm lanes: `{"lanes":[3,4],"bpm":120,"beats":4}`
+  - `lanes`: pulses per cycle, one number a lane (1–64 each, up to 30 lanes).
+  - `bpm`, `beats`: one cycle lasts `beats` beats at `bpm`. Without `beats` it's lane 2's
+    count (lane 1's when there is one lane), so lane 2 pulses at `bpm`: mõdVïz's own
+    convention. mõdVïz's tempo runs 35–220 for that pulse; outside that it clamps.
+  - Optionally a pitch set as above (`set` or `semitones`/`ratios`, `root`): the notes the
+    strikes play.
 - The fragment never reaches a server, so a song stays on the device. The same link works
   from the iPhone app, which can't see the browser's storage: it just opens Safari.
 - The receiving app imports it as a new song, says where it came from, and clears the
@@ -34,8 +62,11 @@ One app opens another with the work in the link's fragment:
 - Sending is synchronous, straight from the click: Safari blocks a tab opened after an await.
 
 The code is `suite/mod-suite.js` (`ModSuite.url / send / receive`, plus a small MIDI writer
-and `noteNumber`). mõdScore and Music Playground carry identical copies as `js/suite.js`;
-mõdRïff inlines the send half (`_modSuiteUrl`). Change the canonical copy, then copy it.
+and `noteNumber`). mõdScore and Music Playground carry identical copies as `js/suite.js`,
+mõdVïz as `suite.js`; mõdRïff inlines the send half (`_modSuiteUrl`). Change the canonical
+copy, then copy it: `build/sync-apps.sh` installs it into every app it copies here (and says
+when an app's own copy differed, so its repo can take the new one). Tests:
+`node --test suite/test/` (the format), `node build/viz/viz.test.js` (mõdVïz opening links).
 
 ### Flows
 
@@ -45,6 +76,9 @@ mõdRïff inlines the send half (`_modSuiteUrl`). Change the canonical copy, the
 | mõdRïff | mõdScore | a Bounce take, one staff a part, drums as a Drum Set staff, starting on a bar line | the toast when a Bounce with MIDI ends (v2.0h, v2.3) |
 | mõdScore | mõdRïff | the part being edited, into the melody roll (16th steps, up to 64, Follow off) | Songs > More mõd apps > Open this part in mõdRïff |
 | Music Playground | mõdScore | the Song Maker tune, each square an eighth note | Song Maker > Open in mõdScore |
+| mõdRïff | mõdVïz | the chord playing now, as a `pitchset` (root and semitones, named set when it is one), opening on it in Chord frequencies | not built yet: mõdVïz receives it; mõdRïff's send side is next |
+| mõdRïff | mõdVïz | the groove's polyrhythm as a `rhythm` (lanes, tempo, the bar as the cycle) with the chord for the strikes | not built yet: mõdVïz receives it; mõdRïff's send side is next |
+| any page | mõdVïz | a link with a `pitchset` or `rhythm` fragment (a lesson, a post) | `/viz/#mod=1&kind=…` |
 
 Every MIDI mõdRïff writes (chart and Bounce) carries a key signature: the major scale that
 holds the most of the mode's notes, marked minor for a minor key. mõdScore's MIDI import
@@ -66,6 +100,10 @@ local copy of this site (see the commits that added them).
   save the .mid instead today), and one "Library" listing songs from all three apps.
 - mõdScore drum parts into mõdRïff's drum grid (the other way round from what is built).
 - Chords from mõdScore into mõdRïff's chart (chord symbols, not just the notes).
+- mõdVïz back to the others: its pitch set into mõdRïff's chart, its lanes as a drum pattern.
+- The web apps take pitch sets, chord parsing and spelling from mod-core (`modSuite`
+  `packages/mod-core/mod-core.js`, which already holds mõdVïz's pitch sets with the same ids)
+  instead of their own copies: ROADMAP item 9.
 
 Storage keys must not collide: mõdRïff uses `modo-*` (and never renames them), mõdScore
-`mn_*` and the `modscore` database, Music Playground `mp_*`; new shared data goes under `mod-suite` only.
+`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdVïz stores nothing; new shared data goes under `mod-suite` only.
