@@ -1,8 +1,9 @@
 /* mod-suite.js — how the mõd apps hand work to each other. v1.
  *
  * The canonical copy lives in modriff-site/suite/mod-suite.js; each app carries an identical
- * copy (mõdScore js/suite.js, Music Playground js/suite.js; mõdRïff inlines the send half).
- * Change it here, then copy it. SUITE.md describes the format.
+ * copy (mõdScore js/suite.js, Music Playground js/suite.js, mõdVïz suite.js; mõdRïff inlines
+ * the send half). Change it here, then copy it (build/sync-apps.sh puts this copy into every
+ * app it syncs). SUITE.md describes the format.
  *
  * A handoff travels in the URL fragment of the receiving app:
  *   https://modriff.com/score/#mod=1&kind=midi&from=playground&title=My%20tune&data=<base64url>
@@ -10,12 +11,20 @@
  * from anywhere — the iPhone app included, which can't see the browser's storage. Sending is
  * synchronous on purpose: Safari blocks a new tab opened after an await.
  *
- * kinds: "midi" (data = .mid bytes), "musicxml" (data = UTF-8 MusicXML text).
+ * kinds: "midi" (data = .mid bytes), "musicxml" (data = UTF-8 MusicXML text), and two that
+ * carry a small JSON object (send the object; receive gives it back parsed):
+ *   "pitchset"  a chord or scale: { set: "minor7", root: "C", tuning: "pure" }, or for one
+ *               that isn't a named set, { semitones: [0, 3, 7, 10, 20], root: "C", name: "m7♭13" }
+ *               (or ratios: [10, 12, 15, 18] instead of semitones).
+ *   "rhythm"    rhythm lanes: { lanes: [3, 2], bpm: 120, beats: 4 } (lanes in pulses per
+ *               cycle, the cycle lasting `beats` beats at `bpm`), optionally with a pitch set
+ *               for the strikes: set/semitones/ratios, root, as above.
  */
 (function (root) {
   'use strict';
   var VERSION = '1';
-  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground' };
+  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground', viz: 'mõdVïz' };
+  var JSON_KINDS = { pitchset: true, rhythm: true };
   // Fragments beyond a couple of megabytes are cut by some browsers; refuse well before that.
   var MAX_URL = 1500000;
 
@@ -43,7 +52,9 @@
 
   function url(target, item) {
     if (!APPS[target]) throw new Error('unknown mõd app: ' + target);
-    var bytes = item.data instanceof Uint8Array ? item.data : utf8(String(item.data));
+    var data = item.data;
+    if (JSON_KINDS[item.kind] && !(data instanceof Uint8Array) && typeof data !== 'string') data = JSON.stringify(data);
+    var bytes = data instanceof Uint8Array ? data : utf8(String(data));
     var q = new URLSearchParams();
     q.set('mod', VERSION);
     q.set('kind', item.kind);
@@ -80,7 +91,8 @@
       return {
         kind: kind, from: q.get('from') || '', fromName: APPS[q.get('from')] || '',
         title: q.get('title') || '',
-        data: kind === 'musicxml' ? new TextDecoder().decode(data) : data
+        data: kind === 'musicxml' ? new TextDecoder().decode(data)
+            : JSON_KINDS[kind] ? JSON.parse(new TextDecoder().decode(data)) : data
       };
     } catch (e) { return null; }
   }
