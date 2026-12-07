@@ -19,6 +19,16 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 Hand-written here, one file, noindex and not in the sitemap while it's a test.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.
+viz/            mõdVïz, a music visualization studio: chord frequencies slowed into
+                polyrhythms. Copied from the pulse-lab repo's dist/ by build/sync-apps.sh,
+                plus what build/viz/ adds to make it a suite app (icon, links, handoffs).
+                Do not edit by hand. Test: node build/viz/viz.test.js (see the file).
+suite/          mod-suite.js, the canonical handoff code every app carries a copy of.
+                Test: node --test suite/test/
+modriff/ modscore/ modkeys/ modviz/
+                short addresses: each forwards to its app (play/, score/, piano/, viz/),
+                keeping the #fragment a handoff rides in. 404.html does the same for the
+                names typed with capitals or accents (modriff.com/ModViz, /mõdvïz).
 assets/         site.css, icons, screenshots, fonts/ (Outfit, the app's typeface, OFL)
 CNAME           the custom domain: leave it in place
 ```
@@ -32,6 +42,7 @@ URL on the button with `id="get-app"` in `index.html`.
 
 ## The mõd suite
 
-modriff.com is the home of all three web apps (`play/`, `score/`, `playground/`), on one
-origin on purpose: that is what will let them pass songs to each other in the browser.
-`build/sync-apps.sh` has the details; run it after a change to mõdScore or Music Playground.
+modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
+`viz/`), on one origin on purpose: that is what lets them pass songs to each other in the
+browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
+details; run it after a change to mõdScore, Music Playground or mõdVïz.

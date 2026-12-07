@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found · mõdRïff</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="/assets/favicon-32.png">
+<link rel="stylesheet" href="/assets/site.css">
+<script>
+/* GitHub Pages serves this page for any address it has no file for. An app's name typed with
+   capitals or its accents (modriff.com/modViz, /mõdvïz, /mõd-keys) goes on to the app, keeping
+   the #fragment that carries a song between the mõd apps (SUITE.md). */
+(function () {
+  var apps = { modriff: '/play/', modscore: '/score/', modkeys: '/piano/', modviz: '/viz/',
+    play: '/play/', score: '/score/', piano: '/piano/', viz: '/viz/', playground: '/playground/',
+    musicplayground: '/playground/' };
+  var first = decodeURIComponent(location.pathname).split('/')[1] || '';
+  var key = first.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+  if (apps[key]) location.replace(apps[key] + location.search + location.hash);
+})();
+</script>
+</head>
+<body>
+<main class="block wrap">
+  <h1>Not found</h1>
+  <p>There's nothing at this address. The mõd apps are here:</p>
+  <ul>
+    <li><a href="/play/">mõd<i>Rïff</i></a>: play it</li>
+    <li><a href="/score/">mõd<i>Score</i></a>: write it down</li>
+    <li><a href="/viz/">mõd<i>Vïz</i></a>: see it</li>
+    <li><a href="/playground/">Music Playground</a>: teach it</li>
+  </ul>
+  <p><a href="/">modriff.com</a></p>
+</main>
+</body>
+</html>

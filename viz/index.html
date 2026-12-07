@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="See polyrhythms swing, hear them play chords, and turn the cradle to see the pattern from any angle.">
+  <meta name="theme-color" content="#05060c">
+  <title>mõdVïz · Music Visualization Studio</title>
+  <link rel="canonical" href="https://modriff.com/viz/">
+  <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon.png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="stylesheet" href="./styles.css?v=unified">
+  <link rel="stylesheet" href="./mod-viz.css">
+  <script src="./scene-views.js?v=unified" defer></script>
+  <script src="./mirror-view.js?v=unified" defer></script>
+  <script src="./pitch-sets.js?v=unified" defer></script>
+  <script src="./video-export.js?v=unified" defer></script>
+  <script src="./alignment.js?v=unified" defer></script>
+  <script src="./app.js?v=unified" defer></script>
+  <script src="./suite.js" defer></script>
+  <script src="./mod-viz.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-content">
+      <div class="brand">
+        <img class="brand-mark" src="./brand/mark.png" width="36" height="36" alt="">
+        <span class="brand-wordmark">mõd<i>Vïz</i></span>
+      </div>
+      <div class="header-actions">
+        <button class="button sound-button" id="sound" type="button" aria-pressed="false"><span class="icon speaker" aria-hidden="true"></span><span id="sound-label">Sound off</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="studio">
+      <section class="panel simulator" aria-label="Visualization studio">
+        <div class="scene-header">
+          <div class="scene-picker">
+            <label for="scene-view">Visualization</label>
+            <h1><select id="scene-view">
+              <option value="traces">Phase traces</option><option value="interference">Wave interference</option><option value="wave">Pendulum wave</option>
+              <option value="rings">Pulse rings</option><option value="rain">Pulse rain</option>
+              <option value="parallel">Parallel cradle</option><option value="crossed">Crossed cradle</option>
+              <option value="orbit">Orbit cradle</option>
+            </select></h1>
+          </div>
+          <div class="optics" role="group" aria-label="Visual effects">
+            <button type="button" class="effect-button" id="hall-toggle" aria-pressed="false"><span aria-hidden="true">▣</span> Hall of mirrors</button>
+            <button type="button" class="effect-button" id="kaleido-toggle" aria-pressed="true"><span aria-hidden="true">✺</span> Kaleidoscope</button>
+          </div>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <canvas id="cradle" tabindex="0" aria-label="Rotatable polyrhythm visualization. Use the arrow keys to rotate." aria-describedby="view-caption scene-hint"></canvas>
+          <div id="mirror-handles" class="mirror-handles" role="group" aria-label="Mirror position and endpoint handles" hidden></div>
+          <div class="stage-top">
+            <div class="strike-display"><span>Strikes</span><div class="strike-row" id="strike-row" aria-label="Lane indicators. Flashing marks strikes. A steady light marks a fast vibration."></div></div>
+            <div class="chord-status"><span>ACTIVE CHORD</span><strong id="stage-chord">C</strong></div>
+          </div>
+          <div class="stage-bottom">
+            <div class="scene-guidance"><p id="scene-hint"><span aria-hidden="true">✥</span> Drag to rotate</p><span id="visual-vibration" hidden>Fast lanes show vibration</span></div>
+            <div class="camera-actions">
+              <button type="button" class="camera-button" id="camera-reset">Reset view</button>
+              <button type="button" class="camera-button expand-button" id="expand" aria-label="Expand cradle" title="Expand cradle"><span class="icon expand" aria-hidden="true"></span></button>
+            </div>
+          </div>
+        </div>
+        <div class="performance-bar">
+          <div class="transport" role="group" aria-label="Playback">
+            <button class="button play-button" id="play" type="button" aria-keyshortcuts="Space" title="Play or pause (Space)"><span class="icon play" aria-hidden="true"></span><span id="play-label">Play</span></button>
+            <button class="button icon-button" id="restart" type="button" aria-label="Restart playback" title="Restart playback"><span class="icon restart" aria-hidden="true">↺</span></button>
+          </div>
+          <label class="sweep-control">Speed automation
+            <select id="speed-sweep"><option value="0" selected>Manual speed</option><option value="12">12 s sweep</option><option value="24">24 s sweep</option><option value="48">48 s sweep</option></select>
+          </label>
+          <button class="button export-toggle" id="export-toggle" type="button" aria-controls="export-panel" aria-expanded="false">Export video</button>
+        </div>
+        <div class="export-panel" id="export-panel" hidden>
+          <label>Clip length <select id="clip-length"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></label>
+          <label><input type="checkbox" id="clip-audio" checked> Include sound</label>
+          <button class="button" type="button" id="record-clip">Record clip</button>
+          <a class="button" id="save-clip" hidden>Download clip</a>
+          <p id="export-status" role="status">Records the stage live with a mõdVïz watermark.</p>
+        </div>
+        <div class="scene-footer">
+          <div class="scene-options">
+            <div class="trace-axes" id="trace-options">
+              <label>Horizontal <select id="trace-x" aria-label="Horizontal trace lane"></select></label>
+              <label>Vertical <select id="trace-y" aria-label="Vertical trace lane"></select></label>
+              <label>Depth <select id="trace-z" aria-label="Depth trace lane"></select></label>
+            </div>
+            <div class="mirror-options" id="mirror-options" hidden>
+              <label>Mirrors <select id="mirror-count" aria-label="Number of mirrors">
+                <option>1</option><option>2</option><option selected>3</option><option>4</option>
+              </select></label>
+              <button type="button" class="camera-button" id="mirror-guides" aria-controls="mirror-handles">Hide mirrors</button>
+              <button type="button" class="camera-button" id="mirror-reset">Reset mirrors</button>
+            </div>
+            <div class="lens-options" id="lens-options">
+              <label>Folds <select id="lens-folds"><option>4</option><option selected>6</option><option>8</option><option>12</option></select></label>
+              <label>Lens angle <input id="lens-angle" type="range" min="-90" max="90" value="0" aria-label="Lens angle in degrees"></label>
+            </div>
+            <div class="scene-actions">
+              <button type="button" class="camera-button guide-button" id="view-guide-toggle" aria-expanded="false" aria-controls="view-guide"><span aria-hidden="true">?</span> What am I seeing?</button>
+            </div>
+          </div>
+          <details class="mirror-3d" id="mirror-3d" hidden>
+            <summary>Move mirror in 3D</summary>
+            <div class="mirror-depth-controls mirror-position-controls" role="group" aria-label="Whole mirror position">
+              <label>Mirror <select id="mirror-select" aria-label="Mirror to adjust"></select></label>
+              <label><span>X · Horizontal <output for="mirror-x" id="mirror-x-value"></output></span><input id="mirror-x" type="range" step="any" value="0"></label>
+              <label><span>Y · Vertical <output for="mirror-y" id="mirror-y-value"></output></span><input id="mirror-y" type="range" step="any" value="0"></label>
+              <label><span>Z · Depth <output for="mirror-z" id="mirror-z-value"></output></span><input id="mirror-z" type="range" step="any" value="0"></label>
+            </div>
+            <div class="mirror-depth-controls mirror-endpoint-controls" role="group" aria-label="Individual endpoint depth and tilt">
+              <label><span>End A depth <output for="mirror-a-depth" id="mirror-a-value"></output></span><input id="mirror-a-depth" type="range" min="-1.8" max="1.8" step="0.01" value="0"></label>
+              <label><span>End B depth <output for="mirror-b-depth" id="mirror-b-value"></output></span><input id="mirror-b-depth" type="range" min="-1.8" max="1.8" step="0.01" value="0"></label>
+              <label><span>Tilt <output for="mirror-tilt" id="mirror-tilt-value"></output></span><input id="mirror-tilt" type="range" min="-65" max="65" step="1" value="0"></label>
+            </div>
+          </details>
+          <div class="view-guide" id="view-guide" hidden>
+            <p id="view-caption"></p>
+            <p id="view-guide-explanation"></p>
+            <p id="view-guide-watch"></p>
+            <p id="view-guide-hall" hidden>Hall of mirrors reflects the scene through successive rooms. Edit mirrors to move the reflecting planes.</p>
+            <p id="view-guide-mirrors" hidden>Drag the center handle to move a whole mirror, or drag either end on its own. Shift-drag for depth, or use X, Y, and Z under Move mirror in 3D. Finish editing to hide the handles while reflections keep playing.</p>
+            <ul class="guide-axes" id="guide-axes" aria-label="Your trace and its selected lanes" hidden></ul>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel settings studio-settings" aria-label="Studio controls">
+        <section class="settings-section rate-settings" aria-labelledby="rate-title">
+          <div class="section-heading"><h2 id="rate-title">Rate</h2></div>
+          <div class="rate-entry">
+            <label>Beat reference<select id="beat-lane"></select></label>
+            <label>Rate<input id="tempo" type="number" min="0" step="any" value="110" inputmode="decimal" aria-describedby="rate-equivalents"></label>
+            <label>Unit<select id="rate-unit"><option value="60">BPM</option><option value="1">Hz</option><option value="3600">BPH</option></select></label>
+          </div>
+          <p class="speed-hint" id="rate-equivalents"></p>
+          <div class="tempo-control rhythm-speed">
+            <div class="tempo-heading"><label for="rhythm-speed">Playback speed</label><output for="rhythm-speed" id="rhythm-speed-label" class="numeric">1× tempo</output></div>
+            <input id="rhythm-speed" type="range" min="-300" max="300" step="0.1" value="0" aria-valuetext="Normal tempo" aria-describedby="rhythm-hz">
+            <div class="speed-endpoints" aria-hidden="true"><span>Slower</span><span>Entered rate</span><span>Pitch</span></div>
+            <div class="segmented slow-options rhythm-speed-presets" role="group" aria-label="Rhythm speed presets">
+              <button type="button" data-rhythm-speed="-300" aria-pressed="false" aria-label="1,000 times slower">÷1,000</button>
+              <button type="button" data-rhythm-speed="-200" aria-pressed="false" aria-label="100 times slower">÷100</button>
+              <button type="button" data-rhythm-speed="-100" aria-pressed="false" aria-label="10 times slower">÷10</button>
+              <button type="button" data-rhythm-speed="0" aria-pressed="true" aria-label="Normal tempo">1×</button>
+              <button type="button" data-rhythm-speed="300" aria-pressed="false" aria-label="Speed up to pitch">Pitch</button>
+            </div>
+            <p class="speed-hint" id="rhythm-hz"></p>
+            <button type="button" class="button audition" id="hear-lane-chord"><span class="icon speaker" aria-hidden="true"></span> Play at pitch</button>
+            <p class="speed-hint" id="harmonic-hint"></p>
+          </div>
+        </section>
+        <section class="settings-section pattern-settings" aria-labelledby="pattern-title">
+          <div class="section-heading"><h2 id="pattern-title">Pattern</h2></div>
+          <div class="segmented mode-picker" role="group" aria-label="Pattern source">
+            <button type="button" data-mode="frequency" aria-pressed="true">Pitch set</button>
+            <button type="button" data-mode="rhythm" aria-pressed="false">Pulse counts</button>
+          </div>
+          <div id="custom-pattern" data-rhythm hidden>
+          <div class="ratio-heading"><span id="ratio-label">Pulse ratio</span><span id="ratio-display" class="numeric"><b>3</b><i>:</i><b>2</b></span></div>
+          <div class="segmented ratio-options" role="group" aria-label="Pulse ratio">
+            <button type="button" data-ratio="3:2" aria-pressed="true">3:2</button>
+            <button type="button" data-ratio="4:3" aria-pressed="false">4:3</button>
+            <button type="button" data-ratio="5:4" aria-pressed="false">5:4</button>
+            <button type="button" data-ratio="7:5" aria-pressed="false">7:5</button>
+          </div>
+          <div class="pattern-presets" aria-label="Multi-lane presets">
+            <button class="button" type="button" data-pattern="wave">30-lane wave</button>
+            <button class="button" type="button" data-pattern="rings">12-ring ladder</button>
+          </div>
+          <div class="rhythm-controls">
+            <label for="lane-count">Rhythm lanes</label>
+            <input id="lane-count" type="number" min="1" max="30" value="2" inputmode="numeric">
+          </div>
+          <form class="sequential" id="sequential" aria-label="Sequential pulse counts">
+            <label>From <input id="sequence-start" type="number" min="1" max="64" value="1" required></label>
+            <label>Step <input id="sequence-step" type="number" min="1" max="63" value="1" required></label>
+            <button type="submit" class="button">Set sequence</button>
+            <p id="sequence-message" role="status" hidden></p>
+          </form>
+          <details class="pulse-editor">
+            <summary>Lane notes &amp; pulse counts <span>1–64</span></summary>
+            <div id="lane-pulses" class="lane-pulses" aria-label="Lane notes and pulses per cycle"></div>
+          </details>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="chord-types-title">
+          <div class="section-heading"><span class="section-symbol note-symbol" aria-hidden="true">♫</span><h2 id="chord-types-title">Pitch set</h2></div>
+          <div class="harmony-controls">
+            <label>Chord or scale<select id="chord-type"></select></label>
+            <label>Root<select id="root-note">
+              <option value="C">C</option><option value="D♭">D♭</option><option value="D">D</option><option value="E♭">E♭</option><option value="E">E</option><option value="F">F</option><option value="F♯">F♯</option><option value="G">G</option><option value="A♭">A♭</option><option value="A">A</option><option value="B♭">B♭</option><option value="B">B</option>
+            </select></label>
+          </div>
+          <div class="segmented tuning-options" role="group" aria-label="Tuning system">
+            <button type="button" data-tuning="pure" aria-pressed="true">Pure</button>
+            <button type="button" data-tuning="equal" aria-pressed="false">Equal temperament</button>
+          </div>
+          <label class="switch-row" for="compare" data-frequency>
+            <span>Compare tunings</span><input id="compare" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <button type="button" class="button audition" id="audition">Preview selected notes</button>
+          <p class="speed-hint" id="pitch-role"></p>
+        </section>
+        <section class="settings-section harmony strike-settings" aria-labelledby="sound-title">
+          <div class="section-heading"><h2 id="sound-title">Strike sound</h2></div>
+          <div class="segmented sound-options" role="group" aria-label="Sound of individual strikes">
+            <button type="button" data-sound-mode="notes" aria-pressed="true">Notes</button>
+            <button type="button" data-sound-mode="rates" aria-pressed="false">Taps</button>
+          </div>
+          <p class="speed-hint" id="sound-source-hint">At slow rates, each strike plays a note from the selected pitch set.</p>
+        </section>
+        <section class="settings-section alignment" aria-labelledby="alignment-title">
+          <h2 id="alignment-title">Phase alignment</h2>
+          <p id="alignment-period"></p>
+          <canvas id="phase-dials" aria-label="Phase of each note at the selected root vibration" role="img"></canvas>
+          <div class="tempo-heading"><label for="root-turn">Lane 1 vibrations</label><output id="turn-number" for="root-turn">0</output></div>
+          <input id="root-turn" type="range" min="0" max="4" step="1" value="0" aria-describedby="alignment-help">
+          <div class="alignment-actions">
+            <button type="button" class="camera-button" id="prev-turn" aria-label="Previous root vibration">−1</button>
+            <button type="button" class="camera-button" id="next-turn" aria-label="Next root vibration">+1</button>
+            <button type="button" class="camera-button" id="return-turn">Next return</button>
+          </div>
+          <p id="alignment-help">Step one vibration of lane 1 at a time. Each hand points up when its lane is back at the start.</p>
+        </section>
+      </aside>
+
+      <section class="panel timeline freq-timeline" data-frequency aria-labelledby="frequency-title">
+        <div class="timeline-header">
+          <div class="section-heading"><span class="section-symbol timeline-symbol" aria-hidden="true">▥</span><h2 id="frequency-title">Frequency to rhythm</h2></div>
+          <span class="cycle-count numeric" id="window-length"></span>
+        </div>
+        <div class="frequency-summary">
+          <strong id="frequency-ratio"></strong>
+          <p id="tuning-description"></p>
+        </div>
+        <div class="frequency-axis">
+          <span>Pitch</span><span>Pulse timing <span id="comparison-key" hidden>· ○ <span id="comparison-label"></span></span></span><span>Normal → Current</span>
+        </div>
+        <div class="frequency-map" id="frequency-map" aria-label="Slowed frequency timing"></div>
+        <div class="frequency-window"><span id="window-start"></span><span id="window-end"></span></div>
+      </section>
+
+      <section class="panel timeline" data-rhythm hidden aria-labelledby="timeline-title">
+        <div class="timeline-header">
+          <div class="section-heading"><span class="section-symbol timeline-symbol" aria-hidden="true">▥</span><h2 id="timeline-title">Pulse grid</h2></div>
+          <span class="cycle-count numeric" id="grid-duration"></span>
+        </div>
+        <div class="pulse-map" aria-label="Pulse timing over a shared cycle"></div>
+        <p class="cycle-caption" id="rhythm-grid-description">Each row is a lane. Dots mark its strikes within the shared cycle.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="suite-footer">
+    mõd<i>Vïz</i> is one of the <a href="../#apps">mõd apps</a>: <a href="../play/">mõd<i>Rïff</i></a> · <a href="../score/">mõd<i>Score</i></a> · <a href="../playground/">Music Playground</a>.
+    No accounts and no analytics; nothing is loaded from anywhere else, and the clips you export are made on this device. <a href="../privacy.html">Privacy</a>
+  </footer>
+</body>
+</html>
