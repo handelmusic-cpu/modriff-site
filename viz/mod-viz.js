@@ -9,7 +9,8 @@
  *                    -> Rhythm studio, on those lanes at that tempo.
  * It drives the app the way its own controls do: pitch-sets.js's pitchSets and app.js's
  * state, laneSettings, laneCount, updateRhythm are top-level names in classic scripts, so
- * they're shared with this one. Tested by build/viz/viz.test.js. */
+ * they're shared with this one. One chord menu (#chord-type, #root-note) serves both modes:
+ * in Pulse counts its notes voice the strikes. Tested by build/viz/viz.test.js. */
 (function () {
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
@@ -62,7 +63,7 @@
   }
 
   // The pitchSets id for a handed-over set: its own id, the named set with the same notes,
-  // or a set made for it (added to both chord menus under "From <app>").
+  // or a set made for it (added to the chord menu under "From <app>").
   function resolveSet(d, fromName) {
     if (d.set && pitchSets[d.set]) return d.set;
     var semis = null, ratios = null;
@@ -95,15 +96,13 @@
       // A chord symbol's suffix runs on from the root (Cm7♭13); a word gets a space (C Hijaz).
       suffix: name ? (/[\d♭♯#]/.test(name) || name.length <= 3 ? name : ' ' + name) : (scale ? ' scale' : ' chord'),
     };
-    ['#chord-type', '#pitch-set'].forEach(function (sel) {
-      var select = $(sel), old = select.querySelector('optgroup[data-suite]');
-      if (old) old.remove();
-      var group = document.createElement('optgroup');
-      group.label = 'From ' + (fromName || 'another mõd app');
-      group.dataset.suite = '';
-      group.append(new Option(pitchSets[SUITE_ID].label, SUITE_ID));
-      select.prepend(group);
-    });
+    var select = $('#chord-type'), old = select.querySelector('optgroup[data-suite]');
+    if (old) old.remove();
+    var group = document.createElement('optgroup');
+    group.label = 'From ' + (fromName || 'another mõd app');
+    group.dataset.suite = '';
+    group.append(new Option(pitchSets[SUITE_ID].label, SUITE_ID));
+    select.prepend(group);
     return SUITE_ID;
   }
 
@@ -121,20 +120,16 @@
       var t = $('[data-tuning="' + d.tuning + '"]');
       if (t) t.click();
     }
-    var root = rootOption($('#root-note'), d.root);
-    if (root) $('#root-note').value = root;
-    $('#chord-type').value = id;
-    change($('#chord-type'));
-    strikeNotes(id, d.root);
+    choose(id, d.root);
     return state.frequency.name;
   }
 
-  // Rhythm studio's strike notes follow the handed-over set too.
-  function strikeNotes(id, rootName) {
-    $('#pitch-set').value = id;
-    var root = rootOption($('#pitch-root'), rootName);
-    if (root) $('#pitch-root').value = root;
-    change($('#pitch-set'));
+  // The chord menu, for both modes: in Pulse counts its notes voice the strikes.
+  function choose(id, rootName) {
+    var root = rootOption($('#root-note'), rootName);
+    if (root) $('#root-note').value = root;
+    $('#chord-type').value = id;
+    change($('#chord-type'));
   }
 
   function openRhythm(d, fromName) {
@@ -143,7 +138,7 @@
     if (!lanes.length) throw new Error('no lanes');
     var id = resolveSet(d, fromName);
     if (id) {
-      strikeNotes(id, d.root);
+      choose(id, d.root);
       var notes = $('[data-sound-mode="notes"]');
       if (notes) notes.click();
     }
@@ -151,14 +146,20 @@
     laneSettings.splice.apply(laneSettings, [0, lanes.length].concat(lanes));
     laneCount.value = lanes.length;
     updateRhythm(0);
-    // mõdVïz's tempo is lane 2's pulse (lane 1's with one lane): one cycle is that many beats.
-    // The sender's cycle is `beats` beats at `bpm`, so scale to keep the cycle's length.
+    // mõdVïz's rate is the pulse of its beat reference lane, lane 2 (lane 1 with one lane):
+    // one cycle is that many beats. The sender's cycle is `beats` beats at `bpm`, so scale
+    // to keep the cycle's length.
     var bpm = Number(d.bpm), shown = '';
     if (isFinite(bpm) && bpm > 0) {
-      var base = lanes[1] || lanes[0], beats = Number(d.beats) > 0 ? Number(d.beats) : base;
+      var ref = lanes.length > 1 ? 1 : 0, base = lanes[ref];
+      var beats = Number(d.beats) > 0 ? Number(d.beats) : base;
+      $('#beat-lane').value = String(ref);
+      change($('#beat-lane'));
+      $('#rate-unit').value = '60';
+      change($('#rate-unit'));
       var tempo = $('#tempo');
-      tempo.value = String(clamp(Math.round(bpm * base / beats), Number(tempo.min), Number(tempo.max)));
-      change(tempo, 'input');
+      tempo.value = String(Number((bpm * base / beats).toPrecision(7)));
+      change(tempo);
       shown = ' at ' + Math.round(bpm) + ' BPM';
     }
     return lanes.join(':') + shown;

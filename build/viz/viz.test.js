@@ -124,10 +124,10 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   {
     const { page, errors } = await open(browser, link('pitchset', { set: 'minor7', root: 'Eb', tuning: 'pure' }, { from: 'play' }));
     const s = await page.evaluate(() => ({ mode: state.mode, name: state.frequency.name, tuning: state.tuning,
-      notes: state.frequency.notes.map((n) => n.name), strike: [pitchSet.value, pitchRoot.value], hash: location.hash }));
+      notes: state.frequency.notes.map((n) => n.name), strike: [chordType.value, pitchRoot.value], hash: location.hash }));
     check(s.mode === 'frequency' && s.name === 'E♭m7' && same(s.notes, ['E♭', 'G♭', 'B♭', 'D♭']), 'pitchset minor7 Eb opens E♭m7', s);
     check(s.tuning === 'pure', 'pure tuning', s.tuning);
-    check(same(s.strike, ['minor7', 'E♭']), "Rhythm studio's strike notes follow", s.strike);
+    check(same(s.strike, ['minor7', 'E♭']), "Pulse counts' strike notes follow", s.strike);
     check(s.hash === '', 'fragment cleared', s.hash);
     check(/^Opened from mõdRïff: E♭m7/.test(await toast(page)), 'says where it came from', await toast(page));
     check(errors.length === 0, 'no errors', errors);
@@ -165,9 +165,9 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm: 3 against 4 over a 4-beat bar at 120, strikes from G major.
   {
     const { page, errors } = await open(browser, link('rhythm', { lanes: [3, 4], bpm: 120, beats: 4, set: 'major', root: 'G' }, { from: 'play', title: '3 against 4' }));
-    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: state.bpm, cycle: 1 / tempoRate(),
-      strike: [pitchSet.value, pitchRoot.value, state.soundMode] }));
-    check(s.mode === 'rhythm' && same(s.lanes, [3, 4]), 'rhythm opens Rhythm studio on lanes 3:4', s);
+    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: state.beatHz * 60, cycle: 1 / tempoRate(),
+      strike: [chordType.value, pitchRoot.value, state.soundMode] }));
+    check(s.mode === 'rhythm' && same(s.lanes, [3, 4]), 'rhythm opens Pulse counts on lanes 3:4', s);
     check(Math.abs(s.cycle - 2) < 1e-9, 'one cycle = 4 beats at 120 = 2 s', s.cycle);
     check(same(s.strike, ['major', 'G', 'notes']), 'strikes play G major', s.strike);
     check((await toast(page)) === 'Opened from mõdRïff: 3 against 4', 'toast uses the title', await toast(page));
@@ -183,8 +183,8 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm without beats: lane 2 pulses at bpm. Many lanes, and one lane.
   {
     const { page } = await open(browser, link('rhythm', { lanes: [5, 4, 3, 2, 7, 11, 13], bpm: 90 }));
-    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: state.bpm, count: laneCount.value }));
-    check(same(s.lanes, [5, 4, 3, 2, 7, 11, 13]) && s.bpm === 90 && s.count === '7', '7 lanes, lane 2 at 90 BPM', s);
+    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: Math.round(state.beatHz * 60 * 1e6) / 1e6, lane: state.beatLane, count: laneCount.value }));
+    check(same(s.lanes, [5, 4, 3, 2, 7, 11, 13]) && s.bpm === 90 && s.lane === 1 && s.count === '7', '7 lanes, lane 2 at 90 BPM', s);
     await page.close();
     const one = await open(browser, link('rhythm', { lanes: [5] }));
     const t = await one.page.evaluate(() => ({ lanes: state.ratio, count: laneCount.value }));

@@ -11,16 +11,21 @@ function phaseAtRoot(turn, lane, tuning, set) {
   return (turn * 2 ** (set.semitones[lane] / 12)) % 1;
 }
 
+function alignmentSet() {
+  return frequencyMode() ? pitchSets[chordType.value] : { ratios: state.ratio };
+}
+
 let alignmentKey = "";
 let scrubStart;
 function renderAlignment(cycle) {
-  const set = pitchSets[chordType.value];
+  const set = alignmentSet();
   const turn = Math.floor(cycle * set.ratios[0] + 1e-8);
   const dial = $("#phase-dials");
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = dial.clientWidth;
   if (!width) return;
-  const key = [turn, chordType.value, state.tuning, state.frequency.name, width, dpr].join("/");
+  const pure = !frequencyMode() || state.tuning === "pure";
+  const key = [turn, state.mode, ...set.ratios, chordType.value, pure, state.frequency.name, width, dpr].join("/");
   if (key === alignmentKey) return;
   alignmentKey = key;
 
@@ -31,18 +36,18 @@ function renderAlignment(cycle) {
   scrub.min = start;
   scrub.max = start + length;
   scrub.value = turn;
-  scrub.setAttribute("aria-valuetext", "Root vibration " + turn);
+  const reference = frequencyMode() ? "root" : "lane 1";
+  scrub.setAttribute("aria-valuetext", reference + " vibration " + turn);
   scrub.style.setProperty("--fill", ((turn - start) / length * 100) + "%");
   $("#turn-number").textContent = String(turn);
   $("#prev-turn").disabled = turn === 0;
-  const pure = state.tuning === "pure";
   $("#alignment-period").textContent = pure
-    ? "Shared return every " + length + " root vibrations."
+    ? "Shared return every " + length + " " + reference + " vibrations."
     : "Equal tuning drifts over the " + length + "-vibration pure reference.";
   $("#return-turn").textContent = pure ? "Next return" : "Next reference";
 
-  const notes = state.frequency.notes;
-  const columns = notes.length > 4 ? Math.ceil(notes.length / 2) : notes.length;
+  const notes = frequencyMode() ? state.frequency.notes : state.ratio.map((_, lane) => ({ name: String(lane + 1) }));
+  const columns = Math.min(5, notes.length > 4 ? Math.ceil(notes.length / 2) : notes.length);
   const rowHeight = 56;
   const height = Math.ceil(notes.length / columns) * rowHeight;
   const pixelWidth = Math.round(width * dpr);
@@ -60,7 +65,7 @@ function renderAlignment(cycle) {
   draw.lineCap = "round";
   const labels = [];
   notes.forEach((note, lane) => {
-    const phase = phaseAtRoot(turn, lane, state.tuning, set);
+    const phase = phaseAtRoot(turn, lane, pure ? "pure" : "equal", set);
     const x = (lane % columns + 0.5) * width / columns;
     const y = Math.floor(lane / columns) * rowHeight + 20;
     const radius = 14;
@@ -74,7 +79,7 @@ function renderAlignment(cycle) {
     draw.stroke();
     draw.fillStyle = "#e9eaff";
     draw.fillRect(x - 1, y - radius - 4, 2, 6);
-    draw.strokeStyle = draw.fillStyle = frequencyColor(lane);
+    draw.strokeStyle = draw.fillStyle = laneColor(lane);
     draw.lineWidth = 2;
     draw.beginPath();
     draw.moveTo(x, y);
@@ -86,13 +91,13 @@ function renderAlignment(cycle) {
     draw.fillText(note.name, x, y + 29);
     labels.push(note.name + " " + Math.round(360 * phase) + " degrees");
   });
-  dial.setAttribute("aria-label", "Note phases at root vibration " + turn + ". " + labels.join(", "));
+  dial.setAttribute("aria-label", "Phases at " + reference + " vibration " + turn + ". " + labels.join(", "));
 }
 
 function setupAlignment() {
   function inspect(turn) {
     if (state.playing) togglePlay();
-    jumpTo(Math.max(0, turn) / pitchSets[chordType.value].ratios[0]);
+    jumpTo(Math.max(0, turn) / alignmentSet().ratios[0]);
     renderFrame();
   }
   const scrub = $("#root-turn");
@@ -109,7 +114,7 @@ function setupAlignment() {
   scrub.addEventListener("input", () => inspect(Number(scrub.value)));
   for (const id of ["prev-turn", "next-turn", "return-turn"]) {
     $("#" + id).addEventListener("click", (event) => {
-      const ratios = pitchSets[chordType.value].ratios;
+      const ratios = alignmentSet().ratios;
       const turn = Math.floor(playbackPhase(clock()).cycle * ratios[0] + 1e-8);
       const { length } = alignmentWindow(ratios, turn);
       if (id === "return-turn") inspect((Math.floor(turn / length) + 1) * length);

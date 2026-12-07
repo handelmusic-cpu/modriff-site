@@ -1,6 +1,6 @@
 "use strict";
 
-function setupVideoExport({ canvas, prepareSound, startPlayback }) {
+function setupVideoExport({ canvas, prepareSound, startPlayback, setCaptureQuality }) {
   const toggle = $("#export-toggle");
   const panel = $("#export-panel");
   const record = $("#record-clip");
@@ -58,6 +58,7 @@ function setupVideoExport({ canvas, prepareSound, startPlayback }) {
     toggle.textContent = "Export video";
     toggle.classList.remove("recording");
     session = undefined;
+    setCaptureQuality(false);
   }
 
   function stop() {
@@ -77,6 +78,7 @@ function setupVideoExport({ canvas, prepareSound, startPlayback }) {
     try {
       const withSound = includeAudio.checked;
       const sound = withSound ? await prepareSound() : null;
+      setCaptureQuality(true);
       take.surface = document.createElement("canvas");
       const scale = Math.min(1, 1920 / Math.max(canvas.width, canvas.height));
       take.surface.width = Math.max(2, 2 * Math.round(canvas.width * scale / 2));

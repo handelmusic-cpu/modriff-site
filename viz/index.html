@@ -9,14 +9,14 @@
   <link rel="canonical" href="https://modriff.com/viz/">
   <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon.png">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=alignment">
+  <link rel="stylesheet" href="./styles.css?v=unified">
   <link rel="stylesheet" href="./mod-viz.css">
-  <script src="./scene-views.js?v=alignment" defer></script>
-  <script src="./mirror-view.js?v=studio2" defer></script>
-  <script src="./pitch-sets.js?v=studio2" defer></script>
-  <script src="./video-export.js?v=studio2" defer></script>
-  <script src="./alignment.js?v=1" defer></script>
-  <script src="./app.js?v=alignment" defer></script>
+  <script src="./scene-views.js?v=unified" defer></script>
+  <script src="./mirror-view.js?v=unified" defer></script>
+  <script src="./pitch-sets.js?v=unified" defer></script>
+  <script src="./video-export.js?v=unified" defer></script>
+  <script src="./alignment.js?v=unified" defer></script>
+  <script src="./app.js?v=unified" defer></script>
   <script src="./suite.js" defer></script>
   <script src="./mod-viz.js" defer></script>
 </head>
@@ -28,10 +28,6 @@
         <span class="brand-wordmark">mõd<i>Vïz</i></span>
       </div>
       <div class="header-actions">
-        <nav class="segmented mode-picker" aria-label="Studio mode">
-          <button type="button" data-mode="frequency" aria-pressed="true">Chord frequencies</button>
-          <button type="button" data-mode="rhythm" aria-pressed="false">Rhythm studio</button>
-        </nav>
         <button class="button sound-button" id="sound" type="button" aria-pressed="false"><span class="icon speaker" aria-hidden="true"></span><span id="sound-label">Sound off</span></button>
       </div>
     </div>
@@ -60,8 +56,7 @@
           <canvas id="cradle" tabindex="0" aria-label="Rotatable polyrhythm visualization. Use the arrow keys to rotate." aria-describedby="view-caption scene-hint"></canvas>
           <div id="mirror-handles" class="mirror-handles" role="group" aria-label="Mirror position and endpoint handles" hidden></div>
           <div class="stage-top">
-            <div class="lane-legend" id="frequency-legend" data-frequency aria-label="Chord tones"></div>
-            <div class="lane-legend" id="rhythm-legend" data-rhythm aria-label="Rhythm lanes" hidden></div>
+            <div class="strike-display"><span>Strikes</span><div class="strike-row" id="strike-row" aria-label="Lane indicators. Flashing marks strikes. A steady light marks a fast vibration."></div></div>
             <div class="chord-status"><span>ACTIVE CHORD</span><strong id="stage-chord">C</strong></div>
           </div>
           <div class="stage-bottom">
@@ -78,7 +73,7 @@
             <button class="button icon-button" id="restart" type="button" aria-label="Restart playback" title="Restart playback"><span class="icon restart" aria-hidden="true">↺</span></button>
           </div>
           <label class="sweep-control">Speed automation
-            <select id="speed-sweep"><option value="0">Manual speed</option><option value="12">12 s sweep</option><option value="24" selected>24 s sweep</option><option value="48">48 s sweep</option></select>
+            <select id="speed-sweep"><option value="0" selected>Manual speed</option><option value="12">12 s sweep</option><option value="24">24 s sweep</option><option value="48">48 s sweep</option></select>
           </label>
           <button class="button export-toggle" id="export-toggle" type="button" aria-controls="export-panel" aria-expanded="false">Export video</button>
         </div>
@@ -136,54 +131,38 @@
         </div>
       </section>
 
-      <aside class="panel settings frequency-settings" data-frequency aria-label="Chord frequency settings">
-        <section class="settings-section" aria-labelledby="chord-types-title">
-          <div class="section-heading"><span class="section-symbol note-symbol" aria-hidden="true">♫</span><h2 id="chord-types-title">Pitch set &amp; tuning</h2></div>
-          <div class="harmony-controls">
-            <label>Chord or scale<select id="chord-type"></select></label>
-            <label>Root<select id="root-note">
-              <option value="C">C</option><option value="D♭">D♭</option><option value="D">D</option><option value="E♭">E♭</option><option value="E">E</option><option value="F">F</option><option value="F♯">F♯</option><option value="G">G</option><option value="A♭">A♭</option><option value="A">A</option><option value="B♭">B♭</option><option value="B">B</option>
-            </select></label>
+      <aside class="panel settings studio-settings" aria-label="Studio controls">
+        <section class="settings-section rate-settings" aria-labelledby="rate-title">
+          <div class="section-heading"><h2 id="rate-title">Rate</h2></div>
+          <div class="rate-entry">
+            <label>Beat reference<select id="beat-lane"></select></label>
+            <label>Rate<input id="tempo" type="number" min="0" step="any" value="110" inputmode="decimal" aria-describedby="rate-equivalents"></label>
+            <label>Unit<select id="rate-unit"><option value="60">BPM</option><option value="1">Hz</option><option value="3600">BPH</option></select></label>
           </div>
-          <div class="segmented tuning-options" role="group" aria-label="Tuning system">
-            <button type="button" data-tuning="pure" aria-pressed="true">Pure</button>
-            <button type="button" data-tuning="equal" aria-pressed="false">Equal temperament</button>
+          <p class="speed-hint" id="rate-equivalents"></p>
+          <div class="tempo-control rhythm-speed">
+            <div class="tempo-heading"><label for="rhythm-speed">Playback speed</label><output for="rhythm-speed" id="rhythm-speed-label" class="numeric">1× tempo</output></div>
+            <input id="rhythm-speed" type="range" min="-300" max="300" step="0.1" value="0" aria-valuetext="Normal tempo" aria-describedby="rhythm-hz">
+            <div class="speed-endpoints" aria-hidden="true"><span>Slower</span><span>Entered rate</span><span>Pitch</span></div>
+            <div class="segmented slow-options rhythm-speed-presets" role="group" aria-label="Rhythm speed presets">
+              <button type="button" data-rhythm-speed="-300" aria-pressed="false" aria-label="1,000 times slower">÷1,000</button>
+              <button type="button" data-rhythm-speed="-200" aria-pressed="false" aria-label="100 times slower">÷100</button>
+              <button type="button" data-rhythm-speed="-100" aria-pressed="false" aria-label="10 times slower">÷10</button>
+              <button type="button" data-rhythm-speed="0" aria-pressed="true" aria-label="Normal tempo">1×</button>
+              <button type="button" data-rhythm-speed="300" aria-pressed="false" aria-label="Speed up to pitch">Pitch</button>
+            </div>
+            <p class="speed-hint" id="rhythm-hz"></p>
+            <button type="button" class="button audition" id="hear-lane-chord"><span class="icon speaker" aria-hidden="true"></span> Play at pitch</button>
+            <p class="speed-hint" id="harmonic-hint"></p>
           </div>
-          <label class="switch-row" for="compare">
-            <span>Compare tunings</span><input id="compare" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>
-          </label>
         </section>
-        <section class="settings-section harmony" aria-labelledby="slow-title">
-          <div class="section-heading"><span class="section-symbol wave-symbol" aria-hidden="true">∿</span><h2 id="slow-title">Playback speed</h2></div>
-          <div class="tempo-heading"><label for="slowdown">Slowdown</label><output for="slowdown" class="numeric" id="factor">1× · normal pitch</output></div>
-          <input id="slowdown" type="range" min="0" max="300" step="0.1" value="18" aria-valuetext="Slowed pitch">
-          <div class="speed-endpoints" aria-hidden="true"><span>Individual pulses</span><span>Sustained chord</span></div>
-          <div class="segmented slow-options" role="group" aria-label="Slowdown presets">
-            <button type="button" data-slow="0" aria-pressed="false">1,000×</button>
-            <button type="button" data-slow="100" aria-pressed="false">100×</button>
-            <button type="button" data-slow="200" aria-pressed="false">10×</button>
-            <button type="button" data-slow="300" aria-pressed="true">1×</button>
+        <section class="settings-section pattern-settings" aria-labelledby="pattern-title">
+          <div class="section-heading"><h2 id="pattern-title">Pattern</h2></div>
+          <div class="segmented mode-picker" role="group" aria-label="Pattern source">
+            <button type="button" data-mode="frequency" aria-pressed="true">Pitch set</button>
+            <button type="button" data-mode="rhythm" aria-pressed="false">Pulse counts</button>
           </div>
-          <button type="button" class="button audition" id="audition"><span class="icon speaker" aria-hidden="true"></span><span id="audition-label">Hear at normal pitch</span></button>
-        </section>
-        <section class="settings-section alignment" aria-labelledby="alignment-title">
-          <h2 id="alignment-title">Chord alignment</h2>
-          <p id="alignment-period"></p>
-          <canvas id="phase-dials" aria-label="Phase of each note at the selected root vibration" role="img"></canvas>
-          <div class="tempo-heading"><label for="root-turn">Root vibration</label><output id="turn-number" for="root-turn">0</output></div>
-          <input id="root-turn" type="range" min="0" max="4" step="1" value="0" aria-describedby="alignment-help">
-          <div class="alignment-actions">
-            <button type="button" class="camera-button" id="prev-turn" aria-label="Previous root vibration">−1</button>
-            <button type="button" class="camera-button" id="next-turn" aria-label="Next root vibration">+1</button>
-            <button type="button" class="camera-button" id="return-turn">Next return</button>
-          </div>
-          <p id="alignment-help">Step one root vibration at a time. Each hand points up when its note is back at the start.</p>
-        </section>
-      </aside>
-
-      <aside class="panel settings" data-rhythm hidden aria-label="Rhythm studio settings">
-        <section aria-labelledby="rhythm-title" class="settings-section">
-          <div class="section-heading"><span class="section-symbol wave-symbol" aria-hidden="true">∿</span><h2 id="rhythm-title">Rhythm</h2></div>
+          <div id="custom-pattern" data-rhythm hidden>
           <div class="ratio-heading"><span id="ratio-label">Pulse ratio</span><span id="ratio-display" class="numeric"><b>3</b><i>:</i><b>2</b></span></div>
           <div class="segmented ratio-options" role="group" aria-label="Pulse ratio">
             <button type="button" data-ratio="3:2" aria-pressed="true">3:2</button>
@@ -206,45 +185,49 @@
             <p id="sequence-message" role="status" hidden></p>
           </form>
           <details class="pulse-editor">
-            <summary>Pulses per lane <span>1–64</span></summary>
-            <div id="lane-pulses" class="lane-pulses" aria-label="Pulses per cycle"></div>
+            <summary>Lane notes &amp; pulse counts <span>1–64</span></summary>
+            <div id="lane-pulses" class="lane-pulses" aria-label="Lane notes and pulses per cycle"></div>
           </details>
-          <div class="tempo-control">
-            <div class="tempo-heading"><label for="tempo">Base tempo</label><output for="tempo" class="numeric"><b id="tempo-value">100</b> BPM</output></div>
-            <input id="tempo" type="range" min="35" max="220" value="100" aria-describedby="tempo-hint">
-            <p id="tempo-hint">Lane 2 sets the base beat.</p>
-          </div>
-          <div class="tempo-control rhythm-speed">
-            <div class="tempo-heading"><label for="rhythm-speed">Playback speed</label><output for="rhythm-speed" id="rhythm-speed-label" class="numeric">1× tempo</output></div>
-            <input id="rhythm-speed" type="range" min="-300" max="300" step="0.1" value="0" aria-valuetext="Normal tempo" aria-describedby="rhythm-hz">
-            <div class="speed-endpoints" aria-hidden="true"><span>Slower</span><span>Base tempo</span><span>Pitch</span></div>
-            <div class="segmented slow-options rhythm-speed-presets" role="group" aria-label="Rhythm speed presets">
-              <button type="button" data-rhythm-speed="-300" aria-pressed="false" aria-label="1,000 times slower">÷1,000</button>
-              <button type="button" data-rhythm-speed="-200" aria-pressed="false" aria-label="100 times slower">÷100</button>
-              <button type="button" data-rhythm-speed="-100" aria-pressed="false" aria-label="10 times slower">÷10</button>
-              <button type="button" data-rhythm-speed="0" aria-pressed="true" aria-label="Normal tempo">1×</button>
-              <button type="button" data-rhythm-speed="300" aria-pressed="false" aria-label="Speed up to pitch">Pitch</button>
-            </div>
-            <p class="speed-hint" id="rhythm-hz"></p>
-            <button type="button" class="button audition" id="hear-lane-chord"><span class="icon speaker" aria-hidden="true"></span> Hear lane chord</button>
-            <p class="speed-hint" id="harmonic-hint"></p>
           </div>
         </section>
-
-        <section class="settings-section harmony" aria-labelledby="sound-title">
-          <div class="section-heading"><span class="section-symbol note-symbol" aria-hidden="true">♫</span><h2 id="sound-title">Strike sound</h2></div>
+        <section class="settings-section" aria-labelledby="chord-types-title">
+          <div class="section-heading"><span class="section-symbol note-symbol" aria-hidden="true">♫</span><h2 id="chord-types-title">Pitch set</h2></div>
+          <div class="harmony-controls">
+            <label>Chord or scale<select id="chord-type"></select></label>
+            <label>Root<select id="root-note">
+              <option value="C">C</option><option value="D♭">D♭</option><option value="D">D</option><option value="E♭">E♭</option><option value="E">E</option><option value="F">F</option><option value="F♯">F♯</option><option value="G">G</option><option value="A♭">A♭</option><option value="A">A</option><option value="B♭">B♭</option><option value="B">B</option>
+            </select></label>
+          </div>
+          <div class="segmented tuning-options" role="group" aria-label="Tuning system">
+            <button type="button" data-tuning="pure" aria-pressed="true">Pure</button>
+            <button type="button" data-tuning="equal" aria-pressed="false">Equal temperament</button>
+          </div>
+          <label class="switch-row" for="compare" data-frequency>
+            <span>Compare tunings</span><input id="compare" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span>
+          </label>
+          <button type="button" class="button audition" id="audition">Preview selected notes</button>
+          <p class="speed-hint" id="pitch-role"></p>
+        </section>
+        <section class="settings-section harmony strike-settings" aria-labelledby="sound-title">
+          <div class="section-heading"><h2 id="sound-title">Strike sound</h2></div>
           <div class="segmented sound-options" role="group" aria-label="Sound of individual strikes">
             <button type="button" data-sound-mode="notes" aria-pressed="true">Notes</button>
             <button type="button" data-sound-mode="rates" aria-pressed="false">Taps</button>
           </div>
-          <div id="pitch-controls">
-            <div class="harmony-controls">
-              <label>Chord or scale<select id="pitch-set"></select></label>
-              <label>Root<select id="pitch-root"></select></label>
-            </div>
-            <button type="button" class="button audition" id="audition-set"><span class="icon speaker" aria-hidden="true"></span><span id="audition-set-label">Preview strike notes</span></button>
+          <p class="speed-hint" id="sound-source-hint">At slow rates, each strike plays a note from the selected pitch set.</p>
+        </section>
+        <section class="settings-section alignment" aria-labelledby="alignment-title">
+          <h2 id="alignment-title">Phase alignment</h2>
+          <p id="alignment-period"></p>
+          <canvas id="phase-dials" aria-label="Phase of each note at the selected root vibration" role="img"></canvas>
+          <div class="tempo-heading"><label for="root-turn">Lane 1 vibrations</label><output id="turn-number" for="root-turn">0</output></div>
+          <input id="root-turn" type="range" min="0" max="4" step="1" value="0" aria-describedby="alignment-help">
+          <div class="alignment-actions">
+            <button type="button" class="camera-button" id="prev-turn" aria-label="Previous root vibration">−1</button>
+            <button type="button" class="camera-button" id="next-turn" aria-label="Next root vibration">+1</button>
+            <button type="button" class="camera-button" id="return-turn">Next return</button>
           </div>
-          <p class="speed-hint" id="sound-source-hint">Each slower strike plays an assigned note from this set.</p>
+          <p id="alignment-help">Step one vibration of lane 1 at a time. Each hand points up when its lane is back at the start.</p>
         </section>
       </aside>
 

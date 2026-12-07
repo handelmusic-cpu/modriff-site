@@ -2,11 +2,34 @@
 
 const fullMotionHz = 5;
 const vibrationHz = 9;
-const clamp01 = (value) => Math.max(0, Math.min(1, value));
 
 function legibleMotion(hz) {
-  const motion = clamp01((vibrationHz - hz) / (vibrationHz - fullMotionHz));
-  return motion * motion * (3 - 2 * motion);
+  // Fade detail over a range of speeds. A lane at twice the rate still
+  // leaves a visible path, even when individual strikes merge into a band.
+  return 1 / Math.hypot(1, Math.max(0, hz - fullMotionHz) / 10);
+}
+
+function pendulumTrail(phase, hz, peak, projectAngle) {
+  const detail = legibleMotion(hz);
+  const travel = peak * (0.19 + 0.81 * detail);
+  // Retain about 60 ms of travel. Once the shutter contains a complete
+  // swing, additional turns would cover exactly the same arc.
+  const span = Math.min(1, Math.max(0.12, hz * 0.06));
+  return Array.from({ length: 13 }, (_, i) =>
+    projectAngle(travel * Math.sin(TAU * (phase - (1 - i / 12) * span))));
+}
+
+function drawSwingTrail(points, lane, radius) {
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = "round";
+  path(points, rgba(lane, 0.18), Math.max(3, radius * 1.45));
+  path(points, rgba(lane, 0.34), Math.max(1.25, radius * 0.32));
+  path(points.slice(5), rgba(lane, 0.46), Math.max(1.25, radius * 0.50));
+  ctx.restore();
+  for (const sample of [4, 8]) {
+    const ghost = points[sample];
+    circle(ghost.x, ghost.y, radius * 0.8, rgba(lane, sample * 0.021));
+  }
 }
 
 function vibrate(now, lane) {
@@ -52,9 +75,8 @@ function drawPulseRings(cycle, project, rates, speed, now) {
     const hit = strikeGlow(phase, state.playing ? hz : Infinity) * motion;
     if (hit > 0.12) glow(gate.x, gate.y, marker * 6.5, rgba(lane, hit * 0.8));
     circle(gate.x, gate.y, marker * (0.65 + hit * 0.42), rgba(lane, 0.7 + hit * 0.3));
-    if (motion < 0.02) return;
-
-    const trail = Array.from({ length: 15 }, (_, i) => at(phase - 0.18 + 0.18 * i / 14));
+    const arc = Math.min(1, Math.max(0.18, hz * 0.055));
+    const trail = Array.from({ length: 25 }, (_, i) => at(phase - arc * (1 - i / 24)));
     for (let i = 1; i < trail.length; i++) {
       const fade = (i / (trail.length - 1)) ** 2 * motion;
       path([trail[i - 1], trail[i]], rgba(lane, fade * 0.72), marker * (0.65 + fade));
@@ -71,11 +93,11 @@ function greatestCommonDivisor(a, b) {
 }
 
 const traceCache = new Map();
-function drawTraces(cycle, project, rates, speed, now) {
+function drawTraces(cycle, project, rates, speed) {
   const axes = traceAxes.map((select) => Number(select.value));
   const counts = axes.map((lane) => rates[lane] ?? 0);
   const fastest = Math.max(...counts);
-  const motion = legibleMotion(fastest * speed);
+  const motion = state.playing ? legibleMotion(fastest * speed) : 1;
   const integral = !frequencyMode() || state.tuning === "pure";
   const periods = counts.filter(Boolean);
   const period = integral
@@ -111,21 +133,21 @@ function drawTraces(cycle, project, rates, speed, now) {
   spectrum.addColorStop(0.63, "#cc81ff");
   spectrum.addColorStop(1, "#ffa3c2");
   ctx.save();
-  ctx.globalAlpha *= 0.12;
+  ctx.globalAlpha *= 0.12 + 0.11 * (1 - motion);
   path(guide, spectrum, Math.max(4, scale * 0.13));
   ctx.restore();
   path(guide, spectrum, Math.max(1.15, scale * 0.022));
-  if (motion < 0.02 && state.playing) return;
 
-  const trailLength = Math.min(period * 0.72, 3.1 / fastest);
-  const trail = Array.from({ length: 92 }, (_, i) => project(sweep(cycle - trailLength * (1 - i / 91))));
+  const trailLength = Math.min(period * (1 - 0.28 * motion), (3.1 + 3 * (1 - motion)) / fastest);
+  const tail = lightPreview ? 30 : 91;
+  const trail = Array.from({ length: tail + 1 }, (_, i) => project(sweep(cycle - trailLength * (1 - i / tail))));
   ctx.lineCap = "round";
   for (let i = 1; i < trail.length; i++) {
     const progress = i / (trail.length - 1);
     const lane = progress < 0.54 ? second : first;
-    const brightness = progress ** 1.7 * Math.max(motion, state.playing ? 0 : 0.85);
+    const brightness = progress ** 1.7 * (0.22 + 0.78 * motion);
     const segment = [trail[i - 1], trail[i]];
-    path(segment, rgba(lane, brightness * 0.18), Math.max(6, scale * 0.19) * (0.55 + progress / 2));
+    if (!lightPreview) path(segment, rgba(lane, brightness * 0.18), Math.max(6, scale * 0.19) * (0.55 + progress / 2));
     path(segment, rgba(lane, brightness * 0.94), 1.4 + progress * 1.7);
   }
   ctx.lineCap = "butt";
@@ -135,18 +157,18 @@ function drawTraces(cycle, project, rates, speed, now) {
   axes.forEach((lane, axis) => {
     if (lane < 0) return;
     const strike = strikeGlow(mod(cycle * counts[axis], 1), state.playing ? counts[axis] * speed : Infinity);
-    if (strike < 0.23) return;
+    if (strike * motion < 0.23) return;
     ctx.beginPath();
     ctx.arc(head.x, head.y, size * (1.65 + axis * 0.53 + 1 - strike), 0, TAU);
-    ctx.strokeStyle = rgba(lane, strike * 0.84);
+    ctx.strokeStyle = rgba(lane, strike * motion * 0.84);
     ctx.lineWidth = 1.1;
     ctx.stroke();
   });
-  glow(head.x, head.y, size * 4, rgba(first, 0.62));
-  circle(head.x, head.y, size * (1 + 0.09 * vibrate(now, first)), "#f8f4ff");
+  glow(head.x, head.y, size * 4, rgba(first, 0.22 + 0.4 * motion));
+  circle(head.x, head.y, size * (0.6 + 0.4 * motion), `rgba(248,244,255,${0.22 + 0.78 * motion})`);
 }
 
-function drawWave(cycle, project, rates, speed, now) {
+function drawWave(cycle, project, rates, speed) {
   const spread = Math.max(2.25, Math.min(4.65, width / scale * 0.395));
   const spacing = rates.length === 1 ? 0 : 2 * spread / (rates.length - 1);
   const min = Math.min(...rates);
@@ -159,22 +181,20 @@ function drawWave(cycle, project, rates, speed, now) {
     const x = (lane - (rates.length - 1) / 2) * spacing;
     const length = 2.34 - 0.68 * ((count - min) / Math.max(1, max - min));
     const phase = mod(cycle * count, 1);
-    const motion = state.playing ? legibleMotion(count * speed) : 1;
-    const wobble = (1 - motion) * 0.045 * vibrate(now, lane);
-    const angle = 0.71 * motion * Math.cos(phase * TAU) + wobble;
+    const hz = count * speed;
+    const motion = legibleMotion(hz);
     const at = (theta) => project([x, 1.52 - Math.cos(theta) * length, Math.sin(theta) * length]);
     const anchor = project([x, 1.52, 0]);
-    const bob = at(angle);
-    const trail = motion > 0.04
-      ? Array.from({ length: 13 }, (_, i) => at(0.71 * motion * Math.cos(TAU * (phase - 0.13 * (1 - i / 12))) + wobble))
-      : [at(-0.07), at(0.07)];
+    const trail = pendulumTrail(phase + 0.25, hz, 0.71, at);
+    const bob = trail.at(-1);
     const ends = [at(-0.71), at(0.71)];
+    const gate = at(0.71 * (0.19 + 0.81 * motion));
     const flash = strikeGlow(phase, state.playing ? count * speed : Infinity) * motion;
-    return { anchor, at, bob, ends, flash, lane, motion, trail };
+    return { anchor, at, bob, ends, flash, gate, lane, motion, trail };
   });
 
   bobs.sort((a, b) => b.bob.depth - a.bob.depth);
-  for (const { anchor, at, bob, ends, flash, lane, motion, trail } of bobs) {
+  for (const { anchor, at, bob, ends, flash, gate, lane, motion, trail } of bobs) {
     const size = Math.min(17, Math.max(3, bob.scale * (rates.length < 8 ? 0.24 : Math.min(0.145, spacing * 0.35))));
     if (motion > 0.05) {
       const guide = Array.from({ length: 11 }, (_, i) => at((i / 10 - 0.5) * 1.42));
@@ -182,8 +202,8 @@ function drawWave(cycle, project, rates, speed, now) {
       for (const end of ends) circle(end.x, end.y, 1.25, rgba(lane, 0.58 * motion));
     }
     path([anchor, bob], rgba(lane, 0.58), rates.length < 12 ? 1.21 : 0.88);
-    path(trail, rgba(lane, 0.36), size * 1.03);
-    path(trail, rgba(lane, 0.89), 0.9);
+    drawSwingTrail(trail, lane, size);
+    if (flash > 0.15) glow(gate.x, gate.y, size * 2.8, rgba(lane, flash * 0.85));
     glow(bob.x, bob.y, size * (2.65 + flash), rgba(lane, 0.3 + flash * 0.26));
     circle(anchor.x, anchor.y, 2, rgba(lane, 0.88));
     circle(bob.x, bob.y, size, laneColor(lane));
@@ -209,7 +229,9 @@ function drawRain(cycle, project, rates, speed, now) {
     landing.push(strike);
     const size = Math.max(2, Math.min(8, drop.scale * (rates.length < 8 ? 0.12 : 0.065)));
     const stream = project([x, Math.min(top, y + 0.56), z]);
-    path([project([x, top, z]), strike], rgba(lane, 0.2), 0.65);
+    const column = [project([x, top, z]), strike];
+    path(column, rgba(lane, 0.2), 0.65);
+    if (motion < 0.99) path(column, rgba(lane, 0.28 * (1 - motion)), size * 1.5);
     path([stream, drop], rgba(lane, 0.56), size * 0.65);
     glow(drop.x, drop.y, size * 3.3, rgba(lane, 0.6));
     circle(drop.x, drop.y, size, laneColor(lane));

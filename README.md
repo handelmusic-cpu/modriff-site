@@ -25,6 +25,10 @@ viz/            mõdVïz, a music visualization studio: chord frequencies slowed
                 Do not edit by hand. Test: node build/viz/viz.test.js (see the file).
 suite/          mod-suite.js, the canonical handoff code every app carries a copy of.
                 Test: node --test suite/test/
+modriff/ modscore/ modkeys/ modviz/
+                short addresses: each forwards to its app (play/, score/, piano/, viz/),
+                keeping the #fragment a handoff rides in. 404.html does the same for the
+                names typed with capitals or accents (modriff.com/ModViz, /mõdvïz).
 assets/         site.css, icons, screenshots, fonts/ (Outfit, the app's typeface, OFL)
 CNAME           the custom domain: leave it in place
 ```

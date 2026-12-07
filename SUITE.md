@@ -11,7 +11,9 @@
 ## What makes them one suite today
 
 - **One home.** All the web apps are served from modriff.com, so they share one browser
-  origin. dutdutrecords.com/apps/ links here.
+  origin. dutdutrecords.com/apps/ links here. Each app also answers at its name:
+  modriff.com/modriff, /modscore, /modkeys, /modviz forward to `/play/`, `/score/`, `/piano/`,
+  `/viz/` with the fragment intact, so a handoff link works at either address.
 - **One look.** Names are mõd + an italic word. The icon is the mõdRïff tile: dark rounded
   square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars, and
   for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`). The

@@ -423,3 +423,27 @@ select option { background-color: #151a30; color: var(--white); }
 @media (min-width: 471px) and (max-width: 735px) {
   .alignment { grid-column: 1 / -1; }
 }
+
+.studio { align-items: start; }
+.studio-settings { display: block; }
+.studio-settings .settings-section + .settings-section { border-top: 1px solid var(--border); border-left: 0; }
+.studio-settings .mode-picker { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: .75rem; }
+.rate-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .45rem; }
+.rate-entry label { display: grid; align-content: end; gap: .3rem; font-size: .8125rem; color: var(--secondary); }
+#tempo { width: 100%; min-width: 0; min-height: 40px; border: 1px solid var(--border); border-radius: 7px; background: #171e39; color: var(--white); padding: .25rem .35rem; }
+#rate-equivalents { margin-top: .55rem; overflow-wrap: anywhere; }
+.strike-display { max-width: 70%; display: grid; gap: .35rem; }
+.strike-display > span { color: #d4cceb; font: 600 .65rem var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.strike-row { display: flex; flex-wrap: wrap; gap: .24rem; }
+.strike-light { display: grid; place-items: center; min-width: 20px; min-height: 18px; padding: .1rem .26rem; border: 1px solid color-mix(in srgb, var(--lane), transparent 67%); border-radius: 5px; background: #111423; color: var(--lane); font: 650 .68rem var(--mono); }
+.strike-light[data-activity="strike"] { color: #05060c; background: var(--lane); box-shadow: 0 0 9px var(--lane); }
+.strike-light[data-activity="tone"] { background: color-mix(in srgb, var(--lane) 34%, #101423); color: #fff; }
+@media (min-width: 736px) {
+  .studio { grid-template-areas: "scene settings" "timing settings"; grid-template-rows: auto 1fr; }
+  .studio .simulator { grid-area: scene; }
+  .studio .settings { grid-area: settings; }
+  .studio .timeline { grid-area: timing; }
+}
+.lane-control select { min-height: 32px; margin-left: auto; max-width: 5rem; }
+.lane-control input { margin-left: 0; }
+.lane-pulses.is-many { grid-template-columns: minmax(0, 1fr); }
