@@ -23,6 +23,12 @@ viz/            mõdVïz, a music visualization studio: chord frequencies slowed
                 polyrhythms. Copied from the pulse-lab repo's dist/ by build/sync-apps.sh,
                 plus what build/viz/ adds to make it a suite app (icon, links, handoffs).
                 Do not edit by hand. Test: node build/viz/viz.test.js (see the file).
+lab/            test versions of the apps, to try on a phone before they go live. noindex,
+                kept out of robots.txt and the sitemap. lab/score/ is mõdScore from whatever
+                branch the Mobile-Notation checkout is on: `build/sync-apps.sh lab-score`.
+                It shares the real mõdScore's songs (same origin, same storage), so a lab
+                build must not change the song format. Its service worker uses its own
+                cache names, or it and score/ would delete each other's offline copy.
 suite/          mod-suite.js, the canonical handoff code every app carries a copy of.
                 Test: node --test suite/test/
 modriff/ modscore/ modkeys/ modviz/

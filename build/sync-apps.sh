@@ -22,7 +22,10 @@
 #     site's address as its canonical URL. Its own files are otherwise copied as they are.
 #   - Every app's copy of the handoff code (js/suite.js, viz/suite.js) is this site's
 #     suite/mod-suite.js, the canonical one, so the copies can't drift apart.
-# Run: build/sync-apps.sh [score|playground|viz], then commit. Never edit score/, playground/
+#   lab/score/   a test copy of mõdScore: whatever the Mobile-Notation checkout has checked
+#                out (a feature branch, say), to try on a phone before it replaces score/.
+#                Only with `lab-score`, never with `all`. See lab/index.html.
+# Run: build/sync-apps.sh [score|playground|viz|lab-score], then commit. Never edit score/, playground/
 # or viz/: change their repos, or build/viz/ for mõdVïz's suite additions, and sync again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,6 +59,45 @@ if [ "$want" = all ] || [ "$want" = score ]; then
     js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   install_suite score/js/suite.js
+fi
+if [ "$want" = lab-score ]; then
+  src="$src_root/Mobile-Notation"
+  sync_app lab/score Mobile-Notation \
+    index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
+    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/boot.js \
+    lib/vexflow.js lib/Tone.js samples
+  branch="$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  printf 'Mobile-Notation %s %s\n' "$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo unknown)" "$branch" > "$here/lab/score/.source"
+  install_suite lab/score/js/suite.js
+  python3 - "$here/lab/score" <<'PY2'
+import sys, re, pathlib
+d = pathlib.Path(sys.argv[1])
+def patch(name, pairs):
+    p = d / name; s = p.read_text(encoding='utf-8')
+    for pat, rep, what in pairs:
+        s, n = re.subn(pat, rep, s, count=1)
+        if n != 1: sys.exit(f'lab/score/{name}: {what} not found: check Mobile-Notation/{name}')
+    p.write_text(s, encoding='utf-8')
+# Its own name, kept out of search, and told apart on the home screen.
+patch('index.html', [
+  (r'<title>mõdScore</title>', '<title>mõdScore lab</title>', 'title'),
+  (r'(<meta charset="UTF-8">)', r'\1\n<meta name="robots" content="noindex">', 'charset meta'),
+  (r'(<meta name="apple-mobile-web-app-title" content=")mõdScore(">)', r'\1mõdScore lab\2', 'home-screen title'),
+])
+patch('manifest.webmanifest', [
+  (r'"name": "mõdScore"', '"name": "mõdScore lab"', 'name'),
+  (r'"short_name": "mõdScore"', '"short_name": "mõdScore lab"', 'short_name'),
+])
+# Caches belong to the whole origin, and each mõdScore worker deletes every other
+# "modscore-*" shell cache it finds. Left alone, the lab copy and the real one would
+# keep wiping each other's offline copy. The lab gets its own prefix. The sample cache
+# (modscore-samples-*) can stay shared: entries are keyed by URL, and neither worker
+# sweeps it while both use the same version.
+patch('sw.js', [
+  (r"const SHELL = 'modscore-shell-", "const SHELL = 'modscorelab-shell-", 'SHELL cache name'),
+  (r"k\.startsWith\('modscore-'\)", "k.startsWith('modscorelab-')", 'old-cache sweep'),
+])
+PY2
 fi
 if [ "$want" = all ] || [ "$want" = playground ]; then
   sync_app playground General-Music \
@@ -136,7 +178,7 @@ fi
 python3 - "$here" <<'PY'
 import sys, re, pathlib
 root = pathlib.Path(sys.argv[1]); bad = []
-for d in ('score', 'playground', 'viz'):
+for d in ('score', 'playground', 'viz', 'lab/score'):
     app = root / d
     if not app.exists(): continue
     html = (app / 'index.html').read_text(encoding='utf-8')
