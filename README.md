@@ -31,6 +31,8 @@ lab/            test versions of the apps, to try on a phone before they go live
                 cache names, or it and score/ would delete each other's offline copy.
 suite/          mod-suite.js, the canonical handoff code every app carries a copy of.
                 Test: node --test suite/test/
+modharp/        mõdHärp: a touch strum instrument (hold a chord, slide across the strings, a rhythm band
+                underneath). One hand-written file with its fonts inlined; the source of truth is this file.
 modriff/ modscore/ modkeys/ modviz/
                 short addresses: each forwards to its app (play/, score/, piano/, viz/),
                 keeping the #fragment a handoff rides in. 404.html does the same for the
