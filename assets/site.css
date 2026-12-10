@@ -136,3 +136,12 @@ th { color: var(--dim); font-weight: 600; }
 .suite h3 i { font-style: italic; }
 .suite p { margin: 0 0 6px; color: var(--dim); max-width: 60ch; }
 .suite a { font-weight: 600; display: inline-flex; min-height: 44px; align-items: center; }
+
+/* Devices page */
+.dev-cta { margin-top: 8px; justify-content: flex-start; }
+.dev-note { margin: 12px 0 28px; max-width: 680px; }
+.dev-h { font-size: 22px; margin: 40px 0 10px; }
+.demo { margin: 0 0 8px; max-width: 720px; }
+.demo[hidden] { display: none; }
+.demo video { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #000; }
+.top nav a[aria-current="page"] { color: var(--text); }
