@@ -12,6 +12,8 @@ terms.html      terms of use
 play/           the free browser version of the app. Generated: do not edit by hand.
                 Made by `npm run publish:web -- ../modriff-site` in the modriff repo.
 score/          mõdScore, copied from the Mobile-Notation repo by build/sync-apps.sh.
+archive/        earlier versions kept as they were (noindex, own cache names): archive/score-2026-12/ is
+                the mõdScore from before the tabs redesign.
 piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real piano;
                 it listens through the mic (or a MIDI cable, the screen or computer keys) and
                 gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.

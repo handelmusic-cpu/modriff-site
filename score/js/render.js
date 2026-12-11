@@ -764,6 +764,7 @@ function stopPlayhead(){
 }
 
 function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
+  const hl=rangeHighlight();
   const{StaveNote,Voice,Formatter,Accidental,Beam,Annotation,Articulation,Dot,Tremolo,Ornament,GraceNote,GraceNoteGroup,RepeatNote,Tuplet}=VF;
   if(!noteData.length)return[];
   let vfNotes;
@@ -774,7 +775,7 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
       // give it a 'w' duration so it fills the voice like a full measure would.
       if(n.repeatBars) return new RepeatNote(n.repeatBars,{duration:'w'});
       const isSelected=selectedNote&&selectedNote.partIdx===partIdx&&selectedNote.noteIdx===globalIdx;
-      const inCopyRange=copyRangeSel&&copyRangeSel.partIdx===partIdx&&globalIdx>=Math.min(copyRangeSel.startIdx,copyRangeSel.endIdx)&&globalIdx<=Math.max(copyRangeSel.startIdx,copyRangeSel.endIdx);
+      const inRange=!!(hl&&hl.keys.has(partIdx+':'+globalIdx));
       // clef must be passed explicitly — VexFlow's StaveNote silently defaults
       // to treble-clef line positions otherwise, mispositioning every note on
       // a non-treble stave even though the stave itself draws the right clef.
@@ -788,8 +789,12 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
       // Drum music is written stems up, whatever the height (VexFlow would turn a high
       // cymbal's stem down).
       const sn=new StaveNote(kit&&!n.rest?{keys,duration:stripTuplet(n.dur),clef,stem_direction:1,auto_stem:false}:{keys,duration:stripTuplet(n.dur),clef});
-      if(isSelected) sn.setStyle({fillStyle:'#2980b9',strokeStyle:'#2980b9'});
-      else if(inCopyRange) sn.setStyle({fillStyle:'#27ae60',strokeStyle:'#27ae60'});
+      const one=isSelected&&selectedNote.pitchIdx!=null&&!n.rest&&keys.length>1;
+      if(one){
+        // One note of a chord picked out: only its head lights up.
+        try{sn.setKeyStyle(selectedNote.pitchIdx,{fillStyle:'#2980b9',strokeStyle:'#2980b9'});}catch(e){}
+      } else if(isSelected) sn.setStyle({fillStyle:'#2980b9',strokeStyle:'#2980b9'});
+      else if(inRange) sn.setStyle({fillStyle:hl.color,strokeStyle:hl.color});
       const accs=disp.vfAccs||[];
       accs.forEach((acc,i)=>{if(acc)try{sn.addModifier(new Accidental(acc),i);}catch(e){};});
       if(n.dur.includes('d'))try{Dot.buildAndAttach([sn],{all:true});}catch(e){}
