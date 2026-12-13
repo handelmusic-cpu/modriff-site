@@ -257,6 +257,7 @@
     { n: 4, name: "Arranged piano", tip: "A mõdKeys piano arrangement with harmony and accompaniment" }
   ];
   function levels(song) {
+    if (song.imported) return [{ n: 1, name: "Play", tip: "The part from your file" }];
     if (song.edition) return LEVELS.slice(0, 3).concat([{ n: 4, name: "Full piano", tip: "Play the published score for both hands" }]);
     if (song.ch) return LEVELS;
     // no chords (a scale, a tune doubled in octaves): the tune, then both hands
@@ -265,6 +266,7 @@
 
   function arrange(song, level) {
     var out = {}; for (var k in song) out[k] = song[k];
+    if (song.imported) { out.score = true; out.level = level; out.spans = []; return out; }   // a file's part, as written
     if (level === 4 && song.edition) {
       var edition = song.excerpt ? cutEdition(song.edition, song.excerpt) : song.edition;
       out.edition = edition;

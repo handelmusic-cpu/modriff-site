@@ -38,6 +38,7 @@
   function findSong(id) {
     var s = SONGS.filter(function (x) { return x.id === id; })[0]; if (s) return s;
     s = chartList().filter(function (x) { return x.id === id; })[0]; if (s) return s;
+    s = myList().filter(function (x) { return x.id === id; })[0]; if (s) return s;
     var m = /^scale-([A-G](?:b|s)?)-(\w+)$/.exec(id);
     if (m) { var sc = MK.SCALES.filter(function (x) { return x.id === m[2]; })[0], r = m[1].replace(/s$/, "#"); if (sc && MK.ROOTS.indexOf(r) >= 0) { var sg = MK.scaleSong(r, sc); sg.id = id; return sg; } }
     return null;
@@ -99,6 +100,7 @@
       box.appendChild(el("h2", "shelf-h", SONGS.GROUPS[g]));
       var ol = el("ol", "tunes"); list.forEach(function (s) { ol.appendChild(tile(s, n++)); }); box.appendChild(ol);
     });
+    renderMine();
     renderCharts();
     var total = 0; for (var id in progress) for (var k in progress[id]) if (/^L\d$/.test(k)) total += progress[id][k] || 0;
     $("#total").textContent = total ? "★ " + total : "";
@@ -120,6 +122,81 @@
     $("#add-charts").open = !list.length && $("#add-charts").open;
     ol.hidden = !list.length;
   }
+  // ── songs from files (MIDI, MusicXML): the chosen part, kept on this device
+  function myList() { var l = store.get("mk_songs", []); return Array.isArray(l) ? l : []; }
+  function renderMine() {
+    var ol = $("#mine"); ol.innerHTML = "";
+    var list = myList();
+    list.forEach(function (s, i) {
+      ol.appendChild(tile(s, i + 5, function (li) {
+        var x = el("button", "del", "×"); x.setAttribute("aria-label", "Remove " + s.title);
+        x.onclick = function () { store.set("mk_songs", myList().filter(function (o) { return o.id !== s.id; })); renderMine(); };
+        li.appendChild(x);
+      }));
+    });
+    ol.hidden = !list.length;
+  }
+  function songMsg(t, cls) { var m = $("#song-msg"); m.textContent = t; m.className = "say" + (cls ? " " + cls : ""); }
+  function keepSong(song) {
+    var list = myList().filter(function (o) { return o.id !== song.id; }); list.push(song);
+    try { localStorage.setItem("mk_songs", JSON.stringify(list)); }
+    catch (e) { songMsg("That song is too big to keep on this device. Try a shorter piece, or remove some of your songs.", "warn"); return; }
+    songMsg("");
+    location.hash = "#song-" + song.id;
+  }
+  $("#song-file").onchange = function () {
+    var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+    songMsg("Reading " + f.name + "…");
+    var base = f.name.replace(/\.(mid|midi|xml|musicxml|mxl)$/i, "").replace(/[_-]+/g, " ").trim();
+    base = base.charAt(0).toUpperCase() + base.slice(1);
+    f.arrayBuffer().then(function (buf) { return MKImport.read(f.name, buf); }).then(function (file) {
+      var parts = MKImport.describe(file);
+      if (!parts.length) { songMsg("There are no notes to play in that file.", "warn"); return; }
+      var opts = { title: file.title || base };
+      if (parts.length === 1) keepSong(MKImport.toSong(file, parts[0].i, opts));
+      else { songMsg(""); chooseParts(file, parts, opts); }
+    }).catch(function (e) { songMsg((e && e.message) || "That file could not be read.", "warn"); });
+  };
+  // A file with several parts: show each with its range, and let it be heard first.
+  function chooseParts(file, parts, opts) {
+    var box = $("#parts"), list = $("#parts-list"); list.innerHTML = "";
+    $("#parts-sub").textContent = (opts.title ? opts.title + " has " : "This file has ") + parts.length + " parts. Pick the one to practise.";
+    parts.forEach(function (d) {
+      var li = el("li"), pick = el("button", "part");
+      var hands = { both: "both hands", lh: "left hand", rh: "right hand" }[d.hands];
+      pick.appendChild(el("b", "", d.name));
+      pick.appendChild(el("span", "", d.count + " notes · " + pretty(MK.name(d.lo)) + "–" + pretty(MK.name(d.hi)) + " · " + hands));
+      pick.onclick = function () { MKSound.stopAll(); box.hidden = true; keepSong(MKImport.toSong(file, d.i, opts)); };
+      var hear = el("button", "seg", "Hear it"); hear.setAttribute("aria-label", "Hear " + d.name);
+      hear.onclick = function () { previewPart(file, d.i); };
+      li.appendChild(pick); li.appendChild(hear); list.appendChild(li);
+    });
+    // several parts can be played at once as a piano reduction (a choir, a band's two piano tracks)
+    if (parts.length <= 4) {
+      var li = el("li"), all = el("button", "part"), hear = el("button", "seg", "Hear it");
+      all.appendChild(el("b", "", parts.length === 2 ? "Both parts together" : "All " + parts.length + " parts together"));
+      all.appendChild(el("span", "", parts.length === 2 ? "The higher part in the right hand, the lower in the left" : "Split between the hands at middle C"));
+      all.onclick = function () { MKSound.stopAll(); box.hidden = true; keepSong(MKImport.toSong(file, "all", opts)); };
+      hear.setAttribute("aria-label", "Hear all the parts"); hear.onclick = function () { previewPart(file, "all"); };
+      li.appendChild(all); li.appendChild(hear); list.appendChild(li);
+    }
+    box.hidden = false;
+    $("#parts-cancel").focus();
+  }
+  $("#parts-cancel").onclick = function () { MKSound.stopAll(); $("#parts").hidden = true; };
+  function previewPart(file, i) {
+    MKSound.init(); MKSound.stopAll();
+    var song = MK.arrange(MKImport.toSong(file, i, {}), 1), moms = MK.moments(song, ["rh", "lh"]);
+    if (!moms.length) return;
+    var lo = 127, hi = 0; moms.forEach(function (m) { m.midis.forEach(function (x) { lo = Math.min(lo, x); hi = Math.max(hi, x); }); });
+    MKSound.load(lo, hi);
+    var sp = 60 / song.tempo, t0 = MKSound.ctx().currentTime + 0.3, from = moms[0].t;
+    moms.forEach(function (m) {
+      if ((m.t - from) * sp > 12) return;   // the first twelve seconds or so
+      m.refs.forEach(function (r) { r.keys.forEach(function (k) { MKSound.play(k, t0 + (m.t - from) * sp, Math.max(0.15, r.beats * sp * 0.92), r.hand === "lh" ? 0.55 : 0.8); }); });
+    });
+  }
+
   function addCharts(text) {
     var r = MKIReal.read(text), msg = $("#chart-msg");
     if (!r.charts.length) {
@@ -283,15 +360,19 @@
   }
   // The arranged tune for the level, and which hands play it.
   function setLevel(level, hand) {
-    S.level = level; S.hand = level > 1 ? hand : "both";
+    S.level = level; S.hand = level > 1 || S.song.imported ? hand : "both";
     S.play = MK.arrange(S.song, level);
     var credit = $("#edition-credit"), source = $("#edition-source");
-    credit.hidden = !S.play.score;
-    if (S.play.score) {
+    credit.hidden = !(S.play.score && S.play.edition.credit);
+    if (!credit.hidden) {
       source.textContent = S.play.edition.credit;
       source.href = S.play.edition.source;
     }
-    S.hands = !S.play.lh ? ["rh"] : S.hand === "both" ? ["rh", "lh"] : [S.hand];
+    // the hands this level has notes for, then the ones chosen
+    var has = ["rh", "lh"].filter(function (h) { return Array.isArray(S.play[h]) && S.play[h].some(function (x) { return x && (typeof x === "string" || x[0] !== "r"); }); });
+    S.hands = has.length < 2 || S.hand === "both" ? has : [S.hand];
+    if (S.hands.length < 2 && has.length < 2) S.hand = "both";
+    S.hasBoth = has.length > 1;
     S.key = "L" + level + (S.hand === "both" ? "" : "-" + S.hand);
     prefs.lvl = prefs.lvl || {}; prefs.lvl[S.song.id] = level; store.set("mk_prefs", prefs);
     S.moms = MK.moments(S.play, S.hands);
@@ -321,7 +402,7 @@
       box.appendChild(b);
     });
     var hb = $("#hands"); hb.innerHTML = "";
-    hb.hidden = !S.play.lh;
+    hb.hidden = !S.hasBoth;
     [["both", "Both hands"], ["rh", "Right only"], ["lh", "Left only"]].forEach(function (h) {
       var b = el("button", "seg", h[1]); b.setAttribute("aria-pressed", S.hand === h[0]);
       b.onclick = function () { stop(); setLevel(S.level, h[0]); };
@@ -346,6 +427,9 @@
   $("#speed").onclick = function () { prefs.speed = prefs.speed === 1 ? 0.75 : prefs.speed === 0.75 ? 0.5 : 1; store.set("mk_prefs", prefs); renderSpeed(); };
   $("#names").onclick = function () { prefs.names = !prefs.names; store.set("mk_prefs", prefs); kb.labels(prefs.names); this.setAttribute("aria-pressed", prefs.names); };
 
+  // a note's name as the tune spells it: flats in a flat key (only files say which)
+  var FLATS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+  function noteName(x) { return S && S.song.flat ? FLATS[x % 12] + (Math.floor(x / 12) - 1) : pretty(MK.name(x)); }
   function say(t, cls) { var s = $("#say"); s.textContent = t; s.className = "say" + (cls ? " " + cls : ""); }
   function spb() { return 60 / (S.play.tempo * prefs.speed); }
   function later(fn, ms) { var id = setTimeout(fn, ms); S.timers.push(id); return id; }
@@ -426,7 +510,7 @@
     sheet().follow(m); sheet().markMoment(m, "mk-now"); kb.want(m.midis); S.got = {}; S.missHere = 0;
     fall.glide(m.t);   // the notes wait, resting on the keys, until they are played
     if (prefs.input === "mic") MKListen.expectChord(m.midis);
-    var names = m.midis.map(function (x) { return pretty(MK.name(x)); });
+    var names = m.midis.map(function (x) { return noteName(x); });
     say(names.length > 1 ? "Play " + names.join(" and ") + " together." : "Play " + names[0] + ".");
   }
   function turnPlayed(ms, how, chord) {
@@ -457,9 +541,9 @@
     } else {
       S.misses++; S.missHere++;
       sheet().wobble(m);
-      var heard = chord ? "" : pretty(MK.name(ms[0]));
+      var heard = chord ? "" : noteName(ms[0]);
       if (S.missHere >= 2) kb.hint(m.midis, true);
-      say((heard ? "That was " + heard + ". " : "Not quite. ") + "Try " + m.midis.map(function (x) { return pretty(MK.name(x)); }).join(" and ") + ".", "soft");
+      say((heard ? "That was " + heard + ". " : "Not quite. ") + "Try " + m.midis.map(function (x) { return noteName(x); }).join(" and ") + ".", "soft");
     }
   }
 
@@ -553,7 +637,7 @@
     var lv = MK.levels(S.song), up = lv.filter(function (L) { return L.n === S.level + 1; })[0];
     if (stars >= 4 && up && S.hand === "both") lines.push("Ready for level " + up.n + ", " + up.name.replace(/^\+ /, "with ").toLowerCase() + "?");
     $("#cheer-text").textContent = lines.join(" ");
-    var next = $("#cheer-next"), list = S.song.chart ? chartList() : SONGS, idx = -1;
+    var next = $("#cheer-next"), list = S.song.chart ? chartList() : S.song.imported ? myList() : SONGS, idx = -1;
     list.forEach(function (x, k) { if (x.id === S.song.id) idx = k; });
     var nx = idx >= 0 ? list[idx + 1] : null;
     if (stars >= 4 && up && S.hand === "both") {

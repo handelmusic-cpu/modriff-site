@@ -19,6 +19,8 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.
                 Notes fall onto the keys (js/fall.js) or read as sheet music; key colours are
                 a rainbow locked to the tune's key, the root in red.
+                Your songs: open a MIDI or MusicXML file (.mid, .musicxml, .mxl) and pick a part
+                (js/import.js); kept in this browser.
                 Tests: node --test piano/test/*.test.js
                 Hand-written here, one file, noindex and not in the sitemap while it's a test.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
