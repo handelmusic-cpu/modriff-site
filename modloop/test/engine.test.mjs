@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Looper, BarClock, clipFor } from '../engine.js';
+import { Looper } from '../engine.js';
 import { groove, wav } from '../audio.js';
 
 function setup(bpm = 137, rate = 44100) {
@@ -17,6 +17,14 @@ function setup(bpm = 137, rate = 44100) {
 }
 const nonzero = data => data.reduce((n, sample) => n + (sample !== 0), 0);
 
+test('count-in can be skipped, recording begins at the first frame', () => {
+  const { engine, bar, rec, run, tracks } = setup();
+  rec(1, { countIn: false });
+  assert.equal(engine.clock.position, 0);
+  run(bar, .125);
+  assert.ok(tracks[0].clip.samples.every(x => x === .125));
+});
+
 test('count-in, exact boundaries and phase across different lengths at 137 BPM', () => {
   const { engine, bar, run, rec, tracks } = setup();
   assert.equal(bar, 77255);
@@ -26,6 +34,7 @@ test('count-in, exact boundaries and phase across different lengths at 137 BPM',
   assert.equal(engine.state().tracks[0].state, 'record');
   assert.equal(nonzero(run(bar, .25).left), 0);
   assert.equal(tracks[0].clip.samples.length, bar);
+  assert.equal(engine.state().tracks[0].recorded, true);
   assert.ok(tracks[0].clip.samples.every(x => x === .25));
   assert.equal(run(391).left[300].toFixed(2), '0.20');
   rec(4, { index: 1 });
@@ -99,14 +108,27 @@ test('per-pad stop, restart and cancellation quantize to the selected grid', () 
   assert.equal(tracks[0].active, true);
 });
 
+test('a tempo change after clearing cannot restore an off-grid take', () => {
+  const { engine, run, rec, bar, send, tracks } = setup();
+  rec(); run(2 * bar, .25);
+  send('stop'); send('clear');
+  assert.ok(engine.undo);
+  send('settings', { bpm: 110, click: false, route: 'both', clickLevel: 1 });
+  send('undo');
+  assert.equal(tracks[0].clip, null);
+  assert.equal(engine.clock.bpm, 110);
+});
+
 test('demo, solo and WAV repeat the short part without exporting muted parts', () => {
-  const { bar, send, run, tracks } = setup(112, 48000);
+  const { bar, send, run, tracks, engine } = setup(112, 48000);
   const parts = groove(48000, bar);
   send('demo', { parts });
+  assert.equal(engine.state().tracks.some(t => t.recorded), false);
   assert.deepEqual(parts.map(p => p.clip.samples.length / bar), [2, 4, 4, 1]);
   const { left, right } = run(bar * 4);
   assert.deepEqual(left, right);
   assert.ok(nonzero(left) > bar);
+  assert.equal(left.filter(x => Math.abs(x) >= 1).length, 0);
   const mix = () => wav(tracks.map(t => ({ ...t, samples: t.clip?.samples })), 48000);
   assert.equal(mix().byteLength, 44 + bar * 8);
   send('mix', { index: 5, level: 1, solo: true, mute: false });

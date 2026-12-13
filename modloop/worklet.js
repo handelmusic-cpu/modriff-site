@@ -23,6 +23,7 @@ class LoopProcessor extends AudioWorkletProcessor {
     this.peak = this.elapsed = 0;
   }
   process(inputs, outputs) {
+    if (!this.engine.clock.running && !inputs[0].length) return true;
     const [left, right] = outputs[0];
     this.peak = Math.max(this.peak, this.engine.render(inputs[0][0], left, right));
     this.elapsed += left.length;

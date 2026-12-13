@@ -71,14 +71,14 @@ export class Looper {
 
   // Only the dry input can enter a take. A pass writes into its own buffer
   // so cancelling an overdub never changes even one sample of the old loop.
-  record(t, data, grid, delay) {
+  record(t, data, grid, delay, countIn = true) {
     if (this.take || t.queued !== null || (t.clip && !t.active)) return;
     const clock = this.clock;
     if (!data.length || data.length % clock.bar || (t.clip && data.length !== t.clip.samples.length)) return;
-    if (!clock.running) this.start(true);
+    if (!clock.running) this.start(countIn);
     const start = clock.next(grid);
     this.take = { t, start, delay, origin: t.clip ? t.origin : start,
-      clip: { samples: data, peaks: new Float32Array(bins) } };
+      clip: { samples: data, peaks: new Float32Array(bins), recorded: true } };
   }
 
   save(t) {
@@ -91,6 +91,9 @@ export class Looper {
     switch (msg.type) {
       case 'settings':
         if (msg.bpm !== c.bpm && !c.running && !this.tracks.some(x => x.clip)) {
+          // The last cleared loop may be in undo. Its old bar length
+          // would drift against any takes made at the new tempo.
+          this.undo = null;
           this.clock = new BarClock(c.rate, msg.bpm);
         }
         this.click = msg.click;
@@ -113,7 +116,7 @@ export class Looper {
         t.queued = t.queued === null ? c.next(msg.grid) : null;
         break;
       case 'record':
-        this.record(t, msg.data, msg.grid, msg.delay);
+        this.record(t, msg.data, msg.grid, msg.delay, msg.countIn);
         break;
       case 'cancel':
         if (this.take && (!t || t === this.take.t)) {
@@ -234,7 +237,7 @@ export class Looper {
         const state = pass ? c.position < pass.start ? 'armed' : t.clip ? 'overdub' : 'record'
           : t.queued !== null ? t.active ? 'stopping' : 'queued'
           : !t.clip ? 'empty' : t.active ? 'playing' : 'stopped';
-        return { state, active: t.active, hasClip: !!t.clip, bars: length / c.bar,
+        return { state, active: t.active, hasClip: !!t.clip, recorded: !!t.clip?.recorded, bars: length / c.bar,
           peaks: pass && c.position < pass.start ? t.clip?.peaks : clip?.peaks,
           wait: pass ? Math.max(0, pass.start - c.position) : 0,
           fraction: pass ? Math.max(0, Math.min(1, (c.position - pass.start) / length))
