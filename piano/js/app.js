@@ -12,6 +12,7 @@
   };
   var progress = store.get("mk_progress", {});
   var prefs = store.get("mk_prefs", { input: "mic", names: false, speed: 1 });
+  if (prefs.view !== "sheet") prefs.view = "fall";
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function starsRow(n, cls) { var d = el("span", "stars " + (cls || "")); d.setAttribute("aria-label", n + " of 5 stars"); for (var i = 1; i <= 5; i++) d.appendChild(el("i", i <= n ? "on" : "", "★")); return d; }
   // progress: {songId: {L1: stars, L2: stars, "L2-rh": stars, ...}}. Before levels
@@ -72,7 +73,7 @@
     if (h !== "scales") window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", go);
-  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; typingTo(); }
+  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; typingTo(); if (id !== "song" && fall) fall.stop(); }
 
   // ───────────── shelf ─────────────
   var TINT = ["var(--nC)", "var(--nD)", "var(--nE)", "var(--nF)", "var(--nG)", "var(--nA)", "var(--nB)"];
@@ -145,7 +146,7 @@
   // ───────────── free play and scales ─────────────
   var freeKb = null, freeBase = 48, freeVoices = {};
   function freeSpan() { return window.innerWidth >= 900 ? 24 : window.innerWidth >= 600 ? 19 : 12; }
-  function freeNote(m) { $("#free-note").textContent = pretty(MK.name(m).replace(/-?\d+$/, "")) ; $("#free-note").style.color = MKKeyboard.colourOf(m); }
+  function freeNote(m) { $("#free-note").textContent = pretty(MK.name(m).replace(/-?\d+$/, "")) ; $("#free-note").style.color = freeKb.colourAt(m); }
   function showFree(scales) {
     show("free");
     if (!freeKb) freeKb = new MKKeyboard($("#free-kb"), {
@@ -179,6 +180,7 @@
   function curScale() { var id = $("#sc-type").value; return MK.SCALES.filter(function (x) { return x.id === id; })[0] || null; }
   function showScale() {
     var sc = curScale(), root = $("#sc-root").value, notes = $("#sc-notes"), play = $("#sc-play");
+    if (freeKb) freeKb.tonic(MK.pcOf(root));   // the colours follow the key picked
     $("#sc-hear").disabled = !sc;
     play.setAttribute("aria-disabled", !sc);
     if (!sc) { if (freeKb) freeKb.marks(null); notes.innerHTML = ""; play.removeAttribute("href"); return; }
@@ -188,7 +190,7 @@
     steps.forEach(function (st) {
       var nm = MK.spell(60 + rpc + st.semis, root, st.n).replace(/-?\d+$/, ""), d = el("span", "sn");
       d.appendChild(el("b", "", pretty(nm))); d.appendChild(el("small", "", st.deg.replace(/b/g, "♭").replace(/#/g, "♯")));
-      d.style.setProperty("--c", MKKeyboard.colourOf(MK.midi(MK.spell(60 + rpc + st.semis, root, st.n))));
+      d.style.setProperty("--c", MKKeyboard.colourOf(MK.midi(MK.spell(60 + rpc + st.semis, root, st.n)), rpc));
       notes.appendChild(d);
     });
     play.href = "#song-scale-" + root.replace("#", "s") + "-" + sc.id;
@@ -246,6 +248,25 @@
     onRelease: function (m) { if (S && S.voices[m]) { MKSound.up(S.voices[m]); delete S.voices[m]; } }
   });
   var staff = new MKStaff($("#staff"));
+  var fall = new MKFall($("#fall"), kb);
+  // Falling notes or sheet music. The sheet is only drawn while it shows (it needs
+  // its width), so everything else talks to sheet(), which is a no-op when hidden.
+  var NOSHEET = { set: noop, show: noop, reset: noop, follow: noop, markMoment: noop, wobble: noop };
+  function noop() {}
+  function sheet() { return prefs.view === "sheet" ? staff : NOSHEET; }
+  function applyView() {
+    $("#paper").hidden = prefs.view !== "sheet";
+    $("#fall").hidden = prefs.view !== "fall";
+    [].forEach.call($("#views").children, function (b) { b.setAttribute("aria-pressed", b.dataset.view === prefs.view); });
+    if (!S) return;
+    if (prefs.view === "sheet") { fall.stop(); staff.set(S.play, S.hands); }
+    else { fall.set(S.moms, S.tonic); fall.start(); }
+  }
+  [].forEach.call($("#views").children, function (b) {
+    b.onclick = function () { if (prefs.view === b.dataset.view) return; stop(); prefs.view = b.dataset.view; store.set("mk_prefs", prefs); applyView(); };
+  });
+  // where the falling notes rest when nothing is playing: the first notes just above the keys
+  function fallHome() { fall.clock(null); fall.clearMarks(); fall.glide(S && S.moms.length ? S.moms[0].t - 0.6 : 0); }
 
   function showSong(id) {
     show("song");
@@ -253,7 +274,8 @@
     if (!song) { location.hash = "#shelf"; return; }
     var lv = MK.levels(song), want = (prefs.lvl || {})[id] || 1;
     if (!lv.some(function (L) { return L.n === want; })) want = 1;
-    S = { song: song, level: want, hand: "both", mode: null, voices: {}, timers: [] };
+    S = { song: song, level: want, hand: "both", mode: null, voices: {}, timers: [], tonic: MK.tonic(song) };
+    kb.tonic(S.tonic);
     $("#song-title").textContent = song.title;
     $("#song-by").textContent = song.by;
     renderInputs(); renderSpeed();
@@ -280,7 +302,7 @@
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12;
     kb.range(lo, hi); kb.labels(prefs.names); kb.clear();
     MKSound.init(); MKSound.load(lo, hi);
-    staff.set(S.play, S.hands);
+    applyView();
     $("#best").replaceChildren(starsRow((progress[S.song.id] || {})[S.key] || 0, "small"));
     renderLevels();
     typingTo();
@@ -341,25 +363,26 @@
     if (S.raf) cancelAnimationFrame(S.raf);
     MKSound.stopAll(); MKListen.stop(); MKListen.onNote = null; MKListen.onChord = null;
     midiIn.onOn = null;
-    kb.clear(); S.mode = null; setModeButtons(null);
+    kb.clear(); S.mode = null; setModeButtons(null); fallHome();
     $("#beatdot").className = "beatdot";
   }
-  function leave() { if (S) stop(); S = null; midiIn.onOn = null; MKSound.stopAll(); }
+  function leave() { if (S) stop(); S = null; fall.stop(); midiIn.onOn = null; MKSound.stopAll(); }
 
   // ── Watch: play it, lighting keys and notes
   $("#watch").onclick = function () {
     if (S.mode === "watch") { stop(); return; }
     stop(); MKSound.init(); S.mode = "watch"; setModeButtons("watch");
-    staff.reset(); say("Listen and watch the keys.");
+    sheet().reset(); say("Listen and watch the keys.");
     var ctx = MKSound.ctx(), t0 = ctx.currentTime + 0.35, sp = spb(), song = S.play, perf0 = performance.now() + 350;
+    fall.clearMarks(); fall.clock(function () { return (performance.now() - perf0) / 1000 / sp; });
     S.moms.forEach(function (m) {
       var when = t0 + m.t * sp, dur = 0;
       m.refs.forEach(function (r) { var d = r.beats * sp; dur = Math.max(dur, d); r.keys.forEach(function (k) { MKSound.play(k, when, d * 0.92, r.hand === "lh" ? 0.55 : 0.8); }); });
-      later(function () { staff.follow(m); staff.markMoment(m, "mk-now"); m.midis.forEach(function (k) { kb.light(k, true); }); }, perf0 - performance.now() + m.t * sp * 1000);
-      later(function () { staff.markMoment(m, ""); m.midis.forEach(function (k) { kb.light(k, false); }); }, perf0 - performance.now() + (m.t * sp + Math.min(dur, sp) * 0.9) * 1000);
+      later(function () { sheet().follow(m); sheet().markMoment(m, "mk-now"); m.midis.forEach(function (k) { kb.light(k, true); }); }, perf0 - performance.now() + m.t * sp * 1000);
+      later(function () { sheet().markMoment(m, ""); m.midis.forEach(function (k) { kb.light(k, false); }); }, perf0 - performance.now() + (m.t * sp + Math.min(dur, sp) * 0.9) * 1000);
     });
     var endBeat = MK.songBeats(song);
-    later(function () { stop(); staff.show(0); say("Your turn! Tap Your turn and play it.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
+    later(function () { stop(); sheet().show(0); say("Your turn! Tap Your turn and play it.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
   };
 
   // Start listening for whichever input is chosen, then call start().
@@ -385,7 +408,7 @@
   // ── Your turn: wait for each note
   $("#turn").onclick = function () {
     if (S.mode === "turn") { stop(); return; }
-    stop(); S.mode = "turn"; setModeButtons("turn"); staff.reset(); staff.show(0);
+    stop(); S.mode = "turn"; setModeButtons("turn"); sheet().reset(); sheet().show(0);
     withInput(function () {
       if (S.mode !== "turn") return;
       S.i = 0; S.misses = 0; S.firstTry = 0; S.missHere = 0; S.got = {};
@@ -400,7 +423,8 @@
   }
   function cue() {
     var m = S.moms[S.i];
-    staff.follow(m); staff.markMoment(m, "mk-now"); kb.want(m.midis); S.got = {}; S.missHere = 0;
+    sheet().follow(m); sheet().markMoment(m, "mk-now"); kb.want(m.midis); S.got = {}; S.missHere = 0;
+    fall.glide(m.t);   // the notes wait, resting on the keys, until they are played
     if (prefs.input === "mic") MKListen.expectChord(m.midis);
     var names = m.midis.map(function (x) { return pretty(MK.name(x)); });
     say(names.length > 1 ? "Play " + names.join(" and ") + " together." : "Play " + names[0] + ".");
@@ -425,14 +449,14 @@
     }
     if (right) {
       if (S.missHere === 0) S.firstTry++;
-      staff.markMoment(m, "mk-done"); kb.hint(m.midis, false);
+      sheet().markMoment(m, "mk-done"); kb.hint(m.midis, false); fall.mark(m.idx, "done");
       if (how === "mic") m.midis.forEach(function (x) { kb.flash(x, 250); });
       S.i++; S.advAt = performance.now();
       if (S.i >= S.moms.length) return finish();
       cue();
     } else {
       S.misses++; S.missHere++;
-      staff.wobble(m);
+      sheet().wobble(m);
       var heard = chord ? "" : pretty(MK.name(ms[0]));
       if (S.missHere >= 2) kb.hint(m.midis, true);
       say((heard ? "That was " + heard + ". " : "Not quite. ") + "Try " + m.midis.map(function (x) { return pretty(MK.name(x)); }).join(" and ") + ".", "soft");
@@ -442,13 +466,14 @@
   // ── In time: keep the beat
   $("#intime").onclick = function () {
     if (S.mode === "intime") { stop(); return; }
-    stop(); S.mode = "intime"; setModeButtons("intime"); staff.reset(); staff.show(0);
+    stop(); S.mode = "intime"; setModeButtons("intime"); sheet().reset(); sheet().show(0);
     withInput(function () {
       if (S.mode !== "intime") return;
       hookInputs();
       var sp = spb(), count = S.play.time[1] === 8 ? Math.max(2, S.play.time[0] / 2) : S.play.time[0], dot = $("#beatdot");
       S.wrong = 0; S.matched = {}; S.marked = {};
       S.start = performance.now() + 500 + count * sp * 1000;
+      fall.clearMarks(); fall.clock(function () { return beatNow(performance.now()); });
       for (var c = 0; c < count; c++) (function (c) {
         later(function () { dot.className = "beatdot count"; say(String(count - c), "big"); later(function () { dot.className = "beatdot"; }, 120); }, 500 + c * sp * 1000);
       })(c);
@@ -463,10 +488,10 @@
     // the next moment to play
     var next = null;
     for (var i = 0; i < S.moms.length; i++) { var m = S.moms[i];
-      if (!S.matched[i] && !S.marked[i] && b > m.t + 0.25) { S.marked[i] = 1; staff.markMoment(m, "mk-miss"); }
+      if (!S.matched[i] && !S.marked[i] && b > m.t + 0.25) { S.marked[i] = 1; sheet().markMoment(m, "mk-miss"); fall.mark(m.idx, "miss"); }
       if (!next && !S.matched[i] && !S.marked[i]) next = m; }
     if (next) {
-      if (S.cur !== next.idx) { S.cur = next.idx; staff.follow(next); kb.want(next.midis); if (prefs.input === "mic") MKListen.expectChord(next.midis); }
+      if (S.cur !== next.idx) { S.cur = next.idx; sheet().follow(next); kb.want(next.midis); if (prefs.input === "mic") MKListen.expectChord(next.midis); }
     }
     var end = S.moms.length ? S.moms[S.moms.length - 1].t + 1 : 0;
     if (b > end) return finishInTime();
@@ -495,7 +520,7 @@
   function hitInTime(i, b) {
     var m = S.moms[i], how = MK.timing(b - m.t);
     S.matched[i] = how;
-    staff.markMoment(m, how === "on" ? "mk-done" : "mk-" + how);
+    sheet().markMoment(m, how === "on" ? "mk-done" : "mk-" + how); fall.mark(m.idx, "done");
     m.midis.forEach(function (x) { kb.flash(x, 200); });
   }
   function finishInTime() {
@@ -540,7 +565,7 @@
     }
     $("#cheer-again").focus();
   }
-  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; staff.reset(); staff.show(0); };
+  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; sheet().reset(); sheet().show(0); };
   $("#cheer-shelf").onclick = function () { $("#cheer").hidden = true; location.hash = "#shelf"; };
 
   document.addEventListener("visibilitychange", function () { if (document.hidden && S) stop(); });

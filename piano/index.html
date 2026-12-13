@@ -88,7 +88,7 @@
     <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
   </div>
   <p id="edition-credit" class="hint" hidden><a id="edition-source" target="_blank" rel="noopener"></a></p>
-  <div class="paper"><div id="staff" class="staff"></div></div>
+  <div class="paper" id="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
     <div class="modes">
@@ -98,12 +98,16 @@
       <span id="beatdot" class="beatdot" aria-hidden="true"></span>
     </div>
     <div class="opts">
+      <div id="views" class="segs" role="group" aria-label="What to read">
+        <button class="seg" data-view="fall">Falling notes</button><button class="seg" data-view="sheet">Sheet music</button>
+      </div>
       <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
       <button id="speed" class="seg"></button>
       <button id="names" class="seg" aria-pressed="false">Note names</button>
     </div>
   </div>
   <p id="say" class="say" aria-live="polite"></p>
+  <div id="fall" class="fall"></div>
   <div id="kb" class="kb"></div>
 </main>
 
@@ -130,6 +134,7 @@
 <script src="js/sound.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/keyboard.js"></script>
+<script src="js/fall.js"></script>
 <script src="js/staff.js"></script>
 <script src="js/app.js"></script>
 </body>
