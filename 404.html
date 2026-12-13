@@ -14,7 +14,7 @@
 (function () {
   var apps = { modriff: '/play/', modscore: '/score/', modkeys: '/piano/', modviz: '/viz/', modharp: '/modharp/',
     play: '/play/', score: '/score/', piano: '/piano/', viz: '/viz/', playground: '/playground/',
-    musicplayground: '/playground/' };
+    musicplayground: '/playground/', modloop: '/modloop/' };
   var first = decodeURIComponent(location.pathname).split('/')[1] || '';
   var key = first.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
   if (apps[key]) location.replace(apps[key] + location.search + location.hash);

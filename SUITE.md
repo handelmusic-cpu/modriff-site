@@ -8,6 +8,7 @@
 | mõd*Keys* | learn it: a piano teacher that listens | `/piano/` | `modriff-site` repo, `piano/`; design in `General-Music` `docs/superpowers/specs/` |
 | mõd*Vïz* | see it: chord frequencies slowed into polyrhythms, 3D views, video clips | `/viz/` | `pulse-lab` repo (`dist/`); its suite additions in `modriff-site` `build/viz/` |
 | mõd*Härp* | strum it: hold a chord, slide across the strings, a band plays along | `/modharp/` | `modriff-site` repo, `modharp/` |
+| mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
 
 ## What makes them one suite today
 
@@ -19,8 +20,8 @@
   square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars, and
   for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`). The
   rainbow is the seven part colours, `#ff5a5f #ff9a3c #ffd23f #5fdc6a #2ad4c8 #3a9bff #b46bff`.
-- **Links both ways.** Each app points at the others. (mõdKeys stays off the public lists
-  while it's a test; mõdScore's and Music Playground's links to mõdVïz wait on their repos.)
+- **Links both ways.** Each app points at the others. The previews of mõdKeys and
+  mõdLoop stay off the public lists. Links to mõdVïz from mõdScore and Music Playground wait on their repos.
 - **Same promise.** No accounts, no analytics, nothing loaded from other companies, work
   kept on the device (privacy.html says so for every app on the site).
 
