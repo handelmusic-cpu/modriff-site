@@ -33,6 +33,15 @@
   </div>
   <p class="lede small">Start with the tune and work up to both hands. Level 4 uses a published score where available.</p>
   <div id="tunes"></div>
+  <section class="charts" aria-labelledby="mine-h">
+    <h2 class="shelf-h" id="mine-h">Your songs</h2>
+    <p class="hint">Open a MIDI or MusicXML file and practise one part of it, with falling notes and stars. Guitar Pro, MuseScore and most music apps can export one of these; MuseScore's site has thousands.</p>
+    <ol id="mine" class="tunes"></ol>
+    <div class="row">
+      <label class="mode main file"><span class="ic" aria-hidden="true">+</span><span class="lbl">Add a song from a file…</span><input id="song-file" type="file" accept=".mid,.midi,.xml,.musicxml,.mxl,audio/midi,audio/x-midi"></label>
+    </div>
+    <p id="song-msg" class="say" aria-live="polite"></p>
+  </section>
   <section class="charts" aria-labelledby="charts-h">
     <h2 class="shelf-h" id="charts-h">iReal Pro charts</h2>
     <p class="hint">Chord charts play as chords in the right hand, with the same four levels. Charts you have added to mõdRïff on this device show up here too.</p>
@@ -88,7 +97,7 @@
     <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
   </div>
   <p id="edition-credit" class="hint" hidden><a id="edition-source" target="_blank" rel="noopener"></a></p>
-  <div class="paper"><div id="staff" class="staff"></div></div>
+  <div class="paper" id="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
     <div class="modes">
@@ -98,12 +107,16 @@
       <span id="beatdot" class="beatdot" aria-hidden="true"></span>
     </div>
     <div class="opts">
+      <div id="views" class="segs" role="group" aria-label="What to read">
+        <button class="seg" data-view="fall">Falling notes</button><button class="seg" data-view="sheet">Sheet music</button>
+      </div>
       <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
       <button id="speed" class="seg"></button>
       <button id="names" class="seg" aria-pressed="false">Note names</button>
     </div>
   </div>
   <p id="say" class="say" aria-live="polite"></p>
+  <div id="fall" class="fall"></div>
   <div id="kb" class="kb"></div>
 </main>
 
@@ -121,15 +134,26 @@
   </div>
 </div>
 
+<div id="parts" class="cheer" hidden role="dialog" aria-modal="true" aria-labelledby="parts-title">
+  <div class="cheer-box parts-box">
+    <h2 id="parts-title">Which part will you play?</h2>
+    <p id="parts-sub"></p>
+    <ol id="parts-list" class="parts-list"></ol>
+    <div class="row center"><button id="parts-cancel" class="seg">Cancel</button></div>
+  </div>
+</div>
+
 <noscript><p class="lede">mõdKeys needs JavaScript.</p></noscript>
 <script src="../score/lib/vexflow.js"></script>
 <script src="js/editions.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/music.js"></script>
 <script src="js/ireal.js"></script>
+<script src="js/import.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/keyboard.js"></script>
+<script src="js/fall.js"></script>
 <script src="js/staff.js"></script>
 <script src="js/app.js"></script>
 </body>

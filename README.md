@@ -17,6 +17,10 @@ archive/        earlier versions kept as they were (noindex, own cache names): a
 piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real piano;
                 it listens through the mic (or a MIDI cable, the screen or computer keys) and
                 gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.
+                Notes fall onto the keys (js/fall.js) or read as sheet music; key colours are
+                a rainbow locked to the tune's key, the root in red.
+                Your songs: open a MIDI or MusicXML file (.mid, .musicxml, .mxl) and pick a part
+                (js/import.js); kept in this browser.
                 Tests: node --test piano/test/*.test.js
                 Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
@@ -35,6 +39,8 @@ suite/          mod-suite.js, the canonical handoff code every app carries a cop
                 Test: node --test suite/test/
 modharp/        mõdHärp: a touch strum instrument (hold a chord, slide across the strings, a rhythm band
                 underneath). One hand-written file with its fonts inlined; the source of truth is this file.
+modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
+                home page and sitemap. Hand-written here. See modloop/README.md for tests.
 modriff/ modscore/ modkeys/ modviz/
                 short addresses: each forwards to its app (play/, score/, piano/, viz/),
                 keeping the #fragment a handoff rides in. 404.html does the same for the
@@ -53,6 +59,6 @@ URL on the button with `id="get-app"` in `index.html`.
 ## The mõd suite
 
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
-`viz/`), on one origin on purpose: that is what lets them pass songs to each other in the
+`viz/`, `modharp/`, `modloop/`), on one origin on purpose: that is what lets them pass songs to each other in the
 browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
 details; run it after a change to mõdScore, Music Playground or mõdVïz.

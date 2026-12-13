@@ -200,3 +200,15 @@ test("every tune ends at home: the last note is in the last chord, and the bass 
     }
   }
 });
+
+test("each tune's key note, which the keys' colours are locked to", () => {
+  const id = x => SONGS.find(s => s.id === x);
+  assert.equal(MK.tonic(id("twinkle")), 0);           // C
+  assert.equal(MK.tonic(id("wheels-on-the-bus")), 5); // F
+  assert.equal(MK.tonic(id("minuet-in-g")), 7);       // G
+  assert.equal(MK.tonic(id("fur-elise")), 9);         // A minor
+  assert.equal(MK.tonic({ key: "Bb-", ch: "C7 | F" }), 10);  // a chart's own key wins
+  assert.equal(MK.tonic(MK.scaleSong("F#", MK.SCALES[0])), 6);
+  assert.equal(MK.tonic({ rh: [["D4", 1], ["G4", 1], ["r", 1]] }), 7);   // no chords: the last note
+  for (const s of SONGS) { const t = MK.tonic(s); assert.ok(t >= 0 && t < 12, s.id); }
+});

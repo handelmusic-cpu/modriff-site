@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101115">
+<meta name="robots" content="noindex">
+<title>mõdLoop · Live looper</title>
+<meta name="description" content="Record and layer eight live loops in your browser. Play to a private click and save your mix as a WAV.">
+<link rel="canonical" href="https://modriff.com/modloop/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="loop.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke-width="2" d="M6 4v16l14-8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></symbol>
+  <symbol id="i-pads" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="3.6"/><circle cx="17.5" cy="6.5" r="3.6"/><circle cx="6.5" cy="17.5" r="3.6"/><circle cx="17.5" cy="17.5" r="3.6"/></symbol>
+  <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M5 3v5m0 5v8M12 3v10m0 5v3M19 3v3m0 5v10M3 10h4m3 6h4m3-8h4"/></symbol>
+  <symbol id="i-config" viewBox="0 0 24 24"><path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-click" viewBox="0 0 24 24"><path d="M14 4l-1-2h-2L4 21h16l-3-9M9 17L20 4m-2 2 2 2"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-6-6h11a7 7 0 0 1 7 7v2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 9l5 6m0-6-5 6"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1 .8-2 1-2 2.7m0 3v.1"/></symbol>
+</svg>
+<main>
+  <header>
+    <h1><img src="icon.svg" width="42" height="42" alt="">mõd<i>Loop</i></h1>
+    <nav aria-label="View">
+      <button id="loops" aria-pressed="true" aria-label="Loops"><svg><use href="#i-pads"/></svg><span>Loops</span></button>
+      <button id="mixer" aria-pressed="false" aria-label="Mixer"><svg><use href="#i-mixer"/></svg><span>Mixer</span></button>
+    </nav>
+    <div class="tools">
+      <button id="mic" aria-pressed="false" title="Connect or disconnect the microphone"><svg><use href="#i-mic"/></svg><span>Mic off</span><meter min="0" max="1" value="0" aria-label="Input level"></meter></button>
+      <button id="settings" aria-label="Audio and controls" title="Audio and controls"><svg><use href="#i-config"/></svg></button>
+      <button id="help" aria-label="How to play" title="How to play"><svg><use href="#i-help"/></svg></button>
+      <button id="expand" aria-label="Full screen" title="Full screen" hidden><svg><use href="#i-expand"/></svg></button>
+    </div>
+  </header>
+
+  <section class="transport" aria-label="Transport">
+    <div class="pair">
+      <button id="play" aria-label="Play all" title="Play all (Space)"><svg><use href="#i-play"/></svg></button>
+      <button id="stop" aria-label="Stop all" title="Stop all (Space)"><svg><use href="#i-stop"/></svg></button>
+    </div>
+    <div class="tempo">
+      <label><input id="bpm" type="number" min="30" max="300" inputmode="numeric" value="108" aria-label="Tempo in BPM">BPM</label>
+      <button id="tap" title="Tap tempo">Tap</button>
+    </div>
+    <div id="time">
+      <output id="bar">1.1</output>
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <button id="click" aria-pressed="false" title="Metronome (C)"><svg><use href="#i-click"/></svg>Click<small id="side" hidden></small></button>
+    <label class="field"><span>Length</span><select id="length" aria-label="New loop length">
+      <option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option>
+    </select></label>
+    <label class="field"><span>Launch</span><select id="grid" aria-label="Launch quantization">
+      <option value="4">1 bar</option><option value="1">1 beat</option><option value="8">2 bars</option><option value="0">Now</option>
+    </select></label>
+    <button id="undo" disabled aria-label="Undo" title="Undo last take or clear (Z)"><svg><use href="#i-undo"/></svg><span>Undo</span></button>
+  </section>
+
+  <section id="pads" aria-label="Loop pads"></section>
+  <section id="mix" aria-label="Mixer" hidden></section>
+  <footer>
+    <div class="message"><b id="dot"></b><span role="status" id="status">Tap a ring to record. Use headphones.</span></div>
+    <button id="demo"><svg><use href="#i-wave"/></svg>Play demo</button>
+    <button id="save" hidden><svg><use href="#i-save"/></svg>Save WAV</button>
+    <button id="new" hidden>New session</button>
+  </footer>
+</main>
+
+<dialog id="config" aria-labelledby="configTitle">
+  <div class="heading"><h2 id="configTitle">Audio &amp; controls</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <label>Output<select id="route">
+    <option value="both">Music + click on both</option>
+    <option value="left">Click left · Music right</option>
+    <option value="right">Music left · Click right</option>
+  </select></label>
+  <label>Click level<input id="clickLevel" type="range" min="0" max="100" value="70"></label>
+  <p>For a private click, send the music side to the PA. Check the split on headphones first.</p>
+  <label>Input offset <span><input id="delay" type="number" value="0" min="0" max="300" step="1" inputmode="numeric" aria-label="Input offset in milliseconds"> ms</span></label>
+  <p>If recorded hits come back late, enter the delay in milliseconds. It applies to your next take.</p>
+  <label>Count-in<select id="count"><option value="1">1 bar</option><option value="0">Off</option></select></label>
+  <div id="pedal">
+    <h3>MIDI pedals</h3>
+    <button id="connect">Connect MIDI</button>
+    <p id="midiStatus" role="status">Use a paired controller to record, overdub and stop hands-free.</p>
+    <div id="learnRow" hidden><select id="assignment" aria-label="Action to learn"></select><button id="learn">Learn</button><button id="forget">Forget</button></div>
+  </div>
+  <button id="guide">How to play</button>
+</dialog>
+
+<dialog id="instructions" aria-labelledby="guideTitle">
+  <div class="heading"><h2 id="guideTitle">How to play</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p><strong>Start with a beat.</strong> Set BPM or tap the tempo before you start. Turn Click on to hear the count. Tempo locks while running or holding loops.</p>
+  <p><strong>Record.</strong> Choose a length and tap an empty ring. Allow the mic and play after the count-in. The loop closes automatically. The mic stays ready until you tap Mic or Stop all. Use headphones to keep the click out of the mic.</p>
+  <p><strong>Layer.</strong> Tap a playing ring to overdub for one cycle. Tap again during a take to cancel. One pad records at a time. Undo restores the last take or cleared loop.</p>
+  <p><strong>Perform.</strong> Launch sets when a take, pad stop or restart lands. Tap a stopped ring to restart it. Stop all is immediate and discards unfinished passes. Tap a track name to rename or clear it.</p>
+  <p><strong>Save before leaving.</strong> Takes stay in this tab until you reload or close it. Save WAV mixes all unmuted parts over one full cycle, including stopped loops. Solo applies. The click stays out.</p>
+  <p><strong>Keys</strong> &nbsp;1–8 for pads, Shift + 1–8 to stop, Space for play or stop, C for click and Z for undo.</p>
+  <p><a href="../" target="_blank" rel="noopener">More mõd apps</a> &nbsp; · &nbsp; <a href="../privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+</dialog>
+
+<dialog id="edit" aria-labelledby="editTitle">
+  <div class="heading"><h2 id="editTitle">Edit loop</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <label>Track name<input id="name" maxlength="20" autocomplete="off"></label>
+  <div class="actions"><button id="clear" class="danger">Clear loop</button><button id="rename" class="primary">Done</button></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="newTitle">
+  <h2 id="newTitle">Start a new session?</h2>
+  <p>This clears all eight loops. Save a WAV first if you want to keep the mix.</p>
+  <div class="actions"><button data-close>Cancel</button><button id="reset" class="danger">Clear all loops</button></div>
+</dialog>
+<noscript>Enable JavaScript to play mõdLoop.</noscript>
+</body>
+</html>
