@@ -12,6 +12,7 @@
   };
   var progress = store.get("mk_progress", {});
   var prefs = store.get("mk_prefs", { input: "mic", names: false, speed: 1 });
+  if (prefs.view !== "sheet") prefs.view = "fall";
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function starsRow(n, cls) { var d = el("span", "stars " + (cls || "")); d.setAttribute("aria-label", n + " of 5 stars"); for (var i = 1; i <= 5; i++) d.appendChild(el("i", i <= n ? "on" : "", "★")); return d; }
   // progress: {songId: {L1: stars, L2: stars, "L2-rh": stars, ...}}. Before levels
@@ -37,6 +38,7 @@
   function findSong(id) {
     var s = SONGS.filter(function (x) { return x.id === id; })[0]; if (s) return s;
     s = chartList().filter(function (x) { return x.id === id; })[0]; if (s) return s;
+    s = myList().filter(function (x) { return x.id === id; })[0]; if (s) return s;
     var m = /^scale-([A-G](?:b|s)?)-(\w+)$/.exec(id);
     if (m) { var sc = MK.SCALES.filter(function (x) { return x.id === m[2]; })[0], r = m[1].replace(/s$/, "#"); if (sc && MK.ROOTS.indexOf(r) >= 0) { var sg = MK.scaleSong(r, sc); sg.id = id; return sg; } }
     return null;
@@ -72,7 +74,7 @@
     if (h !== "scales") window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", go);
-  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; typingTo(); }
+  function show(id) { ["shelf", "free", "song"].forEach(function (s) { $("#" + s).hidden = s !== id; }); route.name = id; typingTo(); if (id !== "song" && fall) fall.stop(); }
 
   // ───────────── shelf ─────────────
   var TINT = ["var(--nC)", "var(--nD)", "var(--nE)", "var(--nF)", "var(--nG)", "var(--nA)", "var(--nB)"];
@@ -98,6 +100,7 @@
       box.appendChild(el("h2", "shelf-h", SONGS.GROUPS[g]));
       var ol = el("ol", "tunes"); list.forEach(function (s) { ol.appendChild(tile(s, n++)); }); box.appendChild(ol);
     });
+    renderMine();
     renderCharts();
     var total = 0; for (var id in progress) for (var k in progress[id]) if (/^L\d$/.test(k)) total += progress[id][k] || 0;
     $("#total").textContent = total ? "★ " + total : "";
@@ -119,6 +122,81 @@
     $("#add-charts").open = !list.length && $("#add-charts").open;
     ol.hidden = !list.length;
   }
+  // ── songs from files (MIDI, MusicXML): the chosen part, kept on this device
+  function myList() { var l = store.get("mk_songs", []); return Array.isArray(l) ? l : []; }
+  function renderMine() {
+    var ol = $("#mine"); ol.innerHTML = "";
+    var list = myList();
+    list.forEach(function (s, i) {
+      ol.appendChild(tile(s, i + 5, function (li) {
+        var x = el("button", "del", "×"); x.setAttribute("aria-label", "Remove " + s.title);
+        x.onclick = function () { store.set("mk_songs", myList().filter(function (o) { return o.id !== s.id; })); renderMine(); };
+        li.appendChild(x);
+      }));
+    });
+    ol.hidden = !list.length;
+  }
+  function songMsg(t, cls) { var m = $("#song-msg"); m.textContent = t; m.className = "say" + (cls ? " " + cls : ""); }
+  function keepSong(song) {
+    var list = myList().filter(function (o) { return o.id !== song.id; }); list.push(song);
+    try { localStorage.setItem("mk_songs", JSON.stringify(list)); }
+    catch (e) { songMsg("That song is too big to keep on this device. Try a shorter piece, or remove some of your songs.", "warn"); return; }
+    songMsg("");
+    location.hash = "#song-" + song.id;
+  }
+  $("#song-file").onchange = function () {
+    var f = this.files && this.files[0]; this.value = ""; if (!f) return;
+    songMsg("Reading " + f.name + "…");
+    var base = f.name.replace(/\.(mid|midi|xml|musicxml|mxl)$/i, "").replace(/[_-]+/g, " ").trim();
+    base = base.charAt(0).toUpperCase() + base.slice(1);
+    f.arrayBuffer().then(function (buf) { return MKImport.read(f.name, buf); }).then(function (file) {
+      var parts = MKImport.describe(file);
+      if (!parts.length) { songMsg("There are no notes to play in that file.", "warn"); return; }
+      var opts = { title: file.title || base };
+      if (parts.length === 1) keepSong(MKImport.toSong(file, parts[0].i, opts));
+      else { songMsg(""); chooseParts(file, parts, opts); }
+    }).catch(function (e) { songMsg((e && e.message) || "That file could not be read.", "warn"); });
+  };
+  // A file with several parts: show each with its range, and let it be heard first.
+  function chooseParts(file, parts, opts) {
+    var box = $("#parts"), list = $("#parts-list"); list.innerHTML = "";
+    $("#parts-sub").textContent = (opts.title ? opts.title + " has " : "This file has ") + parts.length + " parts. Pick the one to practise.";
+    parts.forEach(function (d) {
+      var li = el("li"), pick = el("button", "part");
+      var hands = { both: "both hands", lh: "left hand", rh: "right hand" }[d.hands];
+      pick.appendChild(el("b", "", d.name));
+      pick.appendChild(el("span", "", d.count + " notes · " + pretty(MK.name(d.lo)) + "–" + pretty(MK.name(d.hi)) + " · " + hands));
+      pick.onclick = function () { MKSound.stopAll(); box.hidden = true; keepSong(MKImport.toSong(file, d.i, opts)); };
+      var hear = el("button", "seg", "Hear it"); hear.setAttribute("aria-label", "Hear " + d.name);
+      hear.onclick = function () { previewPart(file, d.i); };
+      li.appendChild(pick); li.appendChild(hear); list.appendChild(li);
+    });
+    // several parts can be played at once as a piano reduction (a choir, a band's two piano tracks)
+    if (parts.length <= 4) {
+      var li = el("li"), all = el("button", "part"), hear = el("button", "seg", "Hear it");
+      all.appendChild(el("b", "", parts.length === 2 ? "Both parts together" : "All " + parts.length + " parts together"));
+      all.appendChild(el("span", "", parts.length === 2 ? "The higher part in the right hand, the lower in the left" : "Split between the hands at middle C"));
+      all.onclick = function () { MKSound.stopAll(); box.hidden = true; keepSong(MKImport.toSong(file, "all", opts)); };
+      hear.setAttribute("aria-label", "Hear all the parts"); hear.onclick = function () { previewPart(file, "all"); };
+      li.appendChild(all); li.appendChild(hear); list.appendChild(li);
+    }
+    box.hidden = false;
+    $("#parts-cancel").focus();
+  }
+  $("#parts-cancel").onclick = function () { MKSound.stopAll(); $("#parts").hidden = true; };
+  function previewPart(file, i) {
+    MKSound.init(); MKSound.stopAll();
+    var song = MK.arrange(MKImport.toSong(file, i, {}), 1), moms = MK.moments(song, ["rh", "lh"]);
+    if (!moms.length) return;
+    var lo = 127, hi = 0; moms.forEach(function (m) { m.midis.forEach(function (x) { lo = Math.min(lo, x); hi = Math.max(hi, x); }); });
+    MKSound.load(lo, hi);
+    var sp = 60 / song.tempo, t0 = MKSound.ctx().currentTime + 0.3, from = moms[0].t;
+    moms.forEach(function (m) {
+      if ((m.t - from) * sp > 12) return;   // the first twelve seconds or so
+      m.refs.forEach(function (r) { r.keys.forEach(function (k) { MKSound.play(k, t0 + (m.t - from) * sp, Math.max(0.15, r.beats * sp * 0.92), r.hand === "lh" ? 0.55 : 0.8); }); });
+    });
+  }
+
   function addCharts(text) {
     var r = MKIReal.read(text), msg = $("#chart-msg");
     if (!r.charts.length) {
@@ -145,7 +223,7 @@
   // ───────────── free play and scales ─────────────
   var freeKb = null, freeBase = 48, freeVoices = {};
   function freeSpan() { return window.innerWidth >= 900 ? 24 : window.innerWidth >= 600 ? 19 : 12; }
-  function freeNote(m) { $("#free-note").textContent = pretty(MK.name(m).replace(/-?\d+$/, "")) ; $("#free-note").style.color = MKKeyboard.colourOf(m); }
+  function freeNote(m) { $("#free-note").textContent = pretty(MK.name(m).replace(/-?\d+$/, "")) ; $("#free-note").style.color = freeKb.colourAt(m); }
   function showFree(scales) {
     show("free");
     if (!freeKb) freeKb = new MKKeyboard($("#free-kb"), {
@@ -179,6 +257,7 @@
   function curScale() { var id = $("#sc-type").value; return MK.SCALES.filter(function (x) { return x.id === id; })[0] || null; }
   function showScale() {
     var sc = curScale(), root = $("#sc-root").value, notes = $("#sc-notes"), play = $("#sc-play");
+    if (freeKb) freeKb.tonic(MK.pcOf(root));   // the colours follow the key picked
     $("#sc-hear").disabled = !sc;
     play.setAttribute("aria-disabled", !sc);
     if (!sc) { if (freeKb) freeKb.marks(null); notes.innerHTML = ""; play.removeAttribute("href"); return; }
@@ -188,7 +267,7 @@
     steps.forEach(function (st) {
       var nm = MK.spell(60 + rpc + st.semis, root, st.n).replace(/-?\d+$/, ""), d = el("span", "sn");
       d.appendChild(el("b", "", pretty(nm))); d.appendChild(el("small", "", st.deg.replace(/b/g, "♭").replace(/#/g, "♯")));
-      d.style.setProperty("--c", MKKeyboard.colourOf(MK.midi(MK.spell(60 + rpc + st.semis, root, st.n))));
+      d.style.setProperty("--c", MKKeyboard.colourOf(MK.midi(MK.spell(60 + rpc + st.semis, root, st.n)), rpc));
       notes.appendChild(d);
     });
     play.href = "#song-scale-" + root.replace("#", "s") + "-" + sc.id;
@@ -246,6 +325,25 @@
     onRelease: function (m) { if (S && S.voices[m]) { MKSound.up(S.voices[m]); delete S.voices[m]; } }
   });
   var staff = new MKStaff($("#staff"));
+  var fall = new MKFall($("#fall"), kb);
+  // Falling notes or sheet music. The sheet is only drawn while it shows (it needs
+  // its width), so everything else talks to sheet(), which is a no-op when hidden.
+  var NOSHEET = { set: noop, show: noop, reset: noop, follow: noop, markMoment: noop, wobble: noop };
+  function noop() {}
+  function sheet() { return prefs.view === "sheet" ? staff : NOSHEET; }
+  function applyView() {
+    $("#paper").hidden = prefs.view !== "sheet";
+    $("#fall").hidden = prefs.view !== "fall";
+    [].forEach.call($("#views").children, function (b) { b.setAttribute("aria-pressed", b.dataset.view === prefs.view); });
+    if (!S) return;
+    if (prefs.view === "sheet") { fall.stop(); staff.set(S.play, S.hands); }
+    else { fall.set(S.moms, S.tonic); fall.start(); }
+  }
+  [].forEach.call($("#views").children, function (b) {
+    b.onclick = function () { if (prefs.view === b.dataset.view) return; stop(); prefs.view = b.dataset.view; store.set("mk_prefs", prefs); applyView(); };
+  });
+  // where the falling notes rest when nothing is playing: the first notes just above the keys
+  function fallHome() { fall.clock(null); fall.clearMarks(); fall.glide(S && S.moms.length ? S.moms[0].t - 0.6 : 0); }
 
   function showSong(id) {
     show("song");
@@ -253,7 +351,8 @@
     if (!song) { location.hash = "#shelf"; return; }
     var lv = MK.levels(song), want = (prefs.lvl || {})[id] || 1;
     if (!lv.some(function (L) { return L.n === want; })) want = 1;
-    S = { song: song, level: want, hand: "both", mode: null, voices: {}, timers: [] };
+    S = { song: song, level: want, hand: "both", mode: null, voices: {}, timers: [], tonic: MK.tonic(song) };
+    kb.tonic(S.tonic);
     $("#song-title").textContent = song.title;
     $("#song-by").textContent = song.by;
     renderInputs(); renderSpeed();
@@ -261,15 +360,19 @@
   }
   // The arranged tune for the level, and which hands play it.
   function setLevel(level, hand) {
-    S.level = level; S.hand = level > 1 ? hand : "both";
+    S.level = level; S.hand = level > 1 || S.song.imported ? hand : "both";
     S.play = MK.arrange(S.song, level);
     var credit = $("#edition-credit"), source = $("#edition-source");
-    credit.hidden = !S.play.score;
-    if (S.play.score) {
+    credit.hidden = !(S.play.score && S.play.edition.credit);
+    if (!credit.hidden) {
       source.textContent = S.play.edition.credit;
       source.href = S.play.edition.source;
     }
-    S.hands = !S.play.lh ? ["rh"] : S.hand === "both" ? ["rh", "lh"] : [S.hand];
+    // the hands this level has notes for, then the ones chosen
+    var has = ["rh", "lh"].filter(function (h) { return Array.isArray(S.play[h]) && S.play[h].some(function (x) { return x && (typeof x === "string" || x[0] !== "r"); }); });
+    S.hands = has.length < 2 || S.hand === "both" ? has : [S.hand];
+    if (S.hands.length < 2 && has.length < 2) S.hand = "both";
+    S.hasBoth = has.length > 1;
     S.key = "L" + level + (S.hand === "both" ? "" : "-" + S.hand);
     prefs.lvl = prefs.lvl || {}; prefs.lvl[S.song.id] = level; store.set("mk_prefs", prefs);
     S.moms = MK.moments(S.play, S.hands);
@@ -280,7 +383,7 @@
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12;
     kb.range(lo, hi); kb.labels(prefs.names); kb.clear();
     MKSound.init(); MKSound.load(lo, hi);
-    staff.set(S.play, S.hands);
+    applyView();
     $("#best").replaceChildren(starsRow((progress[S.song.id] || {})[S.key] || 0, "small"));
     renderLevels();
     typingTo();
@@ -299,7 +402,7 @@
       box.appendChild(b);
     });
     var hb = $("#hands"); hb.innerHTML = "";
-    hb.hidden = !S.play.lh;
+    hb.hidden = !S.hasBoth;
     [["both", "Both hands"], ["rh", "Right only"], ["lh", "Left only"]].forEach(function (h) {
       var b = el("button", "seg", h[1]); b.setAttribute("aria-pressed", S.hand === h[0]);
       b.onclick = function () { stop(); setLevel(S.level, h[0]); };
@@ -324,6 +427,9 @@
   $("#speed").onclick = function () { prefs.speed = prefs.speed === 1 ? 0.75 : prefs.speed === 0.75 ? 0.5 : 1; store.set("mk_prefs", prefs); renderSpeed(); };
   $("#names").onclick = function () { prefs.names = !prefs.names; store.set("mk_prefs", prefs); kb.labels(prefs.names); this.setAttribute("aria-pressed", prefs.names); };
 
+  // a note's name as the tune spells it: flats in a flat key (only files say which)
+  var FLATS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+  function noteName(x) { return S && S.song.flat ? FLATS[x % 12] + (Math.floor(x / 12) - 1) : pretty(MK.name(x)); }
   function say(t, cls) { var s = $("#say"); s.textContent = t; s.className = "say" + (cls ? " " + cls : ""); }
   function spb() { return 60 / (S.play.tempo * prefs.speed); }
   function later(fn, ms) { var id = setTimeout(fn, ms); S.timers.push(id); return id; }
@@ -341,25 +447,26 @@
     if (S.raf) cancelAnimationFrame(S.raf);
     MKSound.stopAll(); MKListen.stop(); MKListen.onNote = null; MKListen.onChord = null;
     midiIn.onOn = null;
-    kb.clear(); S.mode = null; setModeButtons(null);
+    kb.clear(); S.mode = null; setModeButtons(null); fallHome();
     $("#beatdot").className = "beatdot";
   }
-  function leave() { if (S) stop(); S = null; midiIn.onOn = null; MKSound.stopAll(); }
+  function leave() { if (S) stop(); S = null; fall.stop(); midiIn.onOn = null; MKSound.stopAll(); }
 
   // ── Watch: play it, lighting keys and notes
   $("#watch").onclick = function () {
     if (S.mode === "watch") { stop(); return; }
     stop(); MKSound.init(); S.mode = "watch"; setModeButtons("watch");
-    staff.reset(); say("Listen and watch the keys.");
+    sheet().reset(); say("Listen and watch the keys.");
     var ctx = MKSound.ctx(), t0 = ctx.currentTime + 0.35, sp = spb(), song = S.play, perf0 = performance.now() + 350;
+    fall.clearMarks(); fall.clock(function () { return (performance.now() - perf0) / 1000 / sp; });
     S.moms.forEach(function (m) {
       var when = t0 + m.t * sp, dur = 0;
       m.refs.forEach(function (r) { var d = r.beats * sp; dur = Math.max(dur, d); r.keys.forEach(function (k) { MKSound.play(k, when, d * 0.92, r.hand === "lh" ? 0.55 : 0.8); }); });
-      later(function () { staff.follow(m); staff.markMoment(m, "mk-now"); m.midis.forEach(function (k) { kb.light(k, true); }); }, perf0 - performance.now() + m.t * sp * 1000);
-      later(function () { staff.markMoment(m, ""); m.midis.forEach(function (k) { kb.light(k, false); }); }, perf0 - performance.now() + (m.t * sp + Math.min(dur, sp) * 0.9) * 1000);
+      later(function () { sheet().follow(m); sheet().markMoment(m, "mk-now"); m.midis.forEach(function (k) { kb.light(k, true); }); }, perf0 - performance.now() + m.t * sp * 1000);
+      later(function () { sheet().markMoment(m, ""); m.midis.forEach(function (k) { kb.light(k, false); }); }, perf0 - performance.now() + (m.t * sp + Math.min(dur, sp) * 0.9) * 1000);
     });
     var endBeat = MK.songBeats(song);
-    later(function () { stop(); staff.show(0); say("Your turn! Tap Your turn and play it.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
+    later(function () { stop(); sheet().show(0); say("Your turn! Tap Your turn and play it.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
   };
 
   // Start listening for whichever input is chosen, then call start().
@@ -385,7 +492,7 @@
   // ── Your turn: wait for each note
   $("#turn").onclick = function () {
     if (S.mode === "turn") { stop(); return; }
-    stop(); S.mode = "turn"; setModeButtons("turn"); staff.reset(); staff.show(0);
+    stop(); S.mode = "turn"; setModeButtons("turn"); sheet().reset(); sheet().show(0);
     withInput(function () {
       if (S.mode !== "turn") return;
       S.i = 0; S.misses = 0; S.firstTry = 0; S.missHere = 0; S.got = {};
@@ -400,9 +507,10 @@
   }
   function cue() {
     var m = S.moms[S.i];
-    staff.follow(m); staff.markMoment(m, "mk-now"); kb.want(m.midis); S.got = {}; S.missHere = 0;
+    sheet().follow(m); sheet().markMoment(m, "mk-now"); kb.want(m.midis); S.got = {}; S.missHere = 0;
+    fall.glide(m.t);   // the notes wait, resting on the keys, until they are played
     if (prefs.input === "mic") MKListen.expectChord(m.midis);
-    var names = m.midis.map(function (x) { return pretty(MK.name(x)); });
+    var names = m.midis.map(function (x) { return noteName(x); });
     say(names.length > 1 ? "Play " + names.join(" and ") + " together." : "Play " + names[0] + ".");
   }
   function turnPlayed(ms, how, chord) {
@@ -425,30 +533,31 @@
     }
     if (right) {
       if (S.missHere === 0) S.firstTry++;
-      staff.markMoment(m, "mk-done"); kb.hint(m.midis, false);
+      sheet().markMoment(m, "mk-done"); kb.hint(m.midis, false); fall.mark(m.idx, "done");
       if (how === "mic") m.midis.forEach(function (x) { kb.flash(x, 250); });
       S.i++; S.advAt = performance.now();
       if (S.i >= S.moms.length) return finish();
       cue();
     } else {
       S.misses++; S.missHere++;
-      staff.wobble(m);
-      var heard = chord ? "" : pretty(MK.name(ms[0]));
+      sheet().wobble(m);
+      var heard = chord ? "" : noteName(ms[0]);
       if (S.missHere >= 2) kb.hint(m.midis, true);
-      say((heard ? "That was " + heard + ". " : "Not quite. ") + "Try " + m.midis.map(function (x) { return pretty(MK.name(x)); }).join(" and ") + ".", "soft");
+      say((heard ? "That was " + heard + ". " : "Not quite. ") + "Try " + m.midis.map(function (x) { return noteName(x); }).join(" and ") + ".", "soft");
     }
   }
 
   // ── In time: keep the beat
   $("#intime").onclick = function () {
     if (S.mode === "intime") { stop(); return; }
-    stop(); S.mode = "intime"; setModeButtons("intime"); staff.reset(); staff.show(0);
+    stop(); S.mode = "intime"; setModeButtons("intime"); sheet().reset(); sheet().show(0);
     withInput(function () {
       if (S.mode !== "intime") return;
       hookInputs();
       var sp = spb(), count = S.play.time[1] === 8 ? Math.max(2, S.play.time[0] / 2) : S.play.time[0], dot = $("#beatdot");
       S.wrong = 0; S.matched = {}; S.marked = {};
       S.start = performance.now() + 500 + count * sp * 1000;
+      fall.clearMarks(); fall.clock(function () { return beatNow(performance.now()); });
       for (var c = 0; c < count; c++) (function (c) {
         later(function () { dot.className = "beatdot count"; say(String(count - c), "big"); later(function () { dot.className = "beatdot"; }, 120); }, 500 + c * sp * 1000);
       })(c);
@@ -463,10 +572,10 @@
     // the next moment to play
     var next = null;
     for (var i = 0; i < S.moms.length; i++) { var m = S.moms[i];
-      if (!S.matched[i] && !S.marked[i] && b > m.t + 0.25) { S.marked[i] = 1; staff.markMoment(m, "mk-miss"); }
+      if (!S.matched[i] && !S.marked[i] && b > m.t + 0.25) { S.marked[i] = 1; sheet().markMoment(m, "mk-miss"); fall.mark(m.idx, "miss"); }
       if (!next && !S.matched[i] && !S.marked[i]) next = m; }
     if (next) {
-      if (S.cur !== next.idx) { S.cur = next.idx; staff.follow(next); kb.want(next.midis); if (prefs.input === "mic") MKListen.expectChord(next.midis); }
+      if (S.cur !== next.idx) { S.cur = next.idx; sheet().follow(next); kb.want(next.midis); if (prefs.input === "mic") MKListen.expectChord(next.midis); }
     }
     var end = S.moms.length ? S.moms[S.moms.length - 1].t + 1 : 0;
     if (b > end) return finishInTime();
@@ -495,7 +604,7 @@
   function hitInTime(i, b) {
     var m = S.moms[i], how = MK.timing(b - m.t);
     S.matched[i] = how;
-    staff.markMoment(m, how === "on" ? "mk-done" : "mk-" + how);
+    sheet().markMoment(m, how === "on" ? "mk-done" : "mk-" + how); fall.mark(m.idx, "done");
     m.midis.forEach(function (x) { kb.flash(x, 200); });
   }
   function finishInTime() {
@@ -528,7 +637,7 @@
     var lv = MK.levels(S.song), up = lv.filter(function (L) { return L.n === S.level + 1; })[0];
     if (stars >= 4 && up && S.hand === "both") lines.push("Ready for level " + up.n + ", " + up.name.replace(/^\+ /, "with ").toLowerCase() + "?");
     $("#cheer-text").textContent = lines.join(" ");
-    var next = $("#cheer-next"), list = S.song.chart ? chartList() : SONGS, idx = -1;
+    var next = $("#cheer-next"), list = S.song.chart ? chartList() : S.song.imported ? myList() : SONGS, idx = -1;
     list.forEach(function (x, k) { if (x.id === S.song.id) idx = k; });
     var nx = idx >= 0 ? list[idx + 1] : null;
     if (stars >= 4 && up && S.hand === "both") {
@@ -540,7 +649,7 @@
     }
     $("#cheer-again").focus();
   }
-  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; staff.reset(); staff.show(0); };
+  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; sheet().reset(); sheet().show(0); };
   $("#cheer-shelf").onclick = function () { $("#cheer").hidden = true; location.hash = "#shelf"; };
 
   document.addEventListener("visibilitychange", function () { if (document.hidden && S) stop(); });

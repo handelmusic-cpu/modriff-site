@@ -257,6 +257,7 @@
     { n: 4, name: "Arranged piano", tip: "A mõdKeys piano arrangement with harmony and accompaniment" }
   ];
   function levels(song) {
+    if (song.imported) return [{ n: 1, name: "Play", tip: "The part from your file" }];
     if (song.edition) return LEVELS.slice(0, 3).concat([{ n: 4, name: "Full piano", tip: "Play the published score for both hands" }]);
     if (song.ch) return LEVELS;
     // no chords (a scale, a tune doubled in octaves): the tune, then both hands
@@ -265,6 +266,7 @@
 
   function arrange(song, level) {
     var out = {}; for (var k in song) out[k] = song[k];
+    if (song.imported) { out.score = true; out.level = level; out.spans = []; return out; }   // a file's part, as written
     if (level === 4 && song.edition) {
       var edition = song.excerpt ? cutEdition(song.edition, song.excerpt) : song.edition;
       out.edition = edition;
@@ -384,10 +386,28 @@
     if (r) rh[rh.length - 1][1] = 1 + (4 - r);
     var lh = rh.map(function (n) { var m = /^([A-G][#b]?)(\d)$/.exec(n[0]); return [m[1] + (+m[2] - 1), n[1]]; });
     return { id: "scale-" + rootName + "-" + sc.id, title: rootName.replace("b", "♭").replace("#", "♯") + " " + sc.label, by: "Scale · " + sc.deg.replace(/b/g, "♭").replace(/#/g, "♯"),
-      time: [4, 4], tempo: 88, rh: rh, lh: lh, scale: true };
+      time: [4, 4], tempo: 88, rh: rh, lh: lh, scale: true, tonic: pc };
   }
 
-  var api = { midi: midi, name: name, durCode: durCode, barBeats: barBeats, bars: bars, moments: moments,
+  // The tune's key note, as a pitch class (0 = C), so the keys' colours can be locked
+  // to it. A chart says its key; a scale is its root; a tune ends on its home chord,
+  // so the last chord of its `ch` line; failing that its last bass note, or tune note.
+  function tonic(song) {
+    if (!song) return 0;
+    if (song.tonic != null) return song.tonic;
+    var k = /^([A-G][#b]?)/.exec(song.key || "");
+    if (k) return pcOf(k[1]);
+    var syms = String(song.ch || "").split(/[\s|]+/).filter(function (x) { return x && x !== "-" && chord(x); });
+    if (syms.length) return chord(syms[syms.length - 1]).pc;
+    var parts = [song.lh, song.rh];
+    for (var p = 0; p < parts.length; p++) {
+      var notes = (parts[p] || []).filter(function (n) { return n[0] !== "r"; });
+      if (notes.length) { var last = notes[notes.length - 1][0]; return midi(Array.isArray(last) ? last[0] : last) % 12; }
+    }
+    return 0;
+  }
+
+  var api = { tonic: tonic, midi: midi, name: name, durCode: durCode, barBeats: barBeats, bars: bars, moments: moments,
     songBeats: songBeats, stars: stars, matchMic: matchMic, matchExact: matchExact, timing: timing,
     chord: chord, chordLabel: chordLabel, spell: spell, parts: parts, chordSpans: chordSpans, chordAt: chordAt, arrange: arrange,
     levels: levels, LEVELS: LEVELS, SCALES: SCALES, ROOTS: ROOTS, scaleSteps: scaleSteps, scaleSong: scaleSong, pcOf: pcOf };

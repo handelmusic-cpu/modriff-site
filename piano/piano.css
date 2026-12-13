@@ -1,6 +1,7 @@
 /* mõdKeys. Layout: a music stand. Sheet music sits on ivory paper at the top, the
    keyboard runs along the bottom like the real one, the controls sit between.
-   Colours from the suite (SUITE.md): dark tile, seven part colours as note colours. */
+   Colours from the suite (SUITE.md): dark tile. Note colours are a twelve-step rainbow
+   locked to the tune's key, root in red (keyboard.js). */
 @font-face { font-family: 'Outfit'; font-weight: 400; font-display: swap; src: url('../assets/fonts/outfit-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Outfit'; font-weight: 600; font-display: swap; src: url('../assets/fonts/outfit-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Outfit'; font-weight: 700; font-display: swap; src: url('../assets/fonts/outfit-latin-700-normal.woff2') format('woff2'); }
@@ -120,6 +121,12 @@ a.tune:active { transform: translateY(1px); }
 .kb .b.hint { animation-name: hintb; }
 @keyframes hintb { 50% { background: #2d5f9a; } }
 
+/* ───────── falling notes ───────── */
+/* A dark lane over the keyboard; the bars land on the top edge of the keys. */
+.fall { position: relative; height: clamp(210px, 40vh, 460px); margin-top: 8px; background: #0a0b15; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; overflow: hidden; }
+.fall canvas { position: absolute; inset: 0; display: block; }
+.fall + .kb { margin-top: 0; }
+
 /* ───────── free play ───────── */
 .free-stage { display: grid; place-items: center; min-height: 26vh; }
 .free-note { font: 700 110px/1 var(--font); color: var(--dim); }
@@ -168,6 +175,21 @@ a.tune:active { transform: translateY(1px); }
 kbd { font: 600 12px var(--font); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
 .center-t { text-align: center; max-width: none; margin-top: 12px; }
 
+/* ───────── songs from files ───────── */
+#mine { margin-bottom: 14px; }
+.mode.file { position: relative; cursor: pointer; font-weight: 600; }
+.mode.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.mode.file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.parts-box { text-align: left; max-width: 560px; padding: 26px 22px 20px; }
+.parts-box h2 { font-size: 28px; }
+.parts-box p { font-size: 16px; margin-bottom: 14px; }
+.parts-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 8px; max-height: 55vh; overflow-y: auto; }
+.parts-list li { display: flex; gap: 8px; align-items: stretch; }
+.part { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--bg); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.part:hover { border-color: var(--text); }
+.part b { font-size: 17px; }
+.part span { color: var(--dim); font-weight: 400; font-size: 14px; }
+
 /* ───────── levels ───────── */
 .levelrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 10px; }
 .levels { display: flex; gap: 0; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -213,6 +235,7 @@ a.seg[aria-disabled="true"] { opacity: .45; pointer-events: none; }
   .tt { font-size: 16px; }
   .stars { font-size: 17px; }
   .kb { height: 130px; }
+  .fall { height: clamp(190px, 36vh, 320px); }
   .kb .b .lab { display: none; }
   .kb .lab { font-size: 10px; bottom: 5px; }
   .kb .want::after { width: 12px; height: 12px; margin-left: -6px; border-width: 2px; bottom: 20px; }
