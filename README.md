@@ -18,7 +18,7 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 it listens through the mic (or a MIDI cable, the screen or computer keys) and
                 gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.
                 Tests: node --test piano/test/*.test.js
-                Hand-written here, one file, noindex and not in the sitemap while it's a test.
+                Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.
 viz/            mõdVïz, a music visualization studio: chord frequencies slowed into
