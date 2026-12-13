@@ -18,10 +18,13 @@
   `/viz/` with the fragment intact, so a handoff link works at either address.
 - **One look.** Names are mõd + an italic word. The icon is the mõdRïff tile: dark rounded
   square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars, and
-  for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`). The
+  for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`; a harp for mõdHärp,
+  piano keys for mõdKeys, their `icon.svg` beside them). The
   rainbow is the seven part colours, `#ff5a5f #ff9a3c #ffd23f #5fdc6a #2ad4c8 #3a9bff #b46bff`.
-- **Links both ways.** Each app points at the others. The previews of mõdKeys and
-  mõdLoop stay off the public lists. Links to mõdVïz from mõdScore and Music Playground wait on their repos.
+- **Links both ways.** Each app points at the others. Every app at a modriff.com address is on the
+  home page and on dutdutrecords.com/apps/; only `lab/` stays unlisted. mõdLoop is the one exception
+  for now: a direct-link preview (noindex) until the owner says to list it. Links to mõdVïz from
+  mõdScore and Music Playground wait on their repos.
 - **Same promise.** No accounts, no analytics, nothing loaded from other companies, work
   kept on the device (privacy.html says so for every app on the site).
 
