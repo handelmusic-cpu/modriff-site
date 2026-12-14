@@ -21,6 +21,9 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 a rainbow locked to the tune's key, the root in red.
                 Your songs: open a MIDI or MusicXML file (.mid, .musicxml, .mxl) and pick a part
                 (js/import.js); kept in this browser.
+                Play on the screen: the first keys glow, and touching one starts Your turn
+                (several fingers at once for chords). The screen keys always count; phones
+                and tablets start on This screen, and the keys scroll into view.
                 Tests: node --test piano/test/*.test.js
                 Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh

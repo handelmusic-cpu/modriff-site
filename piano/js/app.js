@@ -13,6 +13,8 @@
   var progress = store.get("mk_progress", {});
   var prefs = store.get("mk_prefs", { input: "mic", names: false, speed: 1 });
   if (prefs.view !== "sheet") prefs.view = "fall";
+  // On a phone or tablet the screen is the instrument, until someone picks another.
+  if (!prefs.chosen && window.matchMedia && matchMedia("(pointer: coarse)").matches) prefs.input = "screen";
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function starsRow(n, cls) { var d = el("span", "stars " + (cls || "")); d.setAttribute("aria-label", n + " of 5 stars"); for (var i = 1; i <= 5; i++) d.appendChild(el("i", i <= n ? "on" : "", "★")); return d; }
   // progress: {songId: {L1: stars, L2: stars, "L2-rh": stars, ...}}. Before levels
@@ -320,10 +322,13 @@
 
   // ───────────── a song ─────────────
   var S = null; // the open song's state
+  var tapAt = 0;  // the last touch on the screen keys, so the mic doesn't count their sound again
   var kb = new MKKeyboard($("#kb"), {
-    onPress: function (m) { MKSound.init(); var v = MKSound.down(m, 0.75); S && (S.voices[m] = v); if (S) onPlayed(m, performance.now(), "screen"); },
-    onRelease: function (m) { if (S && S.voices[m]) { MKSound.up(S.voices[m]); delete S.voices[m]; } }
+    onPress: function (m) { tapAt = performance.now(); MKSound.init(); var v = MKSound.down(m, 0.75); S && (S.voices[m] = v); if (S) onPlayed(m, performance.now(), "screen"); },
+    onRelease: function (m) { tapAt = performance.now(); if (S && S.voices[m]) { MKSound.up(S.voices[m]); delete S.voices[m]; } }
   });
+  // The mic hears the screen's own sound: ignore it while a screen key is down and a moment after.
+  function screenSounding() { return Object.keys(kb.down).length > 0 || performance.now() - tapAt < 1000; }
   var staff = new MKStaff($("#staff"));
   var fall = new MKFall($("#fall"), kb);
   // Falling notes or sheet music. The sheet is only drawn while it shows (it needs
@@ -357,6 +362,14 @@
     $("#song-by").textContent = song.by;
     renderInputs(); renderSpeed();
     setLevel(want, "both");
+    // playing on the screen: the falling notes and the keys in view from the start
+    if (prefs.input === "screen") requestAnimationFrame(function () { showKeys(false); });
+  }
+  // Scroll so the whole keyboard is on screen (on a phone it starts below the fold). The
+  // keys end the page, so scroll to the bottom: that holds when Safari's bar comes and goes.
+  function showKeys(smooth) {
+    var r = $("#kb").getBoundingClientRect();
+    if (r.height && (r.bottom > innerHeight || r.top < 0)) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   }
   // The arranged tune for the level, and which hands play it.
   function setLevel(level, hand) {
@@ -388,7 +401,8 @@
     renderLevels();
     typingTo();
     var L = MK.levels(S.song).filter(function (x) { return x.n === level; })[0];
-    say((MK.levels(S.song).length > 1 ? "Level " + level + ": " + L.tip.toLowerCase() + ". " : "") + "Tap Watch to hear it, or Your turn to play.");
+    idleCue(true);
+    say((MK.levels(S.song).length > 1 ? "Level " + level + ": " + L.tip.toLowerCase() + ". " : "") + "Touch the glowing key to play, or Watch to hear it first.");
   }
   function renderLevels() {
     var box = $("#levels"), lv = MK.levels(S.song); box.innerHTML = "";
@@ -434,10 +448,17 @@
   function spb() { return 60 / (S.play.tempo * prefs.speed); }
   function later(fn, ms) { var id = setTimeout(fn, ms); S.timers.push(id); return id; }
   function setModeButtons(mode) {
+    idleCue(mode == null);
     [["watch", "#watch"], ["turn", "#turn"], ["intime", "#intime"]].forEach(function (p) {
       var b = $(p[1]); b.classList.toggle("on", mode === p[0]);
       b.querySelector(".lbl").textContent = mode === p[0] ? "Stop" : b.dataset.label;
     });
+  }
+
+  // Nothing running: the first keys glow, and touching one starts Your turn.
+  function idleCue(on) {
+    var first = S && S.moms && S.moms[0]; if (!first) return;
+    kb.glow(first.midis, on); kb.want(on ? first.midis : []);
   }
 
   // Stop whatever is running; release the mic.
@@ -455,7 +476,7 @@
   // ── Watch: play it, lighting keys and notes
   $("#watch").onclick = function () {
     if (S.mode === "watch") { stop(); return; }
-    stop(); MKSound.init(); S.mode = "watch"; setModeButtons("watch");
+    stop(); MKSound.init(); S.mode = "watch"; setModeButtons("watch"); showKeys(true);
     sheet().reset(); say("Listen and watch the keys.");
     var ctx = MKSound.ctx(), t0 = ctx.currentTime + 0.35, sp = spb(), song = S.play, perf0 = performance.now() + 350;
     fall.clearMarks(); fall.clock(function () { return (performance.now() - perf0) / 1000 / sp; });
@@ -466,7 +487,7 @@
       later(function () { sheet().markMoment(m, ""); m.midis.forEach(function (k) { kb.light(k, false); }); }, perf0 - performance.now() + (m.t * sp + Math.min(dur, sp) * 0.9) * 1000);
     });
     var endBeat = MK.songBeats(song);
-    later(function () { stop(); sheet().show(0); say("Your turn! Tap Your turn and play it.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
+    later(function () { stop(); sheet().show(0); say("Your turn! Touch the glowing key to start.", "good"); }, perf0 - performance.now() + endBeat * sp * 1000 + 400);
   };
 
   // Start listening for whichever input is chosen, then call start().
@@ -483,8 +504,12 @@
   }
   // A key was played (screen, MIDI) or heard (mic). `how`: "screen" | "midi" | "mic"
   function onPlayed(m, t, how) {
-    if (!S || !S.mode || S.mode === "watch") return;
-    if (how === "screen" && prefs.input !== "screen") return;   // taps only count when the screen is the instrument
+    if (!S) return;
+    // the screen keys always count, whatever else is chosen; with nothing running,
+    // touching the glowing first key starts Your turn
+    if (how === "screen" && !S.mode) { tapToStart(m); return; }
+    if (!S.mode || S.mode === "watch") return;
+    if (how === "mic" && screenSounding()) return;
     if (S.mode === "turn") turnPlayed([m], how, null);
     else if (S.mode === "intime") timePlayed(m, t, how);
   }
@@ -492,17 +517,30 @@
   // ── Your turn: wait for each note
   $("#turn").onclick = function () {
     if (S.mode === "turn") { stop(); return; }
-    stop(); S.mode = "turn"; setModeButtons("turn"); sheet().reset(); sheet().show(0);
+    stop(); startTurn();
+  };
+  function startTurn(then) {
+    S.mode = "turn"; setModeButtons("turn"); sheet().reset(); sheet().show(0); showKeys(true);
     withInput(function () {
       if (S.mode !== "turn") return;
       S.i = 0; S.misses = 0; S.firstTry = 0; S.missHere = 0; S.got = {};
       hookInputs();
       cue();
+      if (then) then();
     });
-  };
+  }
+  // A touch on the keys with nothing running. The first note starts Your turn and counts;
+  // any other key just sounds, for playing around. Started by touch, the screen is the
+  // instrument, so the mic isn't switched on (and doesn't ask for permission).
+  function tapToStart(m) {
+    var first = S.moms[0];
+    if (!first || first.midis.indexOf(m) < 0 || !$("#cheer").hidden) return;
+    if (prefs.input === "mic") { prefs.input = "screen"; store.set("mk_prefs", prefs); renderInputs(); }
+    startTurn(function () { turnPlayed([m], "screen", null); });
+  }
   function hookInputs() {
     MKListen.onNote = function (ev) { onPlayed(ev.midi, ev.t, "mic"); };
-    MKListen.onChord = function (r) { if (S && S.mode === "turn") turnPlayed(null, "mic", r); else if (S && S.mode === "intime") timeChord(r); };
+    MKListen.onChord = function (r) { if (screenSounding()) return; if (S && S.mode === "turn") turnPlayed(null, "mic", r); else if (S && S.mode === "intime") timeChord(r); };
     midiIn.onOn = function (n) { kb.flash(n, 220); if (prefs.input === "midi") onPlayed(n, performance.now(), "midi"); };
   }
   function cue() {
@@ -550,12 +588,12 @@
   // ── In time: keep the beat
   $("#intime").onclick = function () {
     if (S.mode === "intime") { stop(); return; }
-    stop(); S.mode = "intime"; setModeButtons("intime"); sheet().reset(); sheet().show(0);
+    stop(); S.mode = "intime"; setModeButtons("intime"); sheet().reset(); sheet().show(0); showKeys(true);
     withInput(function () {
       if (S.mode !== "intime") return;
       hookInputs();
       var sp = spb(), count = S.play.time[1] === 8 ? Math.max(2, S.play.time[0] / 2) : S.play.time[0], dot = $("#beatdot");
-      S.wrong = 0; S.matched = {}; S.marked = {};
+      S.wrong = 0; S.matched = {}; S.marked = {}; S.cur = -1; S.chordGot = {};
       S.start = performance.now() + 500 + count * sp * 1000;
       fall.clearMarks(); fall.clock(function () { return beatNow(performance.now()); });
       for (var c = 0; c < count; c++) (function (c) {
@@ -649,7 +687,7 @@
     }
     $("#cheer-again").focus();
   }
-  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; sheet().reset(); sheet().show(0); };
+  $("#cheer-again").onclick = function () { $("#cheer").hidden = true; sheet().reset(); sheet().show(0); say("Touch the glowing key to play it again."); };
   $("#cheer-shelf").onclick = function () { $("#cheer").hidden = true; location.hash = "#shelf"; };
 
   document.addEventListener("visibilitychange", function () { if (document.hidden && S) stop(); });
