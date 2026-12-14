@@ -482,16 +482,7 @@ window.DATA = {
         "Bach was such an amazing organist that people traveled long distances just to hear him play."
       ],
       works: ["Minuet in G", "Brandenburg Concertos", "Toccata and Fugue in D minor", "Air on the G String"],
-      searchQuery: "Bach music for kids",
-      // Opening phrase of "Air on the G String" (Orchestral Suite No. 3, BWV 1068),
-      // melody line only. Transcribed from the public-domain Mutopia Project score
-      // (mutopiaproject.org, BWV1068), grace-note ornaments simplified out.
-      melody: { tempo: 56, notes: [
-        ["F#5",4.5],["B5",.25],["G5",.25],["E5",.25],["D5",.25],["C#5",.25],["D5",.25],["C#5",1],["A4",1],
-        ["A5",2.25],["F#5",.25],["C5",.25],["B4",.25],["E5",.25],["D#5",.25],["A5",.25],["G5",.25],
-        ["G5",2.25],["E5",.25],["B4",.25],["A4",.25],["D5",.25],["C#5",.25],["G5",.25],["F#5",.25]
-      ]},
-      melodyCaption: "🎵 The famous opening of 'Air on the G String'"
+      searchQuery: "Bach music for kids"
     },
     {
       name: "Franz Joseph Haydn", short: "Haydn", born: 1732, died: 1809,
@@ -513,10 +504,7 @@ window.DATA = {
         "He wrote over 600 pieces of music in his lifetime."
       ],
       works: ["Eine kleine Nachtmusik", "The Magic Flute", "Twelve Variations on 'Ah vous dirai-je, Maman'"],
-      searchQuery: "Mozart music for kids",
-      // Mozart's famous variations use this exact tune — reuses the Twinkle melody above.
-      melodyFromSong: "Twinkle, Twinkle, Little Star",
-      melodyCaption: "🎵 Mozart wrote famous variations on this exact tune!"
+      searchQuery: "Mozart music for kids"
     },
     {
       name: "Ludwig van Beethoven", short: "Beethoven", born: 1770, died: 1827,
@@ -527,12 +515,7 @@ window.DATA = {
         "The main tune from his 9th Symphony, 'Ode to Joy,' is now the official anthem of the European Union!"
       ],
       works: ["Symphony No. 5", "Symphony No. 9 (Ode to Joy)", "Für Elise", "Moonlight Sonata"],
-      searchQuery: "Beethoven music for kids",
-      melody: { tempo: 120, notes: [
-        ["E4",1],["E4",1],["F4",1],["G4",1],["G4",1],["F4",1],["E4",1],["D4",1],
-        ["C4",1],["C4",1],["D4",1],["E4",1],["E4",1.5],["D4",0.5],["D4",2]
-      ]},
-      melodyCaption: "🎵 The famous opening of 'Ode to Joy'"
+      searchQuery: "Beethoven music for kids"
     },
     {
       name: "Franz Schubert", short: "Schubert", born: 1797, died: 1828,

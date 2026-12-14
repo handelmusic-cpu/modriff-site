@@ -1,8 +1,7 @@
 /* ==========================================================================
    composers.js — Composer Spotlight.
    A timeline shows when each composer lived, and each card has kid-friendly
-   facts, famous works, and — where we can play it with confidence — a short
-   synthesized excerpt. Otherwise a "Find a recording" link goes deeper.
+   facts, famous works, and a "Find a recording" link to hear the real thing.
    ========================================================================== */
 
 (function () {
@@ -26,7 +25,7 @@
   function render(container, h) {
     var el = h.el;
     container.appendChild(h.pageHead("🎼", "Composer Spotlight",
-      "Who wrote the music, when they lived, and a tune to listen to."));
+      "Who wrote the music, when they lived, and where to hear their music."));
 
     // ---- Timeline (pinch/scroll/button-zoomable) --------------------------
     // Dot positions are set as a % of the bar's own width, so zooming is just
@@ -109,17 +108,6 @@
       var worksLine = el("p.composer-works", { html: "<b>Famous works:</b> " + c.works.map(escapeHtml).join(", ") });
 
       var actions = el("div.song-actions");
-      if (c.melody || c.melodyFromSong) {
-        var playBtn = el("button.mini-btn.mini-btn--play", { html: (c.melodyCaption || "Hear a melody"), onclick: function () {
-          if (playBtn.disabled) return;
-          var mel = c.melody || DATA.melodies[c.melodyFromSong];
-          var secs = Sound.playMelody(mel.notes, mel.tempo);
-          playBtn.disabled = true; playBtn.style.opacity = "0.55";
-          var was = playBtn.innerHTML; playBtn.innerHTML = "Playing…";
-          setTimeout(function () { playBtn.disabled = false; playBtn.style.opacity = "1"; playBtn.innerHTML = was; }, (secs + 0.3) * 1000);
-        }});
-        actions.appendChild(playBtn);
-      }
       var url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(c.searchQuery);
       actions.appendChild(el("a.mini-btn.mini-btn--link", { href: url, target: "_blank", rel: "noopener noreferrer", html: "Find a recording" }));
 
