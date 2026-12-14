@@ -97,7 +97,9 @@
     this.wanted.forEach(function (m) { if (self.keys[m]) self.keys[m].classList.add("want"); });
   };
   Keyboard.prototype.hint = function (ms, on) { var self = this; (ms || []).forEach(function (m) { if (self.keys[m]) self.keys[m].classList.toggle("hint", on); }); };
-  Keyboard.prototype.clear = function () { for (var m in this.keys) { this.light(+m, false); this.keys[m].classList.remove("hint"); } this.want([]); };
+  // Glow in their own colour: where to start.
+  Keyboard.prototype.glow = function (ms, on) { var self = this; (ms || []).forEach(function (m) { if (self.keys[m]) self.keys[m].classList.toggle("glow", on); }); };
+  Keyboard.prototype.clear = function () { for (var m in this.keys) { this.light(+m, false); this.keys[m].classList.remove("hint", "glow"); } this.want([]); };
   Keyboard.prototype._keyAt = function (e) {
     var t = document.elementFromPoint(e.clientX, e.clientY);
     while (t && t !== this.el && !(t.dataset && t.dataset.m)) t = t.parentNode;
