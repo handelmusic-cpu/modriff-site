@@ -5,6 +5,8 @@
 #   playground/  Music Playground (General-Music)
 #   viz/         mõdVïz           (pulse-lab, its dist/; at $VIZ_SRC, by default
 #                                  ~/Documents/ChatGPT/Visualize music/pulse-lab)
+#   modsinth/engine/  mõdSïnth's synth engine (modriff, its modsynth/ folder). The page
+#                     itself, modsinth/index.html, is hand-written here; only the engine is copied.
 # play/ (mõdRïff) is made by `npm run publish:web` in the modriff repo, not here.
 #
 # All three share this origin on purpose: that is what lets them hand songs to each other
@@ -25,7 +27,7 @@
 #   lab/score/   a test copy of mõdScore: whatever the Mobile-Notation checkout has checked
 #                out (a feature branch, say), to try on a phone before it replaces score/.
 #                Only with `lab-score`, never with `all`. See lab/index.html.
-# Run: build/sync-apps.sh [score|playground|viz|lab-score], then commit. Never edit score/, playground/
+# Run: build/sync-apps.sh [score|playground|viz|modsinth|lab-score], then commit. Never edit score/, playground/
 # or viz/: change their repos, or build/viz/ for mõdVïz's suite additions, and sync again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -128,6 +130,18 @@ if 'posthog.init' in s2: sys.exit('PostHog still in dist/music-playground.html')
 p.write_text(s2, encoding='utf-8')
 PY
   install_suite playground/js/suite.js
+fi
+if [ "$want" = all ] || [ "$want" = modsinth ]; then
+  # The web mõdSïnth plays the app's own engine: the JavaScript worklet mõdRïff runs in the
+  # browser (the iPhone app runs a C++ port of the same file). Only what the page loads:
+  # the patch editor (ui.js), the patch roller (random.js) and the extra banks stay behind.
+  src="$src_root/modriff/modsynth"
+  [ -d "$src" ] || { echo "missing $src (clone modriff next to this repo, or set APPS_SRC)" >&2; exit 1; }
+  dst="$here/modsinth/engine"
+  rm -rf "$dst"; mkdir -p "$dst"
+  cp "$src/params.js" "$src/fx.js" "$src/engine.js" "$src/dsp.js" "$src/patches.js" "$src/patches-levels.js" "$dst/"
+  printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
+  echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi
 if [ "$want" = all ] || [ "$want" = viz ]; then
   viz_src="${VIZ_SRC:-$HOME/Documents/ChatGPT/Visualize music/pulse-lab}"
