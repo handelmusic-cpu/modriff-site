@@ -42,10 +42,12 @@ suite/          mod-suite.js, the canonical handoff code every app carries a cop
                 Test: node --test suite/test/
 modharp/        mõdHärp: a touch strum instrument (hold a chord, slide across the strings, a rhythm band
                 underneath). One hand-written file with its fonts inlined; the source of truth is this file.
-modsinth/       mõdSïnth: mõdRïff's synth on its own. A short list of sounds, a keyboard (touch, mouse or
-                computer keys) and a morph pad plus two sliders, which play each sound's four macros.
-                index.html is hand-written here; engine/ is the app's engine, copied from the modriff
-                repo by `build/sync-apps.sh modsinth` (do not edit engine/ by hand).
+modsinth/       mõdSïnth: mõdRïff's synth as a small studio. Up to six synths, each a full mõdSïnth (every
+                factory sound, the app's whole knob panel, the roller) or Mega (the first big stacked-saw
+                voice, mega.js); a morph pad, a step sequencer with record, a mixer, Web MIDI.
+                index.html, studio.js and mega.js are hand-written here; engine/ (the app's engine, panel
+                and its CSS) is copied from the modriff repo by `build/sync-apps.sh modsinth` (do not edit
+                engine/ by hand).
                 Test: serve the site on 8790, then node modsinth/test/play.test.cjs
 modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
                 home page and sitemap. Hand-written here. See modloop/README.md for tests.
