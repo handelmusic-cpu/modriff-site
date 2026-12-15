@@ -5,8 +5,9 @@
 #   playground/  Music Playground (General-Music)
 #   viz/         mõdVïz           (pulse-lab, its dist/; at $VIZ_SRC, by default
 #                                  ~/Documents/ChatGPT/Visualize music/pulse-lab)
-#   modsinth/engine/  mõdSïnth's synth engine (modriff, its modsynth/ folder). The page
-#                     itself, modsinth/index.html, is hand-written here; only the engine is copied.
+#   modsinth/engine/  mõdSïnth's synth engine, patch banks and knob panel (modriff, its modsynth/
+#                     folder, and the panel's CSS out of its index.html). The page itself
+#                     (modsinth/index.html, studio.js, mega.js) is hand-written here.
 # play/ (mõdRïff) is made by `npm run publish:web` in the modriff repo, not here.
 #
 # All three share this origin on purpose: that is what lets them hand songs to each other
@@ -133,13 +134,24 @@ PY
 fi
 if [ "$want" = all ] || [ "$want" = modsinth ]; then
   # The web mõdSïnth plays the app's own engine: the JavaScript worklet mõdRïff runs in the
-  # browser (the iPhone app runs a C++ port of the same file). Only what the page loads:
-  # the patch editor (ui.js), the patch roller (random.js) and the extra banks stay behind.
+  # browser (the iPhone app runs a C++ port of the same file), every factory bank, the patch
+  # roller and the app's knob panel (ui.js). Left behind: patches-macro.js (its models exist
+  # only in the native engine) and the wavetable pictures.
   src="$src_root/modriff/modsynth"
   [ -d "$src" ] || { echo "missing $src (clone modriff next to this repo, or set APPS_SRC)" >&2; exit 1; }
   dst="$here/modsinth/engine"
   rm -rf "$dst"; mkdir -p "$dst"
-  cp "$src/params.js" "$src/fx.js" "$src/engine.js" "$src/dsp.js" "$src/patches.js" "$src/patches-levels.js" "$dst/"
+  cp "$src/params.js" "$src/fx.js" "$src/engine.js" "$src/dsp.js" "$src/random.js" "$src/ui.js" \
+     "$src/patches.js" "$src/patches-extra.js" "$src/patches-modern.js" "$src/patches-levels.js" "$dst/"
+  # The knob panel's look is a block of mõdRïff's own stylesheet (everything under .msxu).
+  python3 - "$src_root/modriff/index.html" "$dst/ui.css" <<'PYCSS'
+import sys, pathlib
+s = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+a = s.find('/* ── The mõdSïnth front panel')
+b = s.find('/* ── Library sheet', a)
+if a < 0 or b < 0: sys.exit('mõdSïnth panel CSS not found in modriff/index.html: look for its heading comment')
+pathlib.Path(sys.argv[2]).write_text('/* Copied from modriff/index.html by build/sync-apps.sh modsinth. Do not edit. */\n' + s[a:b], encoding='utf-8')
+PYCSS
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi

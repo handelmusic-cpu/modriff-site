@@ -8,7 +8,7 @@
 | mõd*Keys* | learn it: a piano teacher that listens | `/piano/` | `modriff-site` repo, `piano/`; design in `General-Music` `docs/superpowers/specs/` |
 | mõd*Vïz* | see it: chord frequencies slowed into polyrhythms, 3D views, video clips | `/viz/` | `pulse-lab` repo (`dist/`); its suite additions in `modriff-site` `build/viz/` |
 | mõd*Härp* | strum it: hold a chord, slide across the strings, a band plays along | `/modharp/` | `modriff-site` repo, `modharp/` |
-| mõd*Sïnth* | shape it: mõdRïff's synth with a keyboard, a few sounds and a morph pad | `/modsinth/` | page: `modriff-site` repo, `modsinth/`; engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
+| mõd*Sïnth* | shape it: up to six of mõdRïff's synths (or Mega) with the full panel, a morph pad, a step sequencer and a mixer | `/modsinth/` | page: `modriff-site` repo, `modsinth/` (`studio.js`, `mega.js`); engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
 | mõd*Sämpler* | sample it: pads and a keyboard, record, chop, sequence, effects | `/modsampler/` | `modriff-site` repo, `modsampler/`; design in `docs/superpowers/specs/2026-12-15-modsampler-design.md` |
 
