@@ -36,8 +36,6 @@ const viewport = $("#viewport");
 const stageCtx = canvas.getContext("2d", { alpha: false });
 const sceneLayer = document.createElement("canvas");
 const ctx = sceneLayer.getContext("2d");
-const roomLayer = document.createElement("canvas");
-const roomCtx = roomLayer.getContext("2d");
 const pulseMap = $(".pulse-map");
 const laneCount = $("#lane-count");
 const lanePulses = $("#lane-pulses");
@@ -468,7 +466,7 @@ function syncPulseAudio(cycle) {
 async function preparePulseAudio() {
   if (!audio.audioWorklet || !window.AudioWorkletNode) return false;
   if (!loadingFrequencyAudio) {
-    loadingFrequencyAudio = audio.audioWorklet.addModule("./pulse-processor.js?v=lab1").then(() => {
+    loadingFrequencyAudio = audio.audioWorklet.addModule("./pulse-processor.js?v=lab2").then(() => {
       frequencyNode = new AudioWorkletNode(audio, "continuous-pulses", {
         numberOfInputs: 0,
         outputChannelCount: [2],
@@ -666,6 +664,7 @@ $("#restart").addEventListener("click", () => {
 $("#camera-reset").addEventListener("click", () => {
   state.camera = { ...(viewCameras[state.view] ?? defaultCamera) };
   lens.panX = lens.panY = 0;
+  room.view = { yaw: 0, pitch: 0 };
   frameDirty = true;
 });
 function slowdownText(slowdown) {
@@ -1013,6 +1012,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && simulator.classList.contains("is-expanded")) fallbackExpand();
 });
 
+function turnInRoom(dx, dy, shift) {
+  if ((room.drag === "look") !== shift) turnRoomView(-dx * 0.6, -dy * 0.6);
+  else rotate(dx, dy);
+}
+
 function rotate(dx, dy) {
   state.camera.yaw = mod(state.camera.yaw + dx + Math.PI, TAU) - Math.PI;
   state.camera.pitch = Math.min(1.54, Math.max(-1.54, state.camera.pitch + dy));
@@ -1035,6 +1039,7 @@ canvas.addEventListener("pointermove", (event) => {
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (lens.enabled && !event.shiftKey) moveLens(dx / width * 1.6, -dy / height * 1.6);
+  else if (room.enabled) turnInRoom(dx * 0.009, dy * 0.009, event.shiftKey && !lens.enabled);
   else rotate(dx * 0.009, dy * 0.009);
   drag.x = event.clientX;
   drag.y = event.clientY;
@@ -1048,6 +1053,7 @@ canvas.addEventListener("keydown", (event) => {
   if (!delta) return;
   event.preventDefault();
   if (lens.enabled && !event.shiftKey) moveLens(delta[0], -delta[1]);
+  else if (room.enabled) turnInRoom(...delta, event.shiftKey && !lens.enabled);
   else rotate(...delta);
 });
 
@@ -1066,11 +1072,11 @@ function resize() {
   height = bounds.height;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  for (const layer of [sceneLayer, roomLayer]) {
+  for (const layer of [sceneLayer]) {
     layer.width = canvas.width;
     layer.height = canvas.height;
   }
-  for (const context of [ctx, roomCtx, stageCtx]) context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const context of [ctx, stageCtx]) context.setTransform(dpr, 0, 0, dpr, 0, 0);
   scale = Math.min(width / 8.2, height / 4.75);
   renderFrame();
 }
@@ -1434,18 +1440,20 @@ function renderFrame(now = clock()) {
     renderAlignment(cycle);
   }
 
-  const project = projector();
-  drawBackdrop(project);
   const seconds = performanceSeconds(now);
-  ctx.clearRect(0, 0, width, height);
-  drawCurrentScene(cycle, project, rates, rate, now);
-  let source = sceneLayer;
-  if (room.enabled) {
-    drawMirrorRoom(roomCtx, sceneLayer, backdrop);
-    source = roomLayer;
+  const roomStart = performance.now();
+  if (room.enabled) drawMirrorRoom(ctx, (project) => drawCurrentScene(cycle, project, rates, rate, now));
+  else {
+    const project = projector();
+    drawBackdrop(project);
+    ctx.clearRect(0, 0, width, height);
+    drawCurrentScene(cycle, project, rates, rate, now);
   }
-  if (lens.enabled) drawKaleidoscope(stageCtx, source, seconds);
-  else stageCtx.drawImage(source, 0, 0, width, height);
+  if (lens.enabled) drawKaleidoscope(stageCtx, sceneLayer, seconds);
+  else stageCtx.drawImage(sceneLayer, 0, 0, width, height);
+  if (room.enabled) {
+    learnRoomCost(performance.now() - roomStart);
+  }
   videoExport.paint();
 }
 

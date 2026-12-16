@@ -10,14 +10,14 @@
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon.png">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=lab1">
+  <link rel="stylesheet" href="./styles.css?v=lab2">
   <link rel="stylesheet" href="./mod-viz.css">
-  <script src="./scene-views.js?v=lab1" defer></script>
-  <script src="./mirror-view.js?v=lab1" defer></script>
-  <script src="./pitch-sets.js?v=lab1" defer></script>
-  <script src="./video-export.js?v=lab1" defer></script>
-  <script src="./alignment.js?v=lab1" defer></script>
-  <script src="./app.js?v=lab1" defer></script>
+  <script src="./scene-views.js?v=lab2" defer></script>
+  <script src="./mirror-view.js?v=lab2" defer></script>
+  <script src="./pitch-sets.js?v=lab2" defer></script>
+  <script src="./video-export.js?v=lab2" defer></script>
+  <script src="./alignment.js?v=lab2" defer></script>
+  <script src="./app.js?v=lab2" defer></script>
   <script src="./suite.js" defer></script>
   <script src="./mod-viz.js" defer></script>
 </head>
@@ -79,8 +79,11 @@
             <label>Depth <select id="trace-z" aria-label="Depth trace lane"></select></label>
           </div>
           <div class="room-options" id="room-options" hidden>
+            <label>Drag turns <select id="room-drag">
+              <option value="look" selected>My view</option><option value="device">The device</option>
+            </select></label>
             <label>Mirrors <select id="room-walls">
-              <option value="4" selected>Mirror box: every side</option><option value="2">Two facing mirrors</option>
+              <option value="6" selected>Every side, floor and ceiling</option><option value="4">Four walls</option><option value="2">Two facing mirrors</option>
             </select></label>
             <label class="range-label">Room size <input id="room-size" type="range" min="20" max="80" value="50" aria-label="Room size"></label>
           </div>
@@ -93,7 +96,7 @@
           <p id="view-caption"></p>
           <p id="view-guide-explanation"></p>
           <p id="view-guide-watch"></p>
-          <p id="view-guide-room" hidden>Mirror room stands the scene in a small room lined with mirrors. Each reflection is the room seen once more through the glass, a little darker each time, so it goes on in every direction.</p>
+          <p id="view-guide-room" hidden>Mirror room puts you and the device inside a small room lined with mirrors. Each reflection is the room seen once more through the glass, further away and a little darker each time, so it goes on in every direction. Drag to look around; switch Drag turns to The device (or hold Shift) to turn the device instead. Reset view puts both back.</p>
           <ul class="guide-axes" id="guide-axes" aria-label="Your trace and its selected lanes" hidden></ul>
         </div>
       </section>
