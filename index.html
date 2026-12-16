@@ -20,6 +20,20 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>document.documentElement.className="js"</script>
 <link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"MobileApplication","name":"mõdRïff","alternateName":"modRiff","url":"https://modriff.com/",
+  "description":"A chromatic modal groovebox: chords, drums, bass, melody and a synth, every part always in key.",
+  "applicationCategory":"MusicApplication","operatingSystem":"iOS, iPadOS, macOS",
+  "image":"https://modriff.com/assets/og-card.png",
+  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+  "author":{"@type":"Person","name":"Ben Handel"}},
+ {"@type":"WebApplication","name":"mõdRïff (free browser version)","url":"https://modriff.com/play/",
+  "applicationCategory":"MusicApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires a modern web browser with Web Audio.",
+  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+]}
+</script>
+<script defer src="/assets/site.js"></script>
 </head>
 <body>
 <header class="top">
@@ -122,6 +136,23 @@
       <h2>It stays on your device.</h2>
       <p>mõdRïff has no accounts, no ads, no tracking and no third-party analytics. Apple provides aggregate store statistics and optional app usage and diagnostics. Your songs, patterns and recordings are stored on your device and go nowhere unless you choose to sync or share them. <a href="privacy.html">Read the privacy policy</a>.</p>
     </div>
+  </section>
+
+  <section class="signup wrap" id="news" data-signup-box hidden>
+    <h2>Hear about new packs and apps.</h2>
+    <p class="lede">An email now and then: new sounds, new mõd apps, and the App Store launch. Teachers get classroom ideas and school offers. Unsubscribe any time.</p>
+    <form data-signup method="post" action="">
+      <label class="signup-field"><span>Email address</span>
+        <input type="email" name="email_address" required autocomplete="email" inputmode="email" placeholder="you@example.com"></label>
+      <fieldset class="signup-who" data-signup-who>
+        <legend>I am</legend>
+        <label><input type="radio" name="signup-who" value="player" checked> making music</label>
+        <label><input type="radio" name="signup-who" value="teacher"> a teacher</label>
+      </fieldset>
+      <label class="signup-age"><input type="checkbox" required> I am 13 or older.</label>
+      <button class="btn" type="submit">Sign up</button>
+      <p class="note">Your address goes to Kit, the service that sends the emails, and nowhere else. You will get one email to confirm it. <a href="privacy.html#email">How it is used</a>.</p>
+    </form>
   </section>
 </main>
 

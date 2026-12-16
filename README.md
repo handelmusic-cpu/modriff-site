@@ -1,8 +1,10 @@
 # modriff.com
 
 The public site for [mõdRïff](https://modriff.com): landing page, support, privacy
-policy and terms. Plain static HTML and one stylesheet, no build step and nothing
-loaded from other companies (the privacy policy says so, keep it true).
+policy and terms. Plain static HTML and one stylesheet, no build step. Two things come from other
+companies, both switched on in `assets/site.js` and both described in `privacy.html` (keep it true):
+cookieless visit counts (Cloudflare Web Analytics, every public page but Music Playground) and the
+optional email sign-up on the home page (Kit; `thanks.html` is its success page). Nothing else.
 
 ```
 index.html      landing page

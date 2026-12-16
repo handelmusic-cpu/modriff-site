@@ -14,8 +14,10 @@
 # Music Playground mp_*.
 #
 # Only runtime files are copied, and the copies are adjusted for this site:
-#   - Music Playground's PostHog snippet is removed. modriff.com promises no analytics and
-#     nothing loaded from other companies (privacy.html); the General-Music repo keeps it.
+#   - Music Playground's PostHog snippet is removed, and it gets no visit counter: it is made for
+#     children's classes and the site promised it no analytics (privacy.html). The General-Music
+#     repo keeps its snippet.
+#   - mõdScore gets the site's cookieless visit counter (assets/site.js) and a canonical link.
 #   - Music Playground's links to its own bundled copies of mõdScore and mõdRïff point at
 #     the real ones next door instead.
 #   - Every app's copy of the handoff code (js/suite.js, viz/suite.js) is this site's
@@ -59,6 +61,15 @@ if [ "$want" = all ] || [ "$want" = score ]; then
     js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   install_suite score/js/suite.js
+  # The site's visit counter (assets/site.js: Cloudflare, cookieless, only on modriff.com) and the
+  # address search engines should file the page under. Mobile-Notation keeps neither.
+  python3 - "$here/score/index.html" <<'PYS'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding='utf-8')
+if s.count('</head>') != 1: sys.exit('score/index.html: expected one </head>')
+s = s.replace('</head>', '<link rel="canonical" href="https://modriff.com/score/">\n<script defer src="/assets/site.js"></script>\n</head>')
+p.write_text(s, encoding='utf-8')
+PYS
 fi
 if [ "$want" = lab-score ]; then
   src="$src_root/Mobile-Notation"
