@@ -61,6 +61,28 @@
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   }
 
+  /* ── Macro links ──────────────────────────────────────────────────────────
+     A macro moves the sound through matrix rows whose source is m1–m8, as it
+     always has; what is new is that the panel shows them. A knob a macro moves
+     wears a ring in that macro's colour over the stretch the macro sweeps it
+     through, with a dot where the macro has it now, and any knob can be linked
+     by choosing a macro and turning the knob. Before this the only way to see
+     or change what a macro did was the Matrix page, and the macro bar was two
+     rows of big knobs that covered the panel on a phone. */
+  const DESTS = new Set((MS.MOD_DESTS || []).map(d => d[0]));
+  // Where a route of depth `amt` takes a parameter from `base`, in the
+  // parameter's own units: the same scaling dsp.js applies (md[...] in
+  // renderVoice and _val in fx.js), so the ring is where the sound goes.
+  function modTarget(p, base, amt) {
+    const id = p.id;
+    if (/^flt\d\.cutoff$/.test(id)) return base * Math.pow(2, amt * 8);
+    if (/^lfo\d\.rate$/.test(id) || id === 'env2.d' || id === 'env1.r') return base * Math.pow(2, amt * 4);
+    if (/^osc\d\.fine$/.test(id)) return base + amt * 1200;
+    if (/^osc\d\.detune$/.test(id)) return base + amt * 100;
+    return base + amt * (p.max - p.min);
+  }
+  const macroOf = src => /^m[1-8]$/.test(src || '') ? +src.slice(1) : 0;
+
   /* ── Knob ─────────────────────────────────────────────────────────────────
      One draggable control bound to one parameter. Vertical drag changes the
      value; Shift is fine, double-click resets to the schema default, and
@@ -94,6 +116,13 @@
       const ptr = doc.createElementNS(NS, 'line');
       ptr.setAttribute('class', 'kp');
       svg.appendChild(track); svg.appendChild(arc); svg.appendChild(cap); svg.appendChild(ptr);
+      this.dest = DESTS.has(paramId);
+      if (this.dest) {
+        node.classList.add('mu-dest');
+        this.rings = doc.createElementNS(NS, 'g');
+        this.rings.setAttribute('class', 'kr');
+        svg.insertBefore(this.rings, track);
+      }
 
       const label = el('div', 'klabel', this.label);
       this.labelEl = label;
@@ -119,7 +148,7 @@
         if (e.button !== 0 || Date.now() - touchT < 800) return;
         dragging = true;
         startY = e.clientY;
-        startT = MS.toNorm(this.p, this.ui.engine.get(this.id));
+        startT = this._start();
         node.classList.add('active');
         this.ui.hud(this);
         e.preventDefault();
@@ -129,7 +158,7 @@
         // 170 px of travel covers the full range; Shift stretches that to
         // 850 px, which is what makes a 12 ms attack settable by hand.
         const span = e.shiftKey ? 850 : 170;
-        this.ui.setNorm(this.id, MS.clamp(startT + (startY - e.clientY) / span, 0, 1));
+        this._apply(startT + (startY - e.clientY) / span);
         this.ui.hud(this);
         e.preventDefault();
       };
@@ -158,7 +187,7 @@
         const t = e.touches[0];
         startX = lastX = t.clientX; startY = lastY = t.clientY; acc = 0; moved = false; touchT = Date.now();
         mode = svgEl.contains(e.target) ? 'dial' : null;
-        startT = MS.toNorm(this.p, this.ui.engine.get(this.id));
+        startT = this._start();
         if (mode === 'dial') { node.classList.add('active'); this.ui.hud(this); }
       }, { passive: true });
       node.addEventListener('touchmove', e => {
@@ -173,13 +202,13 @@
         if (e.cancelable) e.preventDefault();
         moved = true;
         if (mode === 'turn') {
-          this.ui.setNorm(this.id, MS.clamp(startT + dx / 200, 0, 1));
+          this._apply(startT + dx / 200);
         } else {
           // Dial: whichever way the finger travelled further this frame
           // counts, so a diagonal thumb doesn't turn the knob twice over.
           const mx = t.clientX - lastX, my = lastY - t.clientY;
           acc += Math.abs(mx) > Math.abs(my) ? mx : my;
-          this.ui.setNorm(this.id, MS.clamp(startT + acc / 180, 0, 1));
+          this._apply(startT + acc / 180);
         }
         lastX = t.clientX; lastY = t.clientY;
         this.ui.hud(this);
@@ -195,13 +224,38 @@
       node.addEventListener('touchcancel', tend);
 
       node.addEventListener('dblclick', () => {
-        this.ui.set(this.id, this.p.def);
+        if (this._linking()) this.ui.setRoute(this.ui.linkMacro, this.id, 0);
+        else this.ui.set(this.id, this.p.def);
       });
       node.addEventListener('wheel', e => {
-        const t = MS.toNorm(this.p, this.ui.engine.get(this.id));
-        this.ui.setNorm(this.id, MS.clamp(t - Math.sign(e.deltaY) * (e.shiftKey ? 0.004 : 0.02), 0, 1));
+        this._apply(this._start() - Math.sign(e.deltaY) * (e.shiftKey ? 0.004 : 0.02));
+        this.ui.hud(this);
+        this.ui.hudOff(700);
         e.preventDefault();
       }, { passive: false });
+    }
+
+    /* While a macro is being linked, turning a knob it can move sets how far
+       the macro moves it (the route's depth, -1…1) instead of the knob's own
+       value; turned back to zero, the link goes. */
+    _linking() { return !!(this.ui.linkMacro && this.dest); }
+    _start() {
+      if (this._linking()) return this.ui.routeAmt(this.ui.linkMacro, this.id);
+      return MS.toNorm(this.p, this.ui.engine.get(this.id));
+    }
+    _apply(t) {
+      if (this._linking()) {
+        const a = MS.clamp(t, -1, 1);
+        // A detent at zero, or a link could never be turned all the way off by hand.
+        this.ui.setRoute(this.ui.linkMacro, this.id, Math.abs(a) < 0.02 ? 0 : a);
+      } else this.ui.setNorm(this.id, MS.clamp(t, 0, 1));
+    }
+    hudText() {
+      if (this._linking()) {
+        const k = this.ui.linkMacro, a = this.ui.routeAmt(k, this.id);
+        return [this.ui.macroName(k) + ' \u2192 ' + this.label, a ? (a > 0 ? '+' : '\u2212') + Math.round(Math.abs(a) * 100) + '%' : 'not linked'];
+      }
+      return [this.labelEl.textContent, this.val.textContent];
     }
 
     refresh() {
@@ -217,11 +271,44 @@
       this.ptr.setAttribute('x1', x1.toFixed(2)); this.ptr.setAttribute('y1', y1.toFixed(2));
       this.ptr.setAttribute('x2', x2.toFixed(2)); this.ptr.setAttribute('y2', y2.toFixed(2));
       this.val.textContent = MS.formatParam(this.p, raw);
+      if (this.dest) this._rings(t, raw);
       const cc = this.ui.midi ? this.ui.midi.ccFor(this.id) : null;
       this.node.classList.toggle('mapped', cc != null);
       if (cc != null) this.node.dataset.cc = 'CC' + cc;
     }
   }
+
+  Knob.prototype._rings = function (t, raw) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const g = this.rings;
+    while (g.firstChild) g.removeChild(g.firstChild);
+    const routes = this.ui.routesTo(this.id);
+    const first = routes.length ? macroOf(routes[0].src) : 0;
+    if (first) this.node.dataset.mc = first; else delete this.node.dataset.mc;
+    let tip = [];
+    routes.slice(0, 2).forEach((r, i) => {
+      const k = macroOf(r.src);
+      const radius = routes.length > 1 ? (i ? 17.4 : 19.4) : 18.8;
+      const end = MS.toNorm(this.p, MS.clamp(modTarget(this.p, raw, r.amt), this.p.min, this.p.max));
+      const a0 = KNOB_START + Math.min(t, end) * KNOB_ARC, a1 = KNOB_START + Math.max(t, end) * KNOB_ARC;
+      if (a1 - a0 > 0.6) {
+        const ring = doc.createElementNS(NS, 'path');
+        ring.setAttribute('class', 'kring mu-mc' + k);
+        ring.setAttribute('d', arcPath(20, 20, radius, a0, a1));
+        g.appendChild(ring);
+      }
+      // Where the macro has it now: its value along the same stretch.
+      const mv = +this.ui.engine.get('macro.' + k) || 0;
+      const now = MS.toNorm(this.p, MS.clamp(modTarget(this.p, raw, r.amt * mv), this.p.min, this.p.max));
+      const [x, y] = polar(20, 20, radius, KNOB_START + now * KNOB_ARC);
+      const dot = doc.createElementNS(NS, 'circle');
+      dot.setAttribute('class', 'kdot mu-mc' + k);
+      dot.setAttribute('cx', x.toFixed(2)); dot.setAttribute('cy', y.toFixed(2)); dot.setAttribute('r', 1.9);
+      g.appendChild(dot);
+    });
+    routes.forEach(r => tip.push(this.ui.macroName(macroOf(r.src)) + ' ' + (r.amt > 0 ? '+' : '\u2212') + Math.round(Math.abs(r.amt) * 100) + '%'));
+    this.node.title = this.label + (tip.length ? '  ·  moved by ' + tip.join(', ') : '') + '  ·  drag to change, double-click to reset';
+  };
 
   /* ── The panel builder ──────────────────────────────────────────────────── */
   class UI {
@@ -259,7 +346,12 @@
     refresh(id) {
       const list = this.controls.get(id);
       if (list) list.forEach(c => c.refresh());
-      if (id && id.startsWith('macro.')) this.refreshMacroRoutes();
+      if (id && id.startsWith('macro.')) this.refreshDests();
+    }
+
+    /** The knobs a macro moves redraw their dots as it turns. */
+    refreshDests() {
+      this.controls.forEach(list => list.forEach(c => { if (c.dest) c.refresh(); }));
     }
 
     refreshAll() {
@@ -284,8 +376,9 @@
         doc.body.appendChild(h);
       }
       clearTimeout(this._hudT);
-      h.firstChild.textContent = k.labelEl.textContent;
-      h.lastChild.textContent = k.val.textContent;
+      const [a, b] = k.hudText ? k.hudText() : [k.labelEl.textContent, k.val.textContent];
+      h.firstChild.textContent = a;
+      h.lastChild.textContent = b;
       const r = k.node.getBoundingClientRect();
       h.style.display = 'flex';
       const w = h.offsetWidth, vw = doc.documentElement.clientWidth;
@@ -1031,10 +1124,150 @@
     }
 
     /* The host draws its own macro bar; it hears about route changes here. */
-    refreshMacroRoutes() { if (this.app.macroRoutes) this.app.macroRoutes(); }
+    refreshMacroRoutes() {
+      this._paintMacroBar();
+      this.refreshDests();
+      if (this.app.macroRoutes) this.app.macroRoutes();
+    }
+
+    /* ── Macro links: the data ─────────────────────────────────────────── */
+    _rows() {
+      const rows = (this.engine.matrix || []).slice(0, MS.MATRIX_SLOTS).map(r => Object.assign({}, r));
+      while (rows.length < MS.MATRIX_SLOTS) rows.push({ src: 'none', dst: 'none', amt: 0, uni: 0, via: 'none' });
+      return rows;
+    }
+    /** Live routes from macros to one parameter, in matrix order. */
+    routesTo(id) {
+      return (this.engine.matrix || []).filter(r => r && r.dst === id && macroOf(r.src) && r.amt);
+    }
+    /** Every live route of macro k. */
+    routesOf(k) {
+      return (this.engine.matrix || []).filter(r => r && r.src === 'm' + k && r.dst && r.dst !== 'none' && r.amt);
+    }
+    routeAmt(k, id) {
+      const r = (this.engine.matrix || []).find(x => x && x.src === 'm' + k && x.dst === id);
+      return r ? +r.amt || 0 : 0;
+    }
+    /** Link macro k to a parameter at depth amt (0 unlinks). One row per pair:
+        a second row for the same pair would add to the first and the ring
+        could not say so. False when all sixteen rows are taken. */
+    setRoute(k, id, amt) {
+      const rows = this._rows(), src = 'm' + k;
+      let i = rows.findIndex(r => r.src === src && r.dst === id);
+      if (!amt) {
+        if (i < 0) return true;
+        rows[i] = { src: 'none', dst: 'none', amt: 0, uni: 0, via: 'none' };
+      } else {
+        if (i < 0) i = rows.findIndex(r => !r.src || r.src === 'none' || !r.dst || r.dst === 'none');
+        if (i < 0) { this._full = true; this._paintMacroBar(); return false; }
+        rows[i] = Object.assign({ uni: 0, via: 'none' }, rows[i], { src, dst: id, amt: Math.round(amt * 100) / 100 });
+      }
+      this._full = false;
+      this.engine.setMatrix(rows);
+      this.refreshMatrix();
+      this.refreshMacroRoutes();
+      this.app.markDirty();
+      return true;
+    }
+    macroName(k) { return (this._macroNames && this._macroNames[k - 1]) || ('Macro ' + k); }
+    setMacroNames(names) {
+      this._macroNames = names || [];
+      (this._mslots || []).forEach((o, i) => { o.knob.querySelector('.mu-klabel').textContent = this.macroName(i + 1); });
+      this._paintMacroBar();
+      this.refreshDests();
+    }
+
+    /** Choose the macro whose links are being made (null: none). */
+    setLink(k) {
+      this.linkMacro = k || null;
+      this._full = false;
+      const host = this._mbar && this._mbar.closest('.msxu');
+      if (host) {
+        host.classList.toggle('mu-linking', !!this.linkMacro);
+        for (let m = 1; m <= MS.MACRO_COUNT; m++) host.classList.toggle('mu-link' + m, this.linkMacro === m);
+      }
+      this._paintMacroBar();
+    }
+
+    /* ── Macro bar ─────────────────────────────────────────────────────────
+       One row of eight small knobs, each in its colour, with what it moves
+       counted under it; tap the count to see the links and make new ones.
+       It replaced each host's own two rows of big knobs (four across) with
+       the routes as grey text, which on a phone filled the screen. */
+    macroBar() {
+      const bar = el('div', 'mbar');
+      const row = el('div', 'mrow');
+      this._mslots = [];
+      for (let k = 1; k <= MS.MACRO_COUNT; k++) {
+        const slot = el('div', 'mslot mc' + k);
+        const knob = this.knob('macro.' + k, { label: this.macroName(k) });
+        const link = el('button', 'mlink');
+        link.type = 'button';
+        link.addEventListener('click', () => this.setLink(this.linkMacro === k ? null : k));
+        slot.appendChild(knob); slot.appendChild(link);
+        row.appendChild(slot);
+        this._mslots.push({ slot, knob, link });
+      }
+      bar.appendChild(row);
+      const det = el('div', 'mdet');
+      det.hidden = true;
+      const head = el('div', 'mdet-head');
+      const title = el('span', 'mdet-title');
+      const done = el('button', 'btn mdet-done', 'Done');
+      done.type = 'button';
+      done.addEventListener('click', () => this.setLink(null));
+      head.appendChild(title); head.appendChild(done);
+      const chips = el('div', 'mdet-chips');
+      const hint = el('div', 'mdet-hint');
+      det.appendChild(head); det.appendChild(chips); det.appendChild(hint);
+      bar.appendChild(det);
+      this._mbar = bar;
+      this._mdet = { det, title, chips, hint };
+      this._paintMacroBar();
+      return bar;
+    }
+
+    _paintMacroBar() {
+      if (!this._mslots) return;
+      const lk = this.linkMacro;
+      this._mslots.forEach((o, i) => {
+        const k = i + 1, n = this.routesOf(k).length;
+        o.link.textContent = lk === k ? 'Linking' : n ? n + (n === 1 ? ' link' : ' links') : '+ Link';
+        o.link.classList.toggle('on', lk === k);
+        o.slot.classList.toggle('idle', !n && lk !== k);
+        o.link.title = n ? this.routesOf(k).map(r => this._dstName(r.dst)).join('\n') : 'Link ' + this.macroName(k) + ' to knobs on the panel';
+      });
+      const d = this._mdet;
+      d.det.hidden = !lk;
+      if (!lk) return;
+      d.det.className = 'mu-mdet mu-mc' + lk;
+      d.title.textContent = this.macroName(lk) + ' moves';
+      d.chips.textContent = '';
+      const routes = this.routesOf(lk);
+      routes.forEach(r => {
+        const c = el('button', 'mchip');
+        c.type = 'button';
+        c.appendChild(el('span', 'mchip-n', this._dstName(r.dst)));
+        c.appendChild(el('span', 'mchip-a', (r.amt > 0 ? '+' : '\u2212') + Math.round(Math.abs(r.amt) * 100) + '%'));
+        c.appendChild(el('span', 'mchip-x', '\u2715'));
+        c.title = 'Unlink ' + this._dstName(r.dst);
+        c.addEventListener('click', () => this.setRoute(lk, r.dst, 0));
+        d.chips.appendChild(c);
+      });
+      if (!routes.length) d.chips.appendChild(el('span', 'mchip-none', 'Nothing yet'));
+      d.hint.textContent = this._full
+        ? 'All ' + MS.MATRIX_SLOTS + ' routes of the matrix are in use: unlink one first.'
+        : 'Turn any lit knob below: how far you turn it is how far ' + this.macroName(lk) +
+          ' moves it. Back to 0%, or tap a link here, unlinks it.';
+    }
+
+    _dstName(id) {
+      const d = (MS.MOD_DESTS || []).find(x => x[0] === id);
+      return d ? d[1] : id;
+    }
 
     /** One panel serves every part: point it at another part's values. */
-    setEngine(engine) { this.engine = engine; this.refreshAll(); }
+    setEngine(engine) { this.engine = engine; if (this.linkMacro) this.setLink(null); this.refreshAll(); }
 
     /* ── On-screen keyboard ───────────────────────────────────────────────── */
     buildKeyboard(host, lowNote, highNote) {
