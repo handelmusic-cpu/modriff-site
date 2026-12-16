@@ -44,11 +44,14 @@ modharp/        mõdHärp: a touch strum instrument (hold a chord, slide across 
                 underneath). One hand-written file with its fonts inlined; the source of truth is this file.
 modsinth/       mõdSïnth: mõdRïff's synth as a small studio. Up to six synths, each a full mõdSïnth (every
                 factory sound, the app's whole knob panel, the roller) or Mega (the first big stacked-saw
-                voice, mega.js); a morph pad, a step sequencer with record, a mixer, Web MIDI.
-                index.html, studio.js and mega.js are hand-written here; engine/ (the app's engine, panel
+                voice, mega.js); a morph pad, a step sequencer that records notes and pad moves, a mixer,
+                Web MIDI, and a load governor that thins voices when the device falls behind.
+                index.html, studio.js and mega.js are hand-written here; levels.js (one trim per sound)
+                is written by modsinth/test/levels.cjs WRITE=1; engine/ (the app's engine, panel
                 and its CSS) is copied from the modriff repo by `build/sync-apps.sh modsinth` (do not edit
                 engine/ by hand).
-                Test: serve the site on 8790, then node modsinth/test/play.test.cjs
+                Test: serve the site on 8790, then node modsinth/test/play.test.cjs; CPU share:
+                modsinth/test/load.cjs
 modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from sounds copied from
                 mõdRïff's CC0 samples (build/modsampler/copy-sounds.py; sounds/SOURCES.csv), record from
                 the mic or the page, load files, chop, a pattern sequencer with songs, effects, WAV
