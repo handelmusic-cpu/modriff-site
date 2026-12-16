@@ -112,11 +112,41 @@ function magnitude(samples, rate, hz) {
     await page.click('[data-speed-step="-1"]');
     s = await page.evaluate(() => state.slowdown);
     check(near(s, 120, 1e-9), '− twice is two octaves slower (÷30 → ÷120)', s);
+    // The speed strip has no ends: drag it right (slower) again and again, far past the
+    // old ÷100,000 end, then flick it left (faster) up past pitch.
+    const strip = await page.locator('#speed-strip').boundingBox();
+    const dragStrip = async (dx, steps = 8, pause = 120) => {
+      const y = strip.y + strip.height / 2;
+      const x = strip.x + strip.width / 2 - dx / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y, { steps });
+      await page.waitForTimeout(pause);
+      await page.mouse.up();
+      return page.evaluate(() => state.slowdown);
+    };
+    s = await dragStrip(64 * 2);
+    check(near(s, 480, 0.01), 'dragging the strip right one ruler-octave length per octave (÷120 → ÷480)', s);
+    for (let i = 0; i < 12; i++) s = await dragStrip(64 * 2, 4, 100);
+    check(s > 1e9, 'and on and on: far past the old ÷100,000 end', s);
+    const label = await page.evaluate(() => $('#rhythm-speed-label').textContent);
+    check(/÷\d+(\.\d)?[KMBT]/.test(label), 'the readout stays short at huge numbers', label);
+    s = await page.evaluate(() => { setSlowdown(4); return state.slowdown; });
+    s = await dragStrip(-64 * 4, 4, 0);
+    await page.waitForTimeout(1500);
+    s = await page.evaluate(() => ({ n: state.slowdown, min: minSlowdown(), label: $('#rhythm-speed-label').textContent, octaves: $('#speed-octaves').textContent }));
+    check(s.n < 1 && near(s.n, s.min, 1e-9) && /above pitch/.test(s.octaves), 'a flick left glides on past pitch and stops at the audible top', s);
     s = await page.evaluate(() => {
-      rhythmSpeed.value = String(sliderOf(45)); rhythmSpeed.dispatchEvent(new Event('input'));
+      $('#speed-strip').focus();
+      setSlowdown(45);
       return state.slowdown;
     });
-    check(near(s, 45, 0.1), 'the slider reaches in-between speeds (÷45, to its 0.1 step)', s);
+    await page.keyboard.press('Home');
+    s = await page.evaluate(() => state.slowdown);
+    check(s === 1, 'Home on the strip goes to pitch', s);
+    await page.keyboard.press('ArrowLeft');
+    s = await page.evaluate(() => state.slowdown);
+    check(near(s, 2 ** (1 / 12), 1e-9), 'arrow keys step a twelfth of an octave', s);
     s = await page.evaluate(() => {
       $('#rate-unit').value = '60'; $('#tempo').value = '110'; $('#tempo').dispatchEvent(new Event('change'));
       return { bpm: cyclesPerSecond() * pulseRates()[state.beatLane] * 60, n: state.slowdown };

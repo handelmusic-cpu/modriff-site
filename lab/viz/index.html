@@ -10,14 +10,14 @@
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon.png">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=lab2">
+  <link rel="stylesheet" href="./styles.css?v=lab3">
   <link rel="stylesheet" href="./mod-viz.css">
-  <script src="./scene-views.js?v=lab2" defer></script>
-  <script src="./mirror-view.js?v=lab2" defer></script>
-  <script src="./pitch-sets.js?v=lab2" defer></script>
-  <script src="./video-export.js?v=lab2" defer></script>
-  <script src="./alignment.js?v=lab2" defer></script>
-  <script src="./app.js?v=lab2" defer></script>
+  <script src="./scene-views.js?v=lab3" defer></script>
+  <script src="./mirror-view.js?v=lab3" defer></script>
+  <script src="./pitch-sets.js?v=lab3" defer></script>
+  <script src="./video-export.js?v=lab3" defer></script>
+  <script src="./alignment.js?v=lab3" defer></script>
+  <script src="./app.js?v=lab3" defer></script>
   <script src="./suite.js" defer></script>
   <script src="./mod-viz.js" defer></script>
 </head>
@@ -145,9 +145,12 @@
             <button type="button" data-slowdown="1" aria-pressed="false">Pitch</button>
           </div>
           <div class="tempo-control rhythm-speed">
-            <label class="visually-hidden" for="rhythm-speed">Speed</label>
-            <input id="rhythm-speed" type="range" min="0" max="500" step="0.1" value="292.1" aria-describedby="rhythm-hz">
-            <div class="speed-endpoints" aria-hidden="true"><span>Slower</span><span>Pitch</span></div>
+            <div class="speed-strip" id="speed-strip" role="slider" tabindex="0" aria-label="Speed" aria-describedby="rhythm-hz"
+              aria-valuemin="-4" aria-valuemax="40" aria-valuenow="-6.91">
+              <canvas id="speed-tape" aria-hidden="true"></canvas>
+              <span class="speed-needle" aria-hidden="true"></span>
+            </div>
+            <div class="speed-endpoints" aria-hidden="true"><span>‹ Slower</span><span>Drag or flick: no end</span><span>Faster ›</span></div>
             <p class="speed-hint" id="rhythm-hz"></p>
           </div>
           <button type="button" class="button audition" id="hear-lane-chord"><span class="icon speaker" aria-hidden="true"></span> Jump to pitch</button>
