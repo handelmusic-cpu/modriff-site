@@ -1,62 +1,10 @@
 "use strict";
 
 const radians = Math.PI / 180;
-const mirrorColors = ["#b46bff", "#2ad4c8", "#ffd23f", "#ff9a3c"];
-const mirrorAxes = ["x", "y", "z"];
-const mirrorBounds = [4.6, 2.3, 1.8];
-let draggedEndpoint;
 
-function limit(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function interpolatePoint(start, end, progress) {
-  return start.map((value, axis) => value + (end[axis] - value) * progress);
-}
-
-function hallMirrors() {
-  return [
-    { a: [-1.68, -1.32, -0.25], b: [-1.55, 1.25, 0.15], tilt: -11 },
-    { a: [1.68, -1.32, -0.25], b: [1.55, 1.25, 0.15], tilt: 11 },
-    { a: [-1.12, -1.02, 0.16], b: [1.12, -1.02, 0.16], tilt: 18 },
-    { a: [-1.12, 1.43, 0.11], b: [1.12, 1.43, 0.11], tilt: -17 },
-  ];
-}
-
-const lens = { enabled: true, folds: 6, angle: 0, panX: 0, panY: 0 };
-const hall = {
-  enabled: false, defaults: hallMirrors, mirrors: hallMirrors(), count: 3, guides: false, selected: 0, revision: 0, images: null,
-};
-
-function activeMirrorRoom() {
-  return hall.enabled ? hall : null;
-}
-
-function reflectionMatrix(mirror) {
-  const [dx, dy, dz] = mirror.b.map((value, axis) => value - mirror.a[axis]);
-  const lengthXY = Math.hypot(dx, dy);
-  const length = Math.hypot(dx, dy, dz);
-  const flatNormal = [-dy / lengthXY, dx / lengthXY, 0];
-  const tiltedNormal = [-dx * dz / (lengthXY * length), -dy * dz / (lengthXY * length), lengthXY / length];
-  const turn = mirror.tilt * radians + Math.atan2(dz, lengthXY);
-  const normal = flatNormal.map((value, axis) => value * Math.cos(turn) + tiltedNormal[axis] * Math.sin(turn));
-  const offset = normal.reduce((sum, value, axis) => sum + value * mirror.a[axis], 0);
-  return normal.map((component, row) => [
-    ...normal.map((other, column) => (row === column ? 1 : 0) - 2 * component * other),
-    2 * offset * component,
-  ]);
-}
-
-function reflectPoint(matrix, [x, y, z]) {
-  return matrix.map(([a, b, c, offset]) => a * x + b * y + c * z + offset);
-}
-
-function hallReflectionPlanes() {
-  if (hall.images?.revision !== hall.revision) {
-    hall.images = { revision: hall.revision, planes: hall.mirrors.slice(0, hall.count).map(reflectionMatrix) };
-  }
-  return hall.images.planes;
-}
+// Off by default: the app opens on the plain scene (the kaleidoscope used to be on at
+// first load, which hid what the rings were doing).
+const lens = { enabled: false, folds: 6, angle: 0, panX: 0, panY: 0 };
 
 const wedgeImage = document.createElement("canvas");
 const wedgeCtx = wedgeImage.getContext("2d");
@@ -113,245 +61,330 @@ function drawKaleidoscope(target, source, seconds) {
   }
 }
 
-// Successive apertures cover the near reflections and share one vanishing point.
-function drawCorridor(target, source, seconds) {
-  const vx = width * (0.50 + 0.045 * Math.sin(state.camera.yaw));
-  const vy = height * (0.47 + 0.04 * Math.sin(state.camera.pitch));
+
+// The mirror room: you and the device stand inside a real room lined with mirrors, as in
+// a fitting room or an infinity room. Every reflection is drawn in 3D: the device seen
+// again through one mirror, through two, through three, each further away along the
+// line of sight, a little darker and greener, with the metal frames where the mirrors
+// meet running off to a vanishing point. It replaced a flat tiling of the stage (each
+// cell the same size, flipped), which looked like wallpaper, not a room: in a real
+// mirror room the reflections recede in perspective and change as you turn your head.
+//   walls 6: walls, floor and ceiling are all mirrors.
+//   walls 4: the four walls only.
+//   walls 2: two facing mirrors, left and right.
+// Dragging turns your view (look) or the device (state.camera, the same turn the plain
+// stage uses, so a device turned in the room stays turned outside it).
+const room = { enabled: false, walls: 6, size: 0.5, drag: "look", view: { yaw: 0, pitch: 0 } };
+const roomFloor = -1.75;
+// How many scene copies one frame can afford, learned from how long the last frames took:
+// four lanes of rings cost almost nothing, 64 lanes of traces cost a lot, and dropping
+// the farthest (and darkest) reflections first is what the eye misses least.
+const roomBudget = { allowed: 24, images: 0, drawn: [], last: 0, far: 0, farMax: 400 };
+
+function roomBox() {
+  const half = 4.5 + 4 * room.size;
+  return { halfX: half, halfZ: half, floor: roomFloor, ceiling: 3.6 };
+}
+
+// The position of a point after `n` reflections between two parallel mirrors at lo and
+// hi: even counts are the room shifted whole, odd ones are flipped across the nearer
+// mirror first.
+function mirrorAxis(value, n, lo, hi) {
+  const span = hi - lo;
+  if (n % 2 === 0) return value + n * span;
+  return n > 0 ? 2 * hi - value + (n - 1) * span : 2 * lo - value + (n + 1) * span;
+}
+
+function roomCamera() {
+  const box = roomBox();
+  const eye = [0, 0.35, -box.halfZ + 1.2];
+  const yaw = room.view.yaw;
+  const pitch = room.view.pitch;
+  const focal = scale * 4.2;
+  const yc = Math.cos(yaw), ys = Math.sin(yaw), pc = Math.cos(pitch), ps = Math.sin(pitch);
+  const toCamera = ([x, y, z]) => {
+    const rx = x - eye[0], ry = y - eye[1], rz = z - eye[2];
+    const cx = rx * yc - rz * ys;
+    const cz0 = rx * ys + rz * yc;
+    return [cx, ry * pc + cz0 * ps, cz0 * pc - ry * ps];
+  };
+  const toScreen = ([x, y, z]) => {
+    const near = Math.max(z, 0.08);
+    const k = focal / near;
+    return { x: width / 2 + x * k, y: height * 0.5 - y * k, depth: z, scale: Math.min(k, scale * 6) };
+  };
+  return { box, eye, focal, toCamera, toScreen };
+}
+
+function deviceTurn() {
+  const yc = Math.cos(state.camera.yaw), ys = Math.sin(state.camera.yaw);
+  const pc = Math.cos(state.camera.pitch), ps = Math.sin(state.camera.pitch);
+  return ([x, y, z]) => {
+    const horizontal = x * yc - z * ys;
+    const depth = x * ys + z * yc;
+    return [horizontal, y * pc + depth * ps, depth * pc - y * ps];
+  };
+}
+
+// Every copy out to `reach` bounces. The nearest are drawn in full 3D; the rest (most of
+// them, and tiny) as a flat picture of the device, which is what lets the room go on
+// to 9–30 reflections instead of stopping at 3.
+const roomImageSets = new Map();
+function roomImages(walls) {
+  if (roomImageSets.has(walls)) return roomImageSets.get(walls);
+  const reach = walls === 2 ? 30 : walls === 4 ? 14 : 9;
+  const images = [];
+  for (let i = -reach; i <= reach; i++) {
+    for (let j = walls === 6 ? -reach : 0; j <= (walls === 6 ? reach : 0); j++) {
+      for (let k = walls === 2 ? 0 : -reach; k <= (walls === 2 ? 0 : reach); k++) {
+        const bounces = Math.abs(i) + Math.abs(j) + Math.abs(k);
+        if (bounces <= reach) images.push({ i, j, k, bounces });
+      }
+    }
+  }
+  roomImageSets.set(walls, images);
+  return images;
+}
+
+// The device seen from your eye, without perspective, drawn once a frame into a small
+// picture: the far copies are this picture, flipped for each mirror and scaled for its
+// distance.
+const roomSprite = document.createElement("canvas");
+const roomSpriteCtx = roomSprite.getContext("2d");
+const roomSpriteSmall = document.createElement("canvas");
+const roomSpriteSmallCtx = roomSpriteSmall.getContext("2d");
+const spriteScale = 26;
+const spriteHalf = 5.2;
+function paintRoomSprite(target, drawScene, turn, revision) {
+  const yc = Math.cos(room.view.yaw), ys = Math.sin(room.view.yaw);
+  const pc = Math.cos(room.view.pitch), ps = Math.sin(room.view.pitch);
+  const size = Math.ceil(2 * spriteHalf * spriteScale);
+  const flat = (point) => {
+    const [x, y, z] = turn(point);
+    const cx = x * yc - z * ys;
+    const cz0 = x * ys + z * yc;
+    const cy = y * pc + cz0 * ps;
+    return { x: size / 2 + cx * spriteScale, y: size / 2 - cy * spriteScale, depth: cz0 * pc - y * ps, scale: spriteScale };
+  };
+  flat.cacheSlot = "room-sprite";
+  flat.cacheRevision = revision;
+  target.clearRect(0, 0, size, size);
   target.save();
-  target.translate(vx, vy);
-  const frame = (factor) => {
-    const x = -vx * factor;
-    const y = -vy * factor;
-    const w = width * factor;
-    const h = height * factor;
-    const rim = target.createLinearGradient(x, y, x + w, y + h);
-    rim.addColorStop(0, "#b58aff");
-    rim.addColorStop(0.52, "#3b4987");
-    rim.addColorStop(1, "#49e7d2");
-    target.strokeStyle = rim;
-    target.strokeRect(x, y, w, h);
-  };
-  for (let depth = 0; depth <= 5; depth++) {
-    const factor = 0.64 ** depth;
-    if (depth) {
-      target.globalAlpha = 0.86;
-      target.fillStyle = "#0b1020";
-      target.fillRect(-vx * factor, -vy * factor, width * factor, height * factor);
-    }
-    target.save();
-    target.scale(depth % 2 ? -factor : factor, factor);
-    target.globalAlpha = 0.84 ** depth;
-    target.drawImage(source, depth % 2 ? vx - width : -vx, -vy, width, height);
-    target.restore();
-    if (depth) {
-      target.globalAlpha = 0.72 ** depth * (0.85 + 0.12 * Math.cos(seconds * 0.5));
-      target.lineWidth = 1.2;
-      frame(factor);
-    }
-  }
+  target.beginPath();
+  target.rect(0, 0, size, size);
+  target.clip();
+  drawScene(flat);
   target.restore();
+  // Kept at one pixel per CSS pixel, with a half-size copy for the small ones: hundreds of
+  // copies resampled from a full retina picture cost a phone more than the 3D ones did.
+  const dpr = target.canvas.width / width;
+  if (roomSprite.width !== size) roomSprite.width = roomSprite.height = size;
+  roomSpriteCtx.clearRect(0, 0, size, size);
+  roomSpriteCtx.drawImage(target.canvas, 0, 0, size * dpr, size * dpr, 0, 0, size, size);
+  const half = Math.ceil(size / 2);
+  if (roomSpriteSmall.width !== half) roomSpriteSmall.width = roomSpriteSmall.height = half;
+  roomSpriteSmallCtx.clearRect(0, 0, half, half);
+  roomSpriteSmallCtx.drawImage(roomSprite, 0, 0, half, half);
+  return size;
 }
 
-function drawMirrorHall(project, drawScene) {
-  const copies = hallReflectionPlanes();
-  for (let index = copies.length - 1; index >= 0; index--) {
-    const matrix = copies[index];
-    const center = project(reflectPoint(matrix, [0, 0, 0]));
-    if (center.depth < -8 || center.x < -width || center.x > 2 * width || center.y < -height || center.y > 2 * height) continue;
-    const reflected = (point) => {
-      const result = project(reflectPoint(matrix, point));
-      const behind = result.depth < -10;
-      return {
-        x: behind ? -width * 4 : result.x,
-        y: behind ? -height * 4 : result.y,
-        depth: result.depth,
-        scale: behind ? 1 : limit(result.scale, 1, scale * 4),
-      };
+// The metal frames where mirrors meet, and their reflections: every edge of every
+// reflected room, out to a few rooms away, fading with distance.
+function drawRoomFrames(target, camera, walls) {
+  const { box, toCamera, toScreen } = camera;
+  const reachX = walls === 2 ? 9 : 5;
+  const reachZ = walls === 2 ? 0 : 5;
+  const reachY = walls === 6 ? 4 : 0;
+  const spanX = 2 * box.halfX, spanZ = 2 * box.halfZ, spanY = box.ceiling - box.floor;
+  const xs = [], zs = [], ys = [];
+  for (let i = -reachX; i <= reachX + 1; i++) xs.push(-box.halfX + i * spanX);
+  for (let k = -reachZ; k <= reachZ + 1; k++) zs.push(-box.halfZ + k * spanZ);
+  for (let j = -reachY; j <= reachY + 1; j++) ys.push(box.floor + j * spanY);
+  const buckets = Array.from({ length: 6 }, () => new Path2D());
+  const segment = (a, b) => {
+    let p = toCamera(a), q = toCamera(b);
+    const near = 0.12;
+    if (p[2] < near && q[2] < near) return;
+    if (p[2] < near || q[2] < near) {
+      const t = (near - p[2]) / (q[2] - p[2]);
+      const cut = p.map((value, axis) => value + (q[axis] - value) * t);
+      if (p[2] < near) p = cut; else q = cut;
+    }
+    const distance = Math.hypot(...p.map((value, axis) => (value + q[axis]) / 2));
+    if (distance > 70) return;
+    const level = Math.min(5, Math.floor(distance / 12));
+    const sp = toScreen(p), sq = toScreen(q);
+    buckets[level].moveTo(sp.x, sp.y);
+    buckets[level].lineTo(sq.x, sq.y);
+  };
+  const zEnds = walls === 2 ? [-box.halfZ, box.halfZ] : [zs[0], zs[zs.length - 1]];
+  const xEnds = [xs[0], xs[xs.length - 1]];
+  const yEnds = walls === 6 ? [ys[0], ys[ys.length - 1]] : [box.floor, box.ceiling];
+  const zCuts = walls === 2 ? zEnds : zs;
+  const yCuts = walls === 6 ? ys : yEnds;
+  // Runs along each axis, split at every room so each piece fades on its own.
+  for (const x of xs) for (const y of yCuts) {
+    for (let n = 0; n + 1 < zCuts.length; n++) segment([x, y, zCuts[n]], [x, y, zCuts[n + 1]]);
+  }
+  for (const z of zCuts) for (const y of yCuts) {
+    for (let n = 0; n + 1 < xs.length; n++) segment([xs[n], y, z], [xs[n + 1], y, z]);
+  }
+  for (const x of xs) for (const z of zCuts) {
+    for (let n = 0; n + 1 < yCuts.length; n++) segment([x, yCuts[n], z], [x, yCuts[n + 1], z]);
+  }
+  buckets.forEach((frames, level) => {
+    target.strokeStyle = `rgba(196, 212, 222, ${0.6 * 0.6 ** level})`;
+    target.lineWidth = level ? 1 : 2.2;
+    target.stroke(frames);
+  });
+}
+
+// Draw the room into the scene layer: the dark glass, the frames, then every visible
+// reflection of the device from the farthest to the nearest, with a sheet of shade laid
+// over everything drawn so far after each bounce count, so a copy seen through n mirrors
+// ends up with 0.86^n of its light. The scene views keep their own geometry caches per
+// copy (cacheSlot), keyed on the room camera too (cacheRevision).
+function drawMirrorRoom(target, drawScene) {
+  const camera = roomCamera();
+  const { box, toCamera, toScreen } = camera;
+  const walls = room.walls;
+  const turn = deviceTurn();
+  const revision = ["room", width, height, room.view.yaw, room.view.pitch, box.halfX, walls].join("/");
+  const spriteSize = paintRoomSprite(target, drawScene, turn, revision);
+  const glass = target.createLinearGradient(0, 0, 0, height);
+  glass.addColorStop(0, "#070a10");
+  glass.addColorStop(0.5, "#0b1016");
+  glass.addColorStop(1, "#05070b");
+  target.fillStyle = glass;
+  target.fillRect(0, 0, width, height);
+
+  const reach = 4.8;
+  const visible = [];
+  for (const image of roomImages(walls)) {
+    const centre = [
+      mirrorAxis(0, image.i, -box.halfX, box.halfX),
+      walls === 6 ? mirrorAxis(0, image.j, box.floor, box.ceiling) : 0,
+      mirrorAxis(0, image.k, -box.halfZ, box.halfZ),
+    ];
+    const seen = toCamera(centre);
+    if (seen[2] < -reach) continue;
+    const margin = reach * camera.focal;
+    if (seen[2] > 0 && (Math.abs(seen[0]) * camera.focal - margin > seen[2] * width / 2
+      || Math.abs(seen[1]) * camera.focal - margin > seen[2] * height / 2)) continue;
+    visible.push({ ...image, seen, distance: Math.hypot(...seen) });
+  }
+  visible.sort((a, b) => a.distance - b.distance);
+  const allowed = Math.round(roomBudget.allowed);
+  const drawn = visible.slice(0, allowed).sort((a, b) => b.bounces - a.bounces || b.distance - a.distance);
+  roomBudget.images = drawn.length;
+  roomBudget.drawn = drawn;
+
+  drawRoomFrames(target, camera, walls);
+  // The far copies, farthest first, as pictures. The sheets of shade laid after each 3D
+  // bounce group dim them too, so their own alpha only carries the bounces beyond that.
+  const deepest = drawn[0]?.bounces ?? 0;
+  const far = visible.slice(drawn.length).filter((image) => image.seen[2] > 0.5).slice(0, Math.round(roomBudget.farMax)).reverse();
+  for (const image of far) {
+    const size = spriteSize * camera.focal / image.seen[2] / spriteScale;
+    if (size < 2) continue;
+    const at = toScreen(image.seen);
+    target.save();
+    target.globalAlpha = Math.min(1, 0.86 ** (image.bounces - deepest));
+    target.translate(at.x, at.y);
+    target.scale(image.i % 2 ? -1 : 1, walls === 6 && image.j % 2 ? -1 : 1);
+    target.drawImage(size < spriteSize / 3 ? roomSpriteSmall : roomSprite, -size / 2, -size / 2, size, size);
+    target.restore();
+  }
+  roomBudget.far = far.length;
+  roomBudget.reach = far.reduce((most, image) => Math.max(most, image.bounces), deepest);
+  let group = deepest;
+  for (const image of drawn) {
+    while (group > image.bounces) {
+      shadeRoom(target);
+      group--;
+    }
+    const place = (point) => {
+      const [x, y, z] = turn(point);
+      return toScreen(toCamera([
+        mirrorAxis(x, image.i, -box.halfX, box.halfX),
+        walls === 6 ? mirrorAxis(y, image.j, box.floor, box.ceiling) : y,
+        mirrorAxis(z, image.k, -box.halfZ, box.halfZ),
+      ]));
     };
-    reflected.cacheSlot = `hall-${index}`;
-    reflected.cacheRevision = hall.revision;
-    ctx.save();
-    ctx.globalAlpha = 0.62;
-    drawScene(reflected);
-    ctx.restore();
+    place.cacheSlot = `room-${image.i}-${image.j}-${image.k}`;
+    place.cacheRevision = revision;
+    target.save();
+    drawScene(place);
+    target.restore();
+  }
+  while (group > 0) {
+    shadeRoom(target);
+    group--;
   }
 }
 
-function drawMirrorGuides(room, project) {
-  if (!room.guides) return;
-  const handles = $("#mirror-handles").children;
-  const place = (handle, point) => {
-    handle.style.left = limit(point.x, 20, width - 20) + "px";
-    handle.style.top = limit(point.y, 20, height - 20) + "px";
-  };
-  room.mirrors.slice(0, room.count).forEach((mirror, index) => {
-    const endpoints = [project(mirror.a), project(mirror.b)];
-    const tint = mirrorColors[index];
-    path(endpoints, tint + "45", index === room.selected ? 7 : 5, stageCtx);
-    path(endpoints, tint, index === room.selected ? 1.5 : 1, stageCtx);
-    endpoints.forEach((point, end) => {
-      place(handles[index * 2 + end], point);
-    });
-  });
-  const center = mirrorMidpoint(room.mirrors[room.selected]);
-  place(handles[room.count * 2], project(center));
+// Called with the time from the start of the room to the stage drawn, and once more
+// through the gap between frames: the 2D canvas defers its drawing (on a phone, to the
+// GPU), so timing only the scene calls saw a fraction of the cost and let 64 lanes of
+// traces run at 300 ms a frame. A slow frame cuts the copies in proportion (at least a
+// fifth); easy ones add half a copy back.
+function learnRoomCost(ms, now = performance.now()) {
+  const gap = now - roomBudget.last;
+  roomBudget.last = now;
+  const between = gap < 120 ? gap : 0;
+  // The gap allows for a phone in Low Power Mode, held to 30 frames a second.
+  const slowest = Math.max(ms, between > 40 ? between : 0);
+  if (slowest > 22) {
+    const cut = Math.min(0.8, Math.max(0.15, 16 / slowest));
+    roomBudget.allowed = Math.max(1, Math.min(roomBudget.allowed, roomBudget.images) * cut);
+    // The far pictures go farthest first: the tiniest are the ones nobody misses.
+    if (roomBudget.far) roomBudget.farMax = Math.max(12, Math.min(roomBudget.farMax, roomBudget.far) * cut);
+  }
+  else if (ms < 12 && between < 36) {
+    roomBudget.allowed = Math.min(140, roomBudget.allowed + 0.5);
+    roomBudget.farMax = Math.min(1200, roomBudget.farMax + 10);
+  }
 }
 
-function mirrorPlanePoint(x, y, z) {
-  const project = projector();
-  const origin = project([0, 0, z]);
-  const axisX = project([1, 0, z]);
-  const axisY = project([0, 1, z]);
-  const u = x - origin.x;
-  const v = y - origin.y;
-  const column = (axis) => {
-    const depth = origin.scale / axis.scale;
-    return [(axis.x - origin.x) * depth - u * (depth - 1), (axis.y - origin.y) * depth - v * (depth - 1)];
-  };
-  const [xx, yx] = column(axisX);
-  const [xy, yy] = column(axisY);
-  const determinant = xx * yy - xy * yx;
-  if (Math.abs(determinant) < scale * scale * 0.035) return null;
-  return [(u * yy - v * xy) / determinant, (v * xx - u * yx) / determinant];
+function shadeRoom(target) {
+  // Mirror glass keeps about 86% of the light and tints it slightly green.
+  target.fillStyle = "rgba(4, 13, 12, 0.14)";
+  target.fillRect(0, 0, width, height);
 }
 
-function mirrorMidpoint(mirror) {
-  return interpolatePoint(mirror.a, mirror.b, 0.5);
-}
-
-function centerLimit(mirror, axis) {
-  const halfSpan = Math.abs(mirror.b[axis] - mirror.a[axis]) / 2;
-  return Math.max(0, mirrorBounds[axis] - halfSpan);
-}
-
-function handlePoint(room, index, end) {
-  const mirror = room.mirrors[index];
-  return end === "center" ? mirrorMidpoint(mirror) : mirror[end];
-}
-
-function moveEndpoint(room, index, end, point) {
-  const mirror = room.mirrors[index];
-  const target = point.map((value, axis) => limit(value, -mirrorBounds[axis], mirrorBounds[axis]));
-  const other = mirror[end === "a" ? "b" : "a"];
-  if (Math.hypot(target[0] - other[0], target[1] - other[1]) < 0.16) return;
-  mirror[end] = target;
-  room.revision++;
+function turnRoomView(dx, dy) {
+  room.view.yaw = mod(room.view.yaw + dx + Math.PI, TAU) - Math.PI;
+  room.view.pitch = Math.min(1.3, Math.max(-1.3, room.view.pitch + dy));
   frameDirty = true;
 }
 
-function moveMirrorCenter(room, index, position) {
-  const mirror = room.mirrors[index];
-  const current = mirrorMidpoint(mirror);
-  const shift = position.map((value, axis) => {
-    const boundary = centerLimit(mirror, axis);
-    return limit(value, -boundary, boundary) - current[axis];
-  });
-  mirror.a = mirror.a.map((value, axis) => value + shift[axis]);
-  mirror.b = mirror.b.map((value, axis) => value + shift[axis]);
-  room.revision++;
-  frameDirty = true;
-}
-
-function moveMirrorHandle(room, index, end, point) {
-  if (end === "center") moveMirrorCenter(room, index, point);
-  else moveEndpoint(room, index, end, point);
-}
-
-function updateMirrorEditor(room) {
-  $("#mirror-select").value = room.selected;
-  const mirror = room.mirrors[room.selected];
-  const center = mirrorMidpoint(mirror);
-  mirrorAxes.forEach((axis, index) => {
-    const slider = $(`#mirror-${axis}`);
-    const boundary = centerLimit(mirror, index);
-    slider.min = -boundary;
-    slider.max = boundary;
-    slider.value = center[index];
-    slider.disabled = boundary < 0.0001;
-    slider.style.setProperty("--fill", (slider.disabled ? 50 : 50 * (1 + center[index] / boundary)) + "%");
-    $(`#mirror-${axis}-value`).textContent = center[index].toFixed(2);
-  });
-  for (const end of ["a", "b"]) {
-    const slider = $(`#mirror-${end}-depth`);
-    const depth = mirror[end][2];
-    slider.value = depth;
-    slider.style.setProperty("--fill", (depth + 1.8) / 3.6 * 100 + "%");
-    $(`#mirror-${end}-value`).textContent = depth.toFixed(2);
-  }
-  const tilt = $("#mirror-tilt");
-  tilt.value = mirror.tilt;
-  tilt.style.setProperty("--fill", (mirror.tilt + 65) / 130 * 100 + "%");
-  $("#mirror-tilt-value").textContent = mirror.tilt + "°";
-  const handles = $("#mirror-handles");
-  const centerHandle = handles.lastElementChild;
-  centerHandle.dataset.mirrorIndex = room.selected;
-  centerHandle.style.setProperty("--mirror-color", mirrorColors[room.selected]);
-  centerHandle.setAttribute("aria-label", `Move all of mirror ${room.selected + 1}. Use the arrow keys or Shift and the arrow keys for depth.`);
-  for (const handle of handles.children) {
-    handle.classList.toggle("selected", Number(handle.dataset.mirrorIndex) === room.selected);
-  }
-}
-
-function createMirrorHandle(index, end) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "mirror-handle";
-  button.dataset.mirrorIndex = index;
-  button.dataset.mirrorEnd = end;
-  button.style.setProperty("--mirror-color", mirrorColors[index]);
-  if (end === "center") {
-    button.classList.add("mirror-center");
-    button.title = "Drag to move the whole mirror";
-    button.textContent = "+";
-  } else {
-    button.setAttribute("aria-label", `Mirror ${index + 1} end ${end.toUpperCase()}. Use the arrow keys to move or Shift and the arrow keys for depth.`);
-    button.textContent = `${index + 1}${end.toUpperCase()}`;
-  }
-  return button;
+// A phone has no Shift key: there the hint names only what a drag does, and the
+// "Drag turns" menu is the switch.
+function roomHint() {
+  const shift = !matchMedia("(pointer: coarse)").matches;
+  return room.drag === "look"
+    ? "Drag to look around" + (shift ? " · Shift turns the device" : "")
+    : "Drag to turn the device" + (shift ? " · Shift looks around" : "");
 }
 
 function syncMirrorControls() {
-  const room = activeMirrorRoom();
-  const active = Boolean(room);
-  $("#mirror-options").hidden = !active;
-  $("#mirror-3d").hidden = !room?.guides;
   $("#kaleido-toggle").setAttribute("aria-pressed", String(lens.enabled));
   $("#lens-options").hidden = !lens.enabled;
-  const editLens = lens.enabled && !room?.guides;
-  $("#scene-hint").textContent = room?.guides ? "Drag handles to edit the unfolded scene" : editLens ? "Drag to move lens" : "Drag to rotate";
-  canvas.setAttribute("aria-label", editLens ? "Move the kaleidoscope lens using the arrow keys. Hold Shift to rotate the scene." : "Rotate the visualization using the arrow keys.");
-  $("#hall-toggle").setAttribute("aria-pressed", String(hall.enabled));
-  $("#view-guide-hall").hidden = room !== hall;
-  $("#view-guide-mirrors").hidden = !active;
-  const handles = $("#mirror-handles");
-  handles.hidden = !room?.guides;
-
-  if (!active) {
-    draggedEndpoint = undefined;
-    handles.replaceChildren();
-    return;
-  }
-  const guides = $("#mirror-guides");
-  guides.textContent = room.guides ? "Finish editing" : "Edit mirrors";
-  guides.dataset.mirrorsHidden = String(!room.guides);
-  $("#mirror-count").value = room.count;
-  const mirrorNames = Array.from({ length: room.count }, (_, index) => new Option(`Mirror ${index + 1}`, index));
-  $("#mirror-select").replaceChildren(...mirrorNames);
-
-  if (handles.children.length !== room.count * 2 + 1) {
-    draggedEndpoint = undefined;
-    const endpoints = Array.from({ length: room.count }, (_, index) =>
-      [createMirrorHandle(index, "a"), createMirrorHandle(index, "b")],
-    ).flat();
-    handles.replaceChildren(...endpoints, createMirrorHandle(room.selected, "center"));
-  }
-  updateMirrorEditor(room);
+  $("#room-toggle").setAttribute("aria-pressed", String(room.enabled));
+  $("#room-options").hidden = !room.enabled;
+  $("#view-guide-room").hidden = !room.enabled;
+  $("#room-drag").value = room.drag;
+  $("#scene-hint").textContent = lens.enabled ? "Drag to move the lens"
+    : room.enabled ? roomHint()
+    : "Drag to rotate";
+  canvas.setAttribute("aria-label", lens.enabled
+    ? "Move the kaleidoscope lens using the arrow keys. Hold Shift to rotate the scene."
+    : "Rotate the visualization using the arrow keys.");
 }
 
 function setupMirrorControls() {
   $("#kaleido-toggle").addEventListener("click", () => {
     lens.enabled = !lens.enabled;
-    hall.guides = false;
     syncMirrorControls();
     frameDirty = true;
   });
@@ -364,119 +397,22 @@ function setupMirrorControls() {
     event.target.style.setProperty("--fill", (lens.angle + 90) / 1.8 + "%");
     frameDirty = true;
   });
-  $("#hall-toggle").addEventListener("click", () => {
-    hall.enabled = !hall.enabled;
-    hall.guides = false;
+  $("#room-toggle").addEventListener("click", () => {
+    room.enabled = !room.enabled;
     syncMirrorControls();
     frameDirty = true;
   });
-  $("#mirror-count").addEventListener("change", (event) => {
-    const room = activeMirrorRoom();
-    room.count = Number(event.currentTarget.value);
-    room.selected = Math.min(room.selected, room.count - 1);
-    room.revision++;
+  $("#room-drag").addEventListener("change", (event) => {
+    room.drag = event.target.value;
     syncMirrorControls();
+  });
+  $("#room-walls").addEventListener("change", (event) => {
+    room.walls = Number(event.target.value);
     frameDirty = true;
   });
-  $("#mirror-guides").addEventListener("click", () => {
-    const room = activeMirrorRoom();
-    room.guides = !room.guides;
-    if (!room.guides) draggedEndpoint = undefined;
-    syncMirrorControls();
+  $("#room-size").addEventListener("input", (event) => {
+    room.size = Number(event.target.value) / 100;
+    event.target.style.setProperty("--fill", (Number(event.target.value) - 20) / 0.6 + "%");
     frameDirty = true;
-  });
-  $("#mirror-reset").addEventListener("click", () => {
-    const room = activeMirrorRoom();
-    room.mirrors = room.defaults();
-    room.revision++;
-    updateMirrorEditor(room);
-    frameDirty = true;
-  });
-  $("#mirror-select").addEventListener("change", (event) => {
-    const room = activeMirrorRoom();
-    room.selected = Number(event.currentTarget.value);
-    updateMirrorEditor(room);
-    frameDirty = true;
-  });
-
-  mirrorAxes.forEach((axis, index) => {
-    $(`#mirror-${axis}`).addEventListener("input", (event) => {
-      const room = activeMirrorRoom();
-      const position = mirrorMidpoint(room.mirrors[room.selected]);
-      position[index] = Number(event.currentTarget.value);
-      moveMirrorCenter(room, room.selected, position);
-      updateMirrorEditor(room);
-    });
-  });
-
-  for (const end of ["a", "b"]) {
-    $(`#mirror-${end}-depth`).addEventListener("input", (event) => {
-      const room = activeMirrorRoom();
-      const point = room.mirrors[room.selected][end];
-      moveEndpoint(room, room.selected, end, [point[0], point[1], Number(event.currentTarget.value)]);
-      updateMirrorEditor(room);
-    });
-  }
-  $("#mirror-tilt").addEventListener("input", (event) => {
-    const room = activeMirrorRoom();
-    room.mirrors[room.selected].tilt = Number(event.currentTarget.value);
-    room.revision++;
-    updateMirrorEditor(room);
-    frameDirty = true;
-  });
-
-  const handles = $("#mirror-handles");
-  const pointer = (event, depth) => {
-    const bounds = viewport.getBoundingClientRect();
-    return mirrorPlanePoint(event.clientX - bounds.left, event.clientY - bounds.top, depth);
-  };
-  handles.addEventListener("pointerdown", (event) => {
-    const handle = event.target.closest(".mirror-handle");
-    if (!handle || event.button !== 0 || draggedEndpoint) return;
-    const room = activeMirrorRoom();
-    const index = Number(handle.dataset.mirrorIndex);
-    const end = handle.dataset.mirrorEnd;
-    const [x, y, z] = handlePoint(room, index, end);
-    const planePoint = pointer(event, z);
-    if (!planePoint && !event.shiftKey) return;
-    draggedEndpoint = { id: event.pointerId, room, index, end, z, startY: event.clientY, changeDepth: event.shiftKey,
-      offsetX: planePoint ? x - planePoint[0] : 0, offsetY: planePoint ? y - planePoint[1] : 0 };
-    room.selected = index;
-    handle.setPointerCapture(event.pointerId);
-    updateMirrorEditor(room);
-    frameDirty = true;
-  });
-  handles.addEventListener("pointermove", (event) => {
-    const room = activeMirrorRoom();
-    if (event.pointerId !== draggedEndpoint?.id || room !== draggedEndpoint.room) return;
-    const { index, end, z, startY, changeDepth, offsetX, offsetY } = draggedEndpoint;
-    const [x, y] = handlePoint(room, index, end);
-    if (changeDepth) {
-      moveMirrorHandle(room, index, end, [x, y, z + (startY - event.clientY) / scale]);
-    } else {
-      const planePoint = pointer(event, z);
-      if (!planePoint) return;
-      moveMirrorHandle(room, index, end, [planePoint[0] + offsetX, planePoint[1] + offsetY, z]);
-    }
-    updateMirrorEditor(room);
-  });
-  handles.addEventListener("lostpointercapture", () => { draggedEndpoint = undefined; });
-
-  const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-  handles.addEventListener("keydown", (event) => {
-    const handle = event.target.closest(".mirror-handle");
-    const direction = directions[event.key];
-    if (!handle || !direction) return;
-    event.preventDefault();
-    const room = activeMirrorRoom();
-    const index = Number(handle.dataset.mirrorIndex);
-    const end = handle.dataset.mirrorEnd;
-    const [x, y, z] = handlePoint(room, index, end);
-    const dx = event.shiftKey ? 0 : direction[0];
-    const dy = event.shiftKey ? 0 : direction[1];
-    const dz = event.shiftKey ? direction[1] || direction[0] : 0;
-    moveMirrorHandle(room, index, end, [x + dx * 0.095, y + dy * 0.095, z + dz * 0.095]);
-    room.selected = index;
-    updateMirrorEditor(room);
   });
 }

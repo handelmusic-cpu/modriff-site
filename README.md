@@ -29,15 +29,10 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.
 viz/            mõdVïz, a music visualization studio: chord frequencies slowed into
-                polyrhythms. Copied from the pulse-lab repo's dist/ by build/sync-apps.sh,
-                plus what build/viz/ adds to make it a suite app (icon, links, handoffs).
-                Do not edit by hand. Test: node build/viz/viz.test.js (see the file).
-                Moving here: pulse-lab is on one Mac, out of reach of the cloud sessions that
-                do the work, so mõdVïz is now hand-written in this repo, in lab/viz/ (mõdRïff's
-                look, speed as pitch ÷ N, a Pulse sound, a mirror room, 64 lanes of up to 1,000
-                pulses). Once it has been tried on a phone it replaces viz/, and the pulse-lab
-                sync (`build/sync-apps.sh viz`, no longer part of `all`) goes away.
-                Tests: VIZ=lab/viz/ node build/viz/viz.test.js; node build/viz/lab.test.js.
+                rhythms you can see and hear. Written in this repo (it was synced from the
+                pulse-lab repo until December 2026; build/viz/ still holds its suite icons and
+                the handoff receiver it was given then). lab/viz/ now forwards here.
+                Tests: node build/viz/viz.test.js; node build/viz/lab.test.js.
 lab/            test versions of the apps, to try on a phone before they go live. noindex,
                 kept out of robots.txt and the sitemap. lab/score/ is mõdScore from whatever
                 branch the Mobile-Notation checkout is on: `build/sync-apps.sh lab-score`.

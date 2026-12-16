@@ -1,4 +1,4 @@
-/* mõdVïz lab (lab/viz/): measures what the lab changes, rather than reading them.
+/* mõdVïz (viz/, once the lab at lab/viz/): measures what the lab changes, rather than reading them.
  *   - it opens on Pulse rings, kaleidoscope and mirror room off, at ÷120;
  *   - speed is pitch ÷ N: presets, the octave − and + and a typed tempo all land on it;
  *   - the Pulse sound is a click per strike when slow (counted) and a pitched pulse wave
@@ -18,7 +18,7 @@ catch (e) { ({ chromium } = require(path.join(process.env.HOME, 'modriff/node_mo
 const http = require('http');
 const fs = require('fs');
 
-const APP = (process.env.VIZ || 'lab/viz/').replace(/\/?$/, '/');
+const APP = (process.env.VIZ || 'viz/').replace(/\/?$/, '/');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
 function serve() {

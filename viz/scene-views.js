@@ -113,7 +113,9 @@ function drawTraces(cycle, project, rates, speed) {
   const geometryKey = [width, height, state.camera.yaw, state.camera.pitch, project.cacheRevision, routeStart, ...counts].join("/");
   let geometry = traceCache.get(slot);
   if (geometry?.key !== geometryKey) {
-    const segments = Math.min(560, Math.max(180, Math.ceil(fastest * period * 24)));
+    // More points for the longer routes lanes up to 1,000 pulses make (it was 560), but
+    // bounded: a thick stroke of 4,000 points took 200 ms a frame.
+    const segments = Math.min(1500, Math.max(180, Math.ceil(fastest * period * 24)));
     geometry = {
       key: geometryKey,
       route: Array.from({ length: segments + 1 }, (_, i) => project(sweep(routeStart + period * i / segments))),
@@ -132,10 +134,13 @@ function drawTraces(cycle, project, rates, speed) {
   spectrum.addColorStop(0.32, "#85a2ff");
   spectrum.addColorStop(0.63, "#cc81ff");
   spectrum.addColorStop(1, "#ffa3c2");
-  ctx.save();
-  ctx.globalAlpha *= 0.12 + 0.11 * (1 - motion);
-  path(guide, spectrum, Math.max(4, scale * 0.13));
-  ctx.restore();
+  // The soft wide glow under the route: only for routes short enough to afford it.
+  if (guide.length <= 600) {
+    ctx.save();
+    ctx.globalAlpha *= 0.12 + 0.11 * (1 - motion);
+    path(guide, spectrum, Math.max(4, scale * 0.13));
+    ctx.restore();
+  }
   path(guide, spectrum, Math.max(1.15, scale * 0.022));
 
   const trailLength = Math.min(period * (1 - 0.28 * motion), (3.1 + 3 * (1 - motion)) / fastest);

@@ -36,17 +36,22 @@ const viewport = $("#viewport");
 const stageCtx = canvas.getContext("2d", { alpha: false });
 const sceneLayer = document.createElement("canvas");
 const ctx = sceneLayer.getContext("2d");
-const hallLayer = document.createElement("canvas");
-const hallCtx = hallLayer.getContext("2d");
 const pulseMap = $(".pulse-map");
 const laneCount = $("#lane-count");
 const lanePulses = $("#lane-pulses");
-const maxLanes = 30;
+// Up to 64 lanes of up to 1,000 pulses each (it was 30 lanes of 64: room for long
+// cycles like 999:1000 and for wide ladders, which is what a study of near-unisons needs).
+const maxLanes = 64;
+const maxPulses = 1000;
+// Above this many pulses a lane's grid row is drawn as a fine comb in CSS, not one
+// element per pulse: 64 lanes of 1,000 marks would be 64,000 elements.
+const gridMarkLimit = 128;
 const laneNames = Array.from({ length: maxLanes }, (_, lane) => String(lane + 1));
 const laneSettings = [3, 2, 5, 7, 11, ...Array.from({ length: maxLanes - 5 }, (_, index) => index + 12)];
 const tracks = [];
 const laneDegrees = [];
-const rhythmSpeed = $("#rhythm-speed");
+const speedStrip = $("#speed-strip");
+const speedTape = $("#speed-tape");
 const cradleGuide = "A flash as a ball passes through the middle of its swing marks a strike. Watch for different colors flashing together. Faster swings travel a shorter arc. The colored trail shows the arc swept by each ball.";
 const sceneGuides = {
   interference: {
@@ -112,12 +117,18 @@ const state = {
   frequency: null,
   shownWindow: -1,
   ratio: [3, 2],
-  beatHz: Number(tempo.value) / 60,
   beatLane: 0,
-  rhythmSpeed: 0,
-  view: "traces",
-  camera: { ...viewCameras.traces },
-  soundMode: "notes",
+  // How far below pitch it plays: every lane runs at its pitch divided by this. One number
+  // for the whole range, so ÷60 means the same thing for every chord, and halving it is
+  // one octave closer to pitch. (It replaced a tempo plus a ÷1,000/÷100/÷10 multiplier:
+  // the useful range fell between those steps.)
+  slowdown: 120,
+  view: "rings",
+  camera: { ...viewCameras.rings },
+  // "pulse": a click per strike that becomes a pulse wave at pitch (the default: you hear
+  // the rhythm turn into the chord); "rates": a tap per strike, crossfading to a sine at
+  // pitch; "notes": each strike plays its note of the pitch set.
+  soundMode: "pulse",
   rhythmNotes: [],
   playing: false,
   sound: false,
@@ -138,19 +149,28 @@ const audioPhases = [];
 const voices = new Set();
 const mod = (x, n) => ((x % n) + n) % n;
 const clock = () => performance.now() / 1000;
+// var, not const: formatRhythmTime (far above) may run before a const here is set.
+var compactNumber = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const frequencyMode = () => state.mode === "frequency";
 const pulseRates = () => frequencyMode()
   ? state.frequency.notes.map((note) => note[state.tuning] / state.frequency.referenceHz)
   : state.ratio;
-const tempoRate = () => state.beatHz / pulseRates()[state.beatLane];
 const pitchRate = () => frequencyMode() ? state.frequency.referenceHz : fullPitch(pitchOf(pitchRoot.value)) / Math.min(...state.ratio);
-const rhythmAtPitch = () => state.rhythmSpeed === Number(rhythmSpeed.max);
-const speedMultiplier = () => state.rhythmSpeed < 0
-  ? 10 ** (state.rhythmSpeed / 100)
-  : (pitchRate() / tempoRate()) ** (state.rhythmSpeed / 300);
+const rhythmAtPitch = () => state.slowdown <= 1;
+// Speed positions are log-scaled, 100 steps a decade, with pitch at 500 (the old range
+// slider's right end). The speed strip has no ends, so a position can be anything from
+// a trillion times slower than pitch to the top of the audible range above it.
+const speedSteps = 100;
+const speedTop = 500;
+const slowdownOf = (value) => 10 ** ((speedTop - value) / speedSteps);
+const sliderOf = (slowdown) => speedTop - Math.log10(slowdown) * speedSteps;
+const maxSlowdown = 1e12;
+// Above pitch the strip stops where speeding up stops changing anything: the highest lane
+// reaches the 4 kHz ceiling in cyclesPerSecond.
+const minSlowdown = () => Math.min(1, Math.max(1 / 16, pitchRate() * Math.max(...pulseRates()) / 4000));
 const cyclesPerSecond = () => {
   const rates = pulseRates();
-  return Math.min(tempoRate() * speedMultiplier(), 4000 / Math.max(...rates));
+  return Math.min(pitchRate() / state.slowdown, 4000 / Math.max(...rates));
 };
 const speedGlide = 0.04;
 const elapsedFromAnchor = (now) => Math.max(0, now - state.anchorTime);
@@ -223,8 +243,16 @@ function formatRhythmTime(seconds) {
     const remaining = whole % 60;
     return `${minutes}m${remaining ? ` ${remaining}s` : ""}`;
   }
-  const remaining = minutes % 60;
-  return `${Math.floor(minutes / 60)}h${remaining ? ` ${remaining}m` : ""}`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    const remaining = minutes % 60;
+    return `${hours}h${remaining ? ` ${remaining}m` : ""}`;
+  }
+  // The speed strip goes on to a trillion times slower than pitch: days, then years.
+  const days = seconds / 86400;
+  if (days < 730) return `${Math.floor(days)}d${hours % 24 ? ` ${hours % 24}h` : ""}`;
+  const years = days / 365.25;
+  return `${years < 1e4 ? Math.round(years).toLocaleString("en") : compactNumber.format(years)} years`;
 }
 
 function formatHz(hertz) {
@@ -388,6 +416,12 @@ function renderRhythmGrid() {
   tracks.forEach((track, lane) => {
     const count = state.ratio[lane];
     track.litMark = undefined;
+    track.classList.toggle("comb", count > gridMarkLimit);
+    track.style.setProperty("--pulses", count);
+    if (count > gridMarkLimit) {
+      track.replaceChildren();
+      return;
+    }
     track.replaceChildren(...Array.from({ length: count }, (_, pulse) => {
       const mark = document.createElement("span");
       mark.className = "pulse-mark";
@@ -440,6 +474,7 @@ function syncPulseAudio(cycle) {
       targetRate: cyclesPerSecond(),
       ratios: pulseRates(),
       pitchNotes: strikePitches(),
+      pulse: state.soundMode === "pulse",
       addOvertones: true,
     });
   }
@@ -449,7 +484,7 @@ function syncPulseAudio(cycle) {
 async function preparePulseAudio() {
   if (!audio.audioWorklet || !window.AudioWorkletNode) return false;
   if (!loadingFrequencyAudio) {
-    loadingFrequencyAudio = audio.audioWorklet.addModule("./pulse-processor.js?v=riff").then(() => {
+    loadingFrequencyAudio = audio.audioWorklet.addModule("./pulse-processor.js?v=r2").then(() => {
       frequencyNode = new AudioWorkletNode(audio, "continuous-pulses", {
         numberOfInputs: 0,
         outputChannelCount: [2],
@@ -583,12 +618,17 @@ document.addEventListener("keydown", (event) => {
 });
 sound.addEventListener("click", toggleSound);
 $("#audition").addEventListener("click", auditionFrequencyChord);
+const soundModeHints = {
+  pulse: "Each strike is a click. Speed up and the clicks run together into a buzz, then a tone: the rhythm becomes the chord.",
+  rates: "Each strike is a soft tap. Near pitch the taps fade into pure sine tones.",
+  notes: "Each strike plays its note of the pitch set, so slow rhythms sound like an arpeggio.",
+};
 function setRhythmSoundMode(mode) {
   if (state.soundMode === mode) return;
   state.soundMode = mode;
   $$("[data-sound-mode]").forEach((option) => option.setAttribute("aria-pressed", String(option.dataset.soundMode === mode)));
-  const useNotes = mode === "notes";
-  $("#sound-source-hint").textContent = useNotes ? "Each slower strike plays an assigned note from this set." : "Each slower strike plays a short tap.";
+  $("#sound-source-hint").textContent = soundModeHints[mode];
+  updateRhythmReadout();
   updateVoicing();
 }
 
@@ -596,8 +636,7 @@ for (const button of $$("[data-sound-mode]")) {
   button.addEventListener("click", () => setRhythmSoundMode(button.dataset.soundMode));
 }
 $("#hear-lane-chord").addEventListener("click", () => {
-  rhythmSpeed.value = rhythmSpeed.max;
-  updateRhythmSpeed();
+  setSlowdown(1);
   const wasPlaying = state.playing;
   if (!wasPlaying) togglePlay();
   if (!state.sound && (wasPlaying || soundRequested === false)) {
@@ -643,43 +682,185 @@ $("#restart").addEventListener("click", () => {
 $("#camera-reset").addEventListener("click", () => {
   state.camera = { ...(viewCameras[state.view] ?? defaultCamera) };
   lens.panX = lens.panY = 0;
+  room.view = { yaw: 0, pitch: 0 };
   frameDirty = true;
 });
+function slowdownText(slowdown, compact = false) {
+  if (Math.abs(slowdown - 1) < 1e-9) return "Pitch";
+  if (slowdown < 1) return "×" + Number((1 / slowdown).toPrecision(3));
+  if (compact || slowdown >= 1e7) return "÷" + compactNumber.format(slowdown);
+  const digits = slowdown < 10 ? 2 : slowdown < 100 ? 1 : 0;
+  return "÷" + slowdown.toLocaleString("en", { maximumFractionDigits: digits });
+}
+
 function updateRhythmSpeedLabels() {
-  const multiplier = speedMultiplier();
-  const slower = multiplier < 1;
-  const factor = slower ? 1 / multiplier : multiplier;
-  const label = factor.toLocaleString("en", { maximumFractionDigits: factor < 10 ? 2 : factor < 100 ? 1 : 0 });
+  const slowdown = state.slowdown;
   const rate = cyclesPerSecond();
-  const direction = slower ? "slower" : "faster";
-  $("#rhythm-speed-label").textContent = multiplier === 1 ? "1× tempo" : `${label}× ${direction}`;
-  rhythmSpeed.setAttribute("aria-valuetext", multiplier === 1 ? "Normal tempo" : `${label} times ${direction}`);
-  rhythmSpeed.style.setProperty("--fill", (state.rhythmSpeed + 300) / 6 + "%");
-  $$("[data-rhythm-speed]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.rhythmSpeed) === state.rhythmSpeed));
+  const octaves = Math.log2(slowdown);
+  const octaveText = Math.abs(octaves).toLocaleString("en", { maximumFractionDigits: 1 });
+  $("#rhythm-speed-label").textContent = slowdownText(slowdown);
+  $("#speed-octaves").textContent = Math.abs(octaves) < 0.05 ? "at pitch"
+    : `${octaveText} octaves ${octaves > 0 ? "below" : "above"} pitch`;
+  speedStrip.setAttribute("aria-valuenow", (-octaves).toFixed(2));
+  speedStrip.setAttribute("aria-valuetext", Math.abs(octaves) < 0.05 ? "At pitch"
+    : octaves < 0 ? `${octaveText} octaves above pitch` : `Pitch divided by ${Math.round(slowdown).toLocaleString("en")}`);
+  drawSpeedTape();
+  $$("[data-slowdown]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(Math.abs(Number(button.dataset.slowdown) / slowdown - 1) < 0.002));
   });
   const rates = pulseRates();
   const low = Math.min(...rates) * rate;
   const high = Math.max(...rates) * rate;
   $("#grid-duration").textContent = "CYCLE · " + formatRhythmTime(1 / rate);
-  $("#rhythm-hz").textContent = low === high ? `${formatHz(low)} Hz` : `${formatHz(low)}–${formatHz(high)} Hz across lanes`;
+  // Below a hundredth of a hertz the Hz figures read 0.000; a time between strikes says more.
+  $("#rhythm-hz").textContent = high < 0.01
+    ? (low === high ? `a strike every ${formatRhythmTime(1 / low)}` : `a strike every ${formatRhythmTime(1 / high)} to ${formatRhythmTime(1 / low)} across lanes`)
+    : low === high ? `${formatHz(low)} Hz` : `${formatHz(low)}–${formatHz(high)} Hz across lanes`;
   $("#harmonic-hint").textContent = "At pitch, each lane sounds at its own pulse rate.";
   showRate();
   if (frequencyMode() && state.shownWindow !== -1) updateFrequencyLabels(true);
   else if (!frequencyMode()) updateRhythmReadout(rate);
 }
 
-function updateRhythmSpeed() {
-  stopSweep();
-  glideSpeed(() => { state.rhythmSpeed = Number(rhythmSpeed.value); });
+function setSlowdown(slowdown, { keepSweep = false } = {}) {
+  if (!keepSweep) stopSweep();
+  const value = Math.max(minSlowdown(), Math.min(maxSlowdown, slowdown));
+  glideSpeed(() => { state.slowdown = value; });
   if (rhythmAtPitch()) cancelVoices();
   updateRhythmSpeedLabels();
+  return value;
 }
-rhythmSpeed.addEventListener("input", updateRhythmSpeed);
-for (const button of $$("[data-rhythm-speed]")) {
+
+// The speed strip: an endless ruler of octaves under a fixed needle, slower to the left,
+// faster to the right. It replaced a range slider that stopped at ÷100,000 and at pitch;
+// a ruler can be dragged (and flung) as far as you like, because it is the ruler that
+// moves. Dragging it left brings faster speeds under the needle, as on any ruler picker.
+const tapeOctave = 64;
+const speedFling = { velocity: 0, frame: 0, last: 0 };
+
+function drawSpeedTape() {
+  const w = speedTape.clientWidth, h = speedTape.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (speedTape.width !== Math.round(w * dpr) || speedTape.height !== Math.round(h * dpr)) {
+    speedTape.width = Math.round(w * dpr);
+    speedTape.height = Math.round(h * dpr);
+  }
+  const tape = speedTape.getContext("2d");
+  tape.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tape.clearRect(0, 0, w, h);
+  const style = getComputedStyle(speedStrip);
+  const ink = style.color;
+  const current = Math.log2(state.slowdown);
+  const centre = w / 2;
+  const xOf = (octave) => centre - (octave - current) * tapeOctave;
+  const lowest = Math.log2(minSlowdown()), highest = Math.log2(maxSlowdown);
+  // Shade what lies past the ends (above the audible top, or past a trillion).
+  tape.fillStyle = "rgba(0, 0, 0, 0.28)";
+  if (xOf(lowest) < w) tape.fillRect(Math.max(0, xOf(lowest)), 0, w, h);
+  if (xOf(highest) > 0) tape.fillRect(0, 0, Math.min(w, xOf(highest)), h);
+  const reach = w / 2 / tapeOctave + 1;
+  tape.font = "600 10.5px system-ui, sans-serif";
+  tape.textAlign = "center";
+  tape.textBaseline = "top";
+  for (let quarter = Math.floor((current - reach) * 4); quarter <= Math.ceil((current + reach) * 4); quarter++) {
+    const octave = quarter / 4;
+    if (octave < lowest - 1e-9 || octave > highest + 1e-9) continue;
+    const x = Math.round(xOf(octave)) + 0.5;
+    const whole = quarter % 4 === 0;
+    tape.strokeStyle = ink;
+    tape.globalAlpha = whole ? 0.75 : 0.32;
+    tape.beginPath();
+    tape.moveTo(x, h);
+    tape.lineTo(x, h - (whole ? 15 : 8));
+    tape.stroke();
+    if (whole) {
+      tape.globalAlpha = octave === 0 ? 1 : 0.8;
+      tape.fillStyle = octave === 0 ? style.getPropertyValue("--accent") || ink : ink;
+      tape.fillText(slowdownText(2 ** octave, true), x, 7);
+    }
+  }
+  tape.globalAlpha = 1;
+}
+
+function moveSpeedBy(octaves) {
+  const before = state.slowdown;
+  const after = setSlowdown(before * 2 ** octaves);
+  return after !== before * 2 ** octaves;
+}
+
+function stopSpeedFling() {
+  cancelAnimationFrame(speedFling.frame);
+  speedFling.velocity = 0;
+}
+
+let speedDrag;
+speedStrip.addEventListener("pointerdown", (event) => {
+  if (speedDrag || event.button !== 0) return;
+  stopSpeedFling();
+  speedDrag = { id: event.pointerId, x: event.clientX, t: event.timeStamp, velocity: 0 };
+  speedStrip.setPointerCapture(event.pointerId);
+  speedStrip.classList.add("dragging");
+});
+speedStrip.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== speedDrag?.id) return;
+  const dx = event.clientX - speedDrag.x;
+  const dt = Math.max(1, event.timeStamp - speedDrag.t);
+  speedDrag.velocity = speedDrag.velocity * 0.6 + (dx / dt) * 0.4;
+  speedDrag.x = event.clientX;
+  speedDrag.t = event.timeStamp;
+  if (dx) moveSpeedBy(dx / tapeOctave);
+});
+speedStrip.addEventListener("lostpointercapture", (event) => {
+  if (event.pointerId !== speedDrag?.id) return;
+  const idle = event.timeStamp - speedDrag.t;
+  const velocity = idle < 80 ? speedDrag.velocity : 0;
+  speedDrag = undefined;
+  speedStrip.classList.remove("dragging");
+  // A flick keeps the ruler running and slows it like friction (about a second).
+  if (Math.abs(velocity) < 0.15) return;
+  speedFling.velocity = velocity;
+  speedFling.last = performance.now();
+  const glide = (now) => {
+    const dt = Math.min(50, now - speedFling.last);
+    speedFling.last = now;
+    const stopped = moveSpeedBy(speedFling.velocity * dt / tapeOctave);
+    speedFling.velocity *= Math.exp(-dt / 320);
+    if (!stopped && Math.abs(speedFling.velocity) > 0.02) speedFling.frame = requestAnimationFrame(glide);
+  };
+  speedFling.frame = requestAnimationFrame(glide);
+});
+speedStrip.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  stopSpeedFling();
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  moveSpeedBy(-delta * (event.deltaMode === 1 ? 16 : 1) / tapeOctave);
+}, { passive: false });
+speedStrip.addEventListener("keydown", (event) => {
+  const step = { ArrowRight: -1 / 12, ArrowUp: -1 / 12, ArrowLeft: 1 / 12, ArrowDown: 1 / 12, PageUp: -1, PageDown: 1 }[event.key];
+  if (event.key === "Home") {
+    event.preventDefault();
+    stopSpeedFling();
+    setSlowdown(1);
+    return;
+  }
+  if (step === undefined) return;
+  event.preventDefault();
+  stopSpeedFling();
+  moveSpeedBy(step);
+});
+new ResizeObserver(drawSpeedTape).observe(speedTape);
+for (const button of $$("[data-slowdown]")) {
   button.addEventListener("click", () => {
-    rhythmSpeed.value = button.dataset.rhythmSpeed;
-    updateRhythmSpeed();
+    stopSpeedFling();
+    setSlowdown(Number(button.dataset.slowdown));
+  });
+}
+// − and + move one octave: half or twice as fast.
+for (const button of $$("[data-speed-step]")) {
+  button.addEventListener("click", () => {
+    stopSpeedFling();
+    setSlowdown(state.slowdown * 2 ** -Number(button.dataset.speedStep));
   });
 }
 
@@ -709,21 +890,15 @@ function updatePatternControls() {
 tempo.addEventListener("change", () => {
   const value = tempo.valueAsNumber;
   if (Number.isFinite(value) && value > 0) {
-    stopSweep();
-    glideSpeed(() => {
-      state.beatHz = Math.max(0.000001, Math.min(4000 * pulseRates()[state.beatLane] / Math.max(...pulseRates()), value / Number(rateUnit.value)));
-      state.rhythmSpeed = 0;
-      rhythmSpeed.value = "0";
-    });
-    updateRhythmSpeedLabels();
+    // A typed rate is the same control seen another way: the slowdown that puts the
+    // reference lane at that rate.
+    setSlowdown(pitchRate() * pulseRates()[state.beatLane] / (value / Number(rateUnit.value)));
   }
   tempo.value = Number((cyclesPerSecond() * pulseRates()[state.beatLane] * Number(rateUnit.value)).toPrecision(7));
 });
 rateUnit.addEventListener("change", updateRhythmSpeedLabels);
 beatLane.addEventListener("change", () => {
-  const rate = tempoRate();
   state.beatLane = Number(beatLane.value);
-  state.beatHz = rate * pulseRates()[state.beatLane];
   showRate();
 });
 
@@ -744,7 +919,7 @@ function buildRhythmLanes() {
     const input = document.createElement("input");
     input.type = "number";
     input.min = 1;
-    input.max = 64;
+    input.max = maxPulses;
     input.inputMode = "numeric";
     input.value = count;
     input.setAttribute("aria-label", `Lane ${laneNames[lane]} pulses per cycle`);
@@ -815,6 +990,7 @@ function updateRhythm(cycle = frequencyMode() ? 0 : Math.floor(position())) {
   }
   updateStrikeNotes();
   renderRhythmGrid();
+  syncQuickBar();
   if (!frequencyMode()) {
     updatePatternControls();
     updateTraceSelectors();
@@ -823,6 +999,30 @@ function updateRhythm(cycle = frequencyMode() ? 0 : Math.floor(position())) {
 }
 
 laneCount.addEventListener("change", () => updateRhythm());
+// The quick bar under the stage: the controls people look for first, without opening a
+// tab. The lane count used to live only in the Pattern tab, after switching to Pulse
+// counts and below the ratio presets, and took an owner "forever" to find.
+function stepLanes(step) {
+  laneCount.value = String(Math.max(1, Math.min(Number(laneCount.max), state.ratio.length + step)));
+  updateRhythm();
+}
+$("#quick-lanes-down").addEventListener("click", () => stepLanes(-1));
+$("#quick-lanes-up").addEventListener("click", () => stepLanes(1));
+const quickChord = $("#quick-chord");
+quickChord.addEventListener("change", () => {
+  chordType.value = quickChord.value;
+  chordType.dispatchEvent(new Event("change"));
+});
+chordType.addEventListener("change", () => { quickChord.value = chordType.value; });
+function syncQuickBar() {
+  $("#quick-lane-count").textContent = String(state.ratio.length);
+  $("#quick-lanes-down").disabled = state.ratio.length <= 1;
+  $("#quick-lanes-up").disabled = state.ratio.length >= Number(laneCount.max);
+  if (quickChord.options.length !== chordType.options.length) {
+    quickChord.replaceChildren(...[...chordType.children].map((child) => child.cloneNode(true)));
+  }
+  quickChord.value = chordType.value;
+}
 for (const button of $$("[data-ratio]")) {
   button.addEventListener("click", () => {
     const pair = button.dataset.ratio.split(":").map(Number);
@@ -894,8 +1094,6 @@ for (const button of $$("[data-pattern]")) {
     $("#sequence-message").hidden = true;
     $(".pulse-editor").open = false;
     stopSweep();
-    rhythmSpeed.value = "0";
-    state.rhythmSpeed = 0;
     setView(button.dataset.pattern);
     updateRhythm(0);
   });
@@ -907,9 +1105,9 @@ $("#sequential").addEventListener("submit", (event) => {
   const step = $("#sequence-step").valueAsNumber;
   const total = state.ratio.length;
   const message = $("#sequence-message");
-  if (first + (total - 1) * step > 64) {
+  if (first + (total - 1) * step > maxPulses) {
     message.hidden = false;
-    message.textContent = "The final lane would exceed 64 pulses. Lower the start or step.";
+    message.textContent = `The final lane would exceed ${maxPulses.toLocaleString("en")} pulses. Lower the start or step.`;
     return;
   }
   message.hidden = true;
@@ -956,6 +1154,7 @@ function updateVoicing() {
   frequencyNode?.port.postMessage({
     type: "voicing",
     pitchNotes: strikePitches(),
+    pulse: state.soundMode === "pulse",
   });
 }
 
@@ -983,6 +1182,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && simulator.classList.contains("is-expanded")) fallbackExpand();
 });
 
+function turnInRoom(dx, dy, shift) {
+  if ((room.drag === "look") !== shift) turnRoomView(-dx * 0.6, -dy * 0.6);
+  else rotate(dx, dy);
+}
+
 function rotate(dx, dy) {
   state.camera.yaw = mod(state.camera.yaw + dx + Math.PI, TAU) - Math.PI;
   state.camera.pitch = Math.min(1.54, Math.max(-1.54, state.camera.pitch + dy));
@@ -1004,7 +1208,8 @@ canvas.addEventListener("pointermove", (event) => {
   if (event.pointerId !== drag?.id) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
-  if (lens.enabled && !hall.guides && !event.shiftKey) moveLens(dx / width * 1.6, -dy / height * 1.6);
+  if (lens.enabled && !event.shiftKey) moveLens(dx / width * 1.6, -dy / height * 1.6);
+  else if (room.enabled) turnInRoom(dx * 0.009, dy * 0.009, event.shiftKey && !lens.enabled);
   else rotate(dx * 0.009, dy * 0.009);
   drag.x = event.clientX;
   drag.y = event.clientY;
@@ -1017,7 +1222,8 @@ canvas.addEventListener("keydown", (event) => {
   const delta = { ArrowLeft: [-0.11, 0], ArrowRight: [0.11, 0], ArrowUp: [0, -0.11], ArrowDown: [0, 0.11] }[event.key];
   if (!delta) return;
   event.preventDefault();
-  if (lens.enabled && !hall.guides && !event.shiftKey) moveLens(delta[0], -delta[1]);
+  if (lens.enabled && !event.shiftKey) moveLens(delta[0], -delta[1]);
+  else if (room.enabled) turnInRoom(...delta, event.shiftKey && !lens.enabled);
   else rotate(...delta);
 });
 
@@ -1036,11 +1242,11 @@ function resize() {
   height = bounds.height;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  for (const layer of [sceneLayer, hallLayer]) {
+  for (const layer of [sceneLayer]) {
     layer.width = canvas.width;
     layer.height = canvas.height;
   }
-  for (const context of [ctx, hallCtx, stageCtx]) context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const context of [ctx, stageCtx]) context.setTransform(dpr, 0, 0, dpr, 0, 0);
   scale = Math.min(width / 8.2, height / 4.75);
   renderFrame();
 }
@@ -1404,22 +1610,21 @@ function renderFrame(now = clock()) {
     renderAlignment(cycle);
   }
 
-  const project = projector();
-  drawBackdrop(project);
   const seconds = performanceSeconds(now);
-  ctx.clearRect(0, 0, width, height);
-  if (hall.enabled) drawMirrorHall(project, (reflection) => drawCurrentScene(cycle, reflection, rates, rate, now));
-  drawCurrentScene(cycle, project, rates, rate, now);
-  let source = sceneLayer;
-  if (hall.enabled) {
-    hallCtx.clearRect(0, 0, width, height);
-    drawCorridor(hallCtx, source, seconds);
-    source = hallLayer;
+  const roomStart = performance.now();
+  if (room.enabled) drawMirrorRoom(ctx, (project) => drawCurrentScene(cycle, project, rates, rate, now));
+  else {
+    const project = projector();
+    drawBackdrop(project);
+    ctx.clearRect(0, 0, width, height);
+    drawCurrentScene(cycle, project, rates, rate, now);
   }
-  if (lens.enabled && !hall.guides) drawKaleidoscope(stageCtx, source, seconds);
-  else stageCtx.drawImage(source, 0, 0, width, height);
+  if (lens.enabled) drawKaleidoscope(stageCtx, sceneLayer, seconds);
+  else stageCtx.drawImage(sceneLayer, 0, 0, width, height);
+  if (room.enabled) {
+    learnRoomCost(performance.now() - roomStart);
+  }
   videoExport.paint();
-  if (hall.enabled) drawMirrorGuides(hall, project);
 }
 
 // Track elapsed playing time independently of the changing musical tempo.
@@ -1439,10 +1644,13 @@ function stopSweep() {
   speedSweep.duration = 0;
   $("#speed-sweep").value = "0";
 }
+// A sweep glides from where the slider is (or ÷1,000 if that is nearer pitch) up to pitch
+// and back.
+const sweepTop = () => speedTop;
 function alignSweep(sweep) {
-  const value = Number(rhythmSpeed.value);
-  sweep.min = Math.min(0, value);
-  sweep.phase = Math.acos(1 - 2 * (value - sweep.min) / (300 - sweep.min)) / TAU;
+  const value = Math.min(speedTop, sliderOf(state.slowdown));
+  sweep.min = Math.min(sliderOf(1000), value);
+  sweep.phase = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (value - sweep.min) / (sweepTop() - sweep.min)))) / TAU;
   sweep.start = performanceSeconds(clock());
   lastSpeedPaint = -Infinity;
 }
@@ -1454,13 +1662,12 @@ function advanceSweep(seconds, force = false) {
   const sweep = speedSweep;
   if (!sweep.duration) return;
   const phase = sweep.phase + (seconds - sweep.start) / sweep.duration;
-  const value = sweep.min + (300 - sweep.min) * (1 - Math.cos(TAU * phase)) / 2;
-  rhythmSpeed.value = value.toFixed(1);
-  glideSpeed(() => { state.rhythmSpeed = Number(rhythmSpeed.value); });
+  const value = sweep.min + (sweepTop() - sweep.min) * (1 - Math.cos(TAU * phase)) / 2;
+  glideSpeed(() => { state.slowdown = slowdownOf(value); });
   if (force || seconds - lastSpeedPaint >= 0.14) {
     updateRhythmSpeedLabels();
     lastSpeedPaint = seconds;
-  }
+  } else drawSpeedTape();
 }
 
 const videoExport = setupVideoExport({
@@ -1490,8 +1697,161 @@ const videoExport = setupVideoExport({
     };
   },
 });
+// The studio's tabs. Arrow keys move between them, as tabs do.
+// Find a control: type a word (lanes, tuning, BPM, record…) and go straight to the control,
+// whatever tab and pattern mode it lives in. Each entry names the words people use for it;
+// where it lives is read from the page (its tab, its mode, a closed <details>), so moving a
+// control never leaves this list pointing at the wrong place.
+const findable = [
+  ["Number of lanes", "lanes lane count rhythm tracks voices how many rows more fewer add remove counter", "#lane-count"],
+  ["Pulses per lane", "pulse counts pulses beats per cycle notes each lane edit numbers", "#lane-pulses input"],
+  ["Ratio presets (3:2, 4:3…)", "ratio polyrhythm 3:2 4:3 5:4 7:5 two against three hemiola", "[data-ratio]"],
+  ["Sequence of counts", "sequence series from step harmonic series counting 1 2 3 consecutive", "#sequence-start"],
+  ["Multi-lane presets", "30 lane wave ladder 12 ring presets pendulum", "[data-pattern]"],
+  ["Chord or scale", "chord scale harmony major minor seventh intervals notes", "#chord-type"],
+  ["Root note", "root key note tonic transpose c d e f g a b", "#root-note"],
+  ["Tuning", "tuning pure equal temperament just intonation temperament", "[data-tuning]"],
+  ["Compare tunings", "compare pure equal beating drift", "#compare"],
+  ["Pattern: chord or pulse counts", "mode pattern chord pulse counts rhythm switch", ".mode-picker [data-mode]"],
+  ["Speed ruler", "speed slower faster tempo slow down speed up drag ruler slider", "#speed-strip"],
+  ["Speed presets", "presets ÷60 ÷120 divide pitch speed buttons", "[data-slowdown]"],
+  ["Jump to pitch", "pitch hear chord tone audible jump", "#hear-lane-chord"],
+  ["Speed automation (sweep)", "sweep automation glide ramp accelerate rise", "#speed-sweep"],
+  ["Type a tempo (BPM, Hz)", "bpm tempo hz hertz per hour beats per minute type exact rate metronome", "#tempo"],
+  ["Sound type: click, pulse, notes", "sound click pulse square sine tone notes arpeggio timbre waveform", "[data-sound-mode]"],
+  ["Sound on or off", "sound mute volume audio speaker on off", "#sound"],
+  ["Play or stop", "play stop pause start", "#play"],
+  ["Restart", "restart rewind beginning zero reset time", "#restart"],
+  ["View", "view rings traces pendulum wave rain interference cradle orbit picture scene", "#scene-view"],
+  ["Mirror room", "mirror room reflections infinity box", "#room-toggle"],
+  ["Kaleidoscope", "kaleidoscope lens folds symmetry", "#kaleido-toggle"],
+  ["Reset view", "reset camera view rotate back", "#camera-reset"],
+  ["Full screen", "full screen expand fullscreen big", "#expand"],
+  ["What am I seeing?", "help guide explain what am i seeing", "#view-guide-toggle"],
+  ["Phase alignment", "align alignment phase when do lanes meet coincide line up", "#tab-timing"],
+  ["Record a clip", "record clip video export download save movie", "#tab-clip"],
+];
+
+function revealControl(selector) {
+  const target = $(selector);
+  if (!target) return;
+  if (target.getAttribute("role") === "tab") {
+    target.click();
+    target.focus();
+    return;
+  }
+  const mode = target.closest("[data-rhythm]") ? "rhythm" : target.closest("[data-frequency]") ? "frequency" : null;
+  if (mode && mode !== state.mode) setMode(mode);
+  const pane = target.closest('[role="tabpanel"]');
+  if (pane) $(`[aria-controls="${pane.id}"]`).click();
+  const details = target.closest("details");
+  if (details) details.open = true;
+  const spot = target.closest("label, .segmented, .rhythm-controls, .field, .speed-presets, .pattern-presets") || target;
+  spot.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  target.focus({ preventScroll: true });
+  spot.classList.remove("found");
+  void spot.offsetWidth;
+  spot.classList.add("found");
+  setTimeout(() => spot.classList.remove("found"), 1800);
+}
+
+function setupFinder() {
+  const input = $("#find");
+  const list = $("#find-results");
+  let matches = [];
+  const show = () => {
+    const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    matches = !words.length ? [] : findable
+      .map(([name, terms, selector]) => {
+        const text = (name + " " + terms).toLowerCase();
+        const score = words.every((word) => text.includes(word))
+          ? words.reduce((sum, word) => sum + (name.toLowerCase().includes(word) ? 2 : 1), 0) : 0;
+        return { name, selector, score };
+      })
+      .filter((match) => match.score && $(match.selector))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6);
+    list.replaceChildren(...matches.map((match, index) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "find-result";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(index === 0));
+      option.textContent = match.name;
+      option.addEventListener("click", () => go(match));
+      return option;
+    }));
+    if (words.length && !matches.length) {
+      const none = document.createElement("p");
+      none.className = "find-none";
+      none.textContent = "Nothing by that name. Try lanes, speed, tuning, sound or record.";
+      list.append(none);
+    }
+    list.hidden = !words.length;
+  };
+  const go = (match) => {
+    input.value = "";
+    list.hidden = true;
+    revealControl(match.selector);
+  };
+  input.addEventListener("input", show);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && matches[0]) {
+      event.preventDefault();
+      go(matches[0]);
+    } else if (event.key === "Escape") {
+      input.value = "";
+      list.hidden = true;
+    } else if (event.key === "ArrowDown" && list.firstElementChild) {
+      event.preventDefault();
+      list.firstElementChild.focus();
+    }
+  });
+  list.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = step > 0 ? document.activeElement.nextElementSibling : document.activeElement.previousElementSibling;
+    if (next) next.focus();
+    else if (step < 0) input.focus();
+  });
+  // "/" from anywhere (not while typing) jumps to the finder.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    input.focus();
+  });
+}
+
+function setupTabs() {
+  const tabs = $$('[role="tab"]');
+  const select = (tab) => {
+    for (const other of tabs) {
+      const on = other === tab;
+      other.setAttribute("aria-selected", String(on));
+      other.tabIndex = on ? 0 : -1;
+      $("#" + other.getAttribute("aria-controls")).hidden = !on;
+    }
+    // Redraw now: the phase dials and timelines only paint when visible.
+    frameDirty = true;
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+}
+setupTabs();
+setupFinder();
 setupAlignment();
 setupMirrorControls();
+syncMirrorControls();
 setupPitchOptions();
 updateFrequencyChord();
 updateRhythm();
@@ -1508,7 +1868,7 @@ function animate(timestamp) {
   const rates = pulseRates();
   const values = [
     state.mode, state.anchorCycle, state.playing, state.view, state.camera.yaw, state.camera.pitch,
-    state.rhythmSpeed, state.beatHz, ...rates,
+    state.slowdown, ...rates,
   ];
   const fpsInterval = fullQualityCapture ? 30 : lightPreview ? 30 : rates.length > 12 ? 30 : 12;
   const changed = frameDirty || values.length !== lastFrame.length || values.some((value, index) => value !== lastFrame[index]);
