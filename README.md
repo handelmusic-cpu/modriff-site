@@ -63,6 +63,8 @@ modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from s
                 the mic or the page, load files, chop, a pattern sequencer with songs, effects, WAV
                 and project files. Hand-written here. Tests: node --test modsampler/test/*.test.mjs,
                 and modsampler/test/browser.cjs (see its header). Design: docs/superpowers/specs/.
+modvision/      mõdVision music video studio. Static files from audio-visualizer with
+                local lyric recognition. See modvision/README.md before syncing.
 modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
                 home page and sitemap. Hand-written here. See modloop/README.md for tests.
 modriff/ modscore/ modkeys/ modviz/
@@ -83,6 +85,6 @@ URL on the button with `id="get-app"` in `index.html`.
 ## The mõd suite
 
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
-`viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`), on one origin on purpose: that is what lets them pass songs to each other in the
+`viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`, `modvision/`), on one origin on purpose: that is what lets them pass songs to each other in the
 browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
 details; run it after a change to mõdScore, Music Playground or mõdVïz.
