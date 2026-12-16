@@ -1,0 +1,121 @@
+// The starter sounds: files copied byte for byte from the modriff repo's samples/ (CC0, or
+// the project owner's own), each with its row in sounds/SOURCES.csv. build/modsampler/copy-sounds.py
+// reads the `file:` entries below, so keep one entry a line.
+// `root` is the MIDI note the file sounds at (named in the file). Unpitched sounds play at 60.
+
+export const CATEGORIES = ['Drums', 'Percussion', 'Instruments', 'Loops', 'Effects'];
+
+export const LIBRARY = [
+  // Drums: the Studio kit (Versilian Community Sample Library)
+  { file: 'studio/kick0a.mp3', name: 'Kick', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/snare0a.mp3', name: 'Snare', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/hat0a.mp3', name: 'Hat', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/open0a.mp3', name: 'Open hat', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/foot0a.mp3', name: 'Pedal hat', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/rimshot0a.mp3', name: 'Rim', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/xstick0a.mp3', name: 'Cross stick', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/tomhi0a.mp3', name: 'High tom', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/tomlo0a.mp3', name: 'Low tom', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/crash0a.mp3', name: 'Crash', cat: 'Drums', kit: 'Studio' },
+  { file: 'studio/ride0a.mp3', name: 'Ride', cat: 'Drums', kit: 'Studio' },
+  // Drums: Analog 1
+  { file: 'analog1/kick.mp3', name: 'Kick', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/snare.mp3', name: 'Snare', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/clap.mp3', name: 'Clap', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/hat.mp3', name: 'Hat', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/open.mp3', name: 'Open hat', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/rim.mp3', name: 'Rim', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/clave.mp3', name: 'Clave', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/cowbell.mp3', name: 'Cowbell', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/conga.mp3', name: 'Conga', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/maracas.mp3', name: 'Maracas', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/hitom.mp3', name: 'High tom', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/tom.mp3', name: 'Tom', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/lotom.mp3', name: 'Low tom', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/crash.mp3', name: 'Crash', cat: 'Drums', kit: 'Analog' },
+  { file: 'analog1/bass.mp3', name: 'Boom', cat: 'Drums', kit: 'Analog' },
+  // Drums: Hip-hop
+  { file: 'hiphop/kick.mp3', name: 'Kick', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/snare.mp3', name: 'Snare', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/clap.mp3', name: 'Clap', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/hat.mp3', name: 'Hat', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/open.mp3', name: 'Open hat', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/rim.mp3', name: 'Rim', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/shaker.mp3', name: 'Shaker', cat: 'Drums', kit: 'Hip-hop' },
+  { file: 'hiphop/tamb.mp3', name: 'Tambourine', cat: 'Drums', kit: 'Hip-hop' },
+  // Drums: Beatbox
+  { file: 'beatbox-g/kick.mp3', name: 'Kick', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/snare.mp3', name: 'Snare', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/hat.mp3', name: 'Hat', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/open.mp3', name: 'Open hat', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/rim.mp3', name: 'Rim', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/tom.mp3', name: 'Tom', cat: 'Drums', kit: 'Beatbox' },
+  { file: 'beatbox-g/droplet.mp3', name: 'Droplet', cat: 'Drums', kit: 'Beatbox' },
+  // Percussion
+  { file: 'hand/clap0a.mp3', name: 'Hand clap', cat: 'Percussion' },
+  { file: 'hand/shaker0a.mp3', name: 'Shaker', cat: 'Percussion' },
+  { file: 'hand/tamb0a.mp3', name: 'Tambourine', cat: 'Percussion' },
+  { file: 'hand/wood0a.mp3', name: 'Wood block', cat: 'Percussion' },
+  { file: 'hand/frame0a.mp3', name: 'Frame drum', cat: 'Percussion' },
+  { file: 'hand/doum0a.mp3', name: 'Doum', cat: 'Percussion' },
+  { file: 'latin/conga0a.mp3', name: 'Conga', cat: 'Percussion' },
+  { file: 'latin/bongohi0a.mp3', name: 'Bongo high', cat: 'Percussion' },
+  { file: 'latin/bongolo0a.mp3', name: 'Bongo low', cat: 'Percussion' },
+  { file: 'latin/clave0a.mp3', name: 'Clave', cat: 'Percussion' },
+  { file: 'latin/cowbell0a.mp3', name: 'Cowbell', cat: 'Percussion' },
+  { file: 'latin/agogohi0a.mp3', name: 'Agogo', cat: 'Percussion' },
+  { file: 'latin/cabasa0a.mp3', name: 'Cabasa', cat: 'Percussion' },
+  { file: 'djembe/bass0a.mp3', name: 'Djembe bass', cat: 'Percussion' },
+  { file: 'djembe/tone0a.mp3', name: 'Djembe tone', cat: 'Percussion' },
+  { file: 'djembe/slap0a.mp3', name: 'Djembe slap', cat: 'Percussion' },
+  { file: 'tabla/ge0a.mp3', name: 'Tabla ge', cat: 'Percussion' },
+  { file: 'tabla/na0a.mp3', name: 'Tabla na', cat: 'Percussion' },
+  { file: 'tabla/tin0a.mp3', name: 'Tabla tin', cat: 'Percussion' },
+  { file: 'tabla/te0a.mp3', name: 'Tabla te', cat: 'Percussion' },
+  { file: 'clay/udubass0a.mp3', name: 'Udu bass', cat: 'Percussion' },
+  { file: 'clay/udutap0a.mp3', name: 'Udu tap', cat: 'Percussion' },
+  { file: 'bellsfx/belltree0a.mp3', name: 'Bell tree', cat: 'Percussion' },
+  { file: 'bellsfx/nepal0a.mp3', name: 'Singing bowl', cat: 'Percussion' },
+  { file: 'bellsfx/vibraslap0a.mp3', name: 'Vibraslap', cat: 'Percussion' },
+  { file: 'bellsfx/ratchet0a.mp3', name: 'Ratchet', cat: 'Percussion' },
+  { file: 'bellsfx/sleigh0a.mp3', name: 'Sleigh bells', cat: 'Percussion' },
+  { file: 'bellsfx/anvil0a.mp3', name: 'Anvil', cat: 'Percussion' },
+  // Instruments: one note each, played across the keyboard
+  { file: 'kalimba/C5.mp3', name: 'Kalimba', cat: 'Instruments', root: 72 },
+  { file: 'vibes-vcsl/C4.mp3', name: 'Vibes', cat: 'Instruments', root: 60 },
+  { file: 'marimba/C3.mp3', name: 'Marimba', cat: 'Instruments', root: 48 },
+  { file: 'xylo/C6.mp3', name: 'Xylophone', cat: 'Instruments', root: 84 },
+  { file: 'ep-bright-vcsl/C4.mp3', name: 'E-piano', cat: 'Instruments', root: 60 },
+  { file: 'ep-fm-vcsl/C4.mp3', name: 'FM piano', cat: 'Instruments', root: 60 },
+  { file: 'piano-grand/C4.mp3', name: 'Grand piano', cat: 'Instruments', root: 60 },
+  { file: 'nylongtr-freepats/C4.mp3', name: 'Nylon guitar', cat: 'Instruments', root: 60 },
+  { file: 'ukulele-freepats/C4.mp3', name: 'Ukulele', cat: 'Instruments', root: 60 },
+  { file: 'tenorsax-vcsl/C4.mp3', name: 'Tenor sax', cat: 'Instruments', root: 60 },
+  { file: 'mutetpt-vsco/C5.mp3', name: 'Muted trumpet', cat: 'Instruments', root: 72 },
+  { file: 'upright/C2.mp3', name: 'Upright bass', cat: 'Instruments', root: 36 },
+  { file: 'ebass/C2.mp3', name: 'Electric bass', cat: 'Instruments', root: 36 },
+  // Loops (samba, recorded by plotzki)
+  { file: 'loops/samba/pandeiro.mp3', name: 'Pandeiro loop', cat: 'Loops' },
+  { file: 'loops/samba/repinique.mp3', name: 'Repinique loop', cat: 'Loops' },
+  { file: 'loops/samba/surdo.mp3', name: 'Surdo loop', cat: 'Loops' },
+  { file: 'loops/samba/tamborim.mp3', name: 'Tamborim loop', cat: 'Loops' },
+  { file: 'loops/samba/shaker.mp3', name: 'Shaker loop', cat: 'Loops' },
+  { file: 'loops/samba/caixeta-f.mp3', name: 'Caixeta loop', cat: 'Loops' },
+  // Effects
+  { file: 'sfx/airhorn.mp3', name: 'Air horn', cat: 'Effects' },
+  { file: 'sfx/siren.mp3', name: 'Siren', cat: 'Effects' },
+  { file: 'sfx/scratch2.mp3', name: 'Scratch', cat: 'Effects' },
+  { file: 'sfx/achieve.mp3', name: 'Chime', cat: 'Effects' },
+  { file: 'sfx/levelup.mp3', name: 'Rise', cat: 'Effects' },
+  { file: 'sfx/scan.mp3', name: 'Scan', cat: 'Effects' },
+];
+
+export const byFile = file => LIBRARY.find(s => s.file === file);
+
+// Bank A as the page opens.
+export const FACTORY = [
+  ['studio/kick0a.mp3'], ['studio/snare0a.mp3'], ['studio/hat0a.mp3', { mono: true }], ['studio/open0a.mp3', { mono: true }],
+  ['hand/clap0a.mp3', { name: 'Clap' }], ['studio/rimshot0a.mp3'], ['latin/conga0a.mp3'], ['hand/shaker0a.mp3'],
+  ['kalimba/C5.mp3'], ['vibes-vcsl/C4.mp3'], ['ep-bright-vcsl/C4.mp3'], ['nylongtr-freepats/C4.mp3'],
+  ['tenorsax-vcsl/C4.mp3', { mode: 'hold' }], ['upright/C2.mp3'], ['marimba/C3.mp3'], ['loops/samba/pandeiro.mp3', { mono: true }],
+];

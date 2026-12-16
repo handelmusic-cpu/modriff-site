@@ -10,6 +10,7 @@
 | mõd*Härp* | strum it: hold a chord, slide across the strings, a band plays along | `/modharp/` | `modriff-site` repo, `modharp/` |
 | mõd*Sïnth* | shape it: up to six of mõdRïff's synths (or Mega) with the full panel, a morph pad, a step sequencer and a mixer | `/modsinth/` | page: `modriff-site` repo, `modsinth/` (`studio.js`, `mega.js`); engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
+| mõd*Sämpler* | sample it: pads and a keyboard, record, chop, sequence, effects | `/modsampler/` | `modriff-site` repo, `modsampler/`; design in `docs/superpowers/specs/2026-12-15-modsampler-design.md` |
 
 ## What makes them one suite today
 
@@ -25,7 +26,8 @@
 - **Links both ways.** Each app points at the others. Every app at a modriff.com address is on the
   home page and on dutdutrecords.com/apps/; only `lab/` stays unlisted. mõdLoop is the one exception
   for now: a direct-link preview (noindex) until the owner says to list it. Links to mõdVïz from
-  mõdScore and Music Playground wait on their repos.
+  mõdScore and Music Playground wait on their repos, as does mõdSämpler's entry on dutdutrecords.com/apps/
+  (that site is another repo).
 - **Same promise.** No accounts, no analytics, nothing loaded from other companies, work
   kept on the device (privacy.html says so for every app on the site).
 
@@ -114,4 +116,4 @@ local copy of this site (see the commits that added them).
   instead of their own copies: ROADMAP item 9.
 
 Storage keys must not collide: mõdRïff uses `modo-*` (and never renames them), mõdScore
-`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdVïz stores nothing; new shared data goes under `mod-suite` only.
+`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdVïz stores nothing, mõdSämpler uses the `modsampler` database and `modsampler-*` keys; new shared data goes under `mod-suite` only.
