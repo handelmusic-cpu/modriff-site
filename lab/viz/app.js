@@ -990,6 +990,7 @@ function updateRhythm(cycle = frequencyMode() ? 0 : Math.floor(position())) {
   }
   updateStrikeNotes();
   renderRhythmGrid();
+  syncQuickBar();
   if (!frequencyMode()) {
     updatePatternControls();
     updateTraceSelectors();
@@ -998,6 +999,30 @@ function updateRhythm(cycle = frequencyMode() ? 0 : Math.floor(position())) {
 }
 
 laneCount.addEventListener("change", () => updateRhythm());
+// The quick bar under the stage: the controls people look for first, without opening a
+// tab. The lane count used to live only in the Pattern tab, after switching to Pulse
+// counts and below the ratio presets, and took an owner "forever" to find.
+function stepLanes(step) {
+  laneCount.value = String(Math.max(1, Math.min(Number(laneCount.max), state.ratio.length + step)));
+  updateRhythm();
+}
+$("#quick-lanes-down").addEventListener("click", () => stepLanes(-1));
+$("#quick-lanes-up").addEventListener("click", () => stepLanes(1));
+const quickChord = $("#quick-chord");
+quickChord.addEventListener("change", () => {
+  chordType.value = quickChord.value;
+  chordType.dispatchEvent(new Event("change"));
+});
+chordType.addEventListener("change", () => { quickChord.value = chordType.value; });
+function syncQuickBar() {
+  $("#quick-lane-count").textContent = String(state.ratio.length);
+  $("#quick-lanes-down").disabled = state.ratio.length <= 1;
+  $("#quick-lanes-up").disabled = state.ratio.length >= Number(laneCount.max);
+  if (quickChord.options.length !== chordType.options.length) {
+    quickChord.replaceChildren(...[...chordType.children].map((child) => child.cloneNode(true)));
+  }
+  quickChord.value = chordType.value;
+}
 for (const button of $$("[data-ratio]")) {
   button.addEventListener("click", () => {
     const pair = button.dataset.ratio.split(":").map(Number);
@@ -1673,6 +1698,132 @@ const videoExport = setupVideoExport({
   },
 });
 // The studio's tabs. Arrow keys move between them, as tabs do.
+// Find a control: type a word (lanes, tuning, BPM, record…) and go straight to the control,
+// whatever tab and pattern mode it lives in. Each entry names the words people use for it;
+// where it lives is read from the page (its tab, its mode, a closed <details>), so moving a
+// control never leaves this list pointing at the wrong place.
+const findable = [
+  ["Number of lanes", "lanes lane count rhythm tracks voices how many rows more fewer add remove counter", "#lane-count"],
+  ["Pulses per lane", "pulse counts pulses beats per cycle notes each lane edit numbers", "#lane-pulses input"],
+  ["Ratio presets (3:2, 4:3…)", "ratio polyrhythm 3:2 4:3 5:4 7:5 two against three hemiola", "[data-ratio]"],
+  ["Sequence of counts", "sequence series from step harmonic series counting 1 2 3 consecutive", "#sequence-start"],
+  ["Multi-lane presets", "30 lane wave ladder 12 ring presets pendulum", "[data-pattern]"],
+  ["Chord or scale", "chord scale harmony major minor seventh intervals notes", "#chord-type"],
+  ["Root note", "root key note tonic transpose c d e f g a b", "#root-note"],
+  ["Tuning", "tuning pure equal temperament just intonation temperament", "[data-tuning]"],
+  ["Compare tunings", "compare pure equal beating drift", "#compare"],
+  ["Pattern: chord or pulse counts", "mode pattern chord pulse counts rhythm switch", ".mode-picker [data-mode]"],
+  ["Speed ruler", "speed slower faster tempo slow down speed up drag ruler slider", "#speed-strip"],
+  ["Speed presets", "presets ÷60 ÷120 divide pitch speed buttons", "[data-slowdown]"],
+  ["Jump to pitch", "pitch hear chord tone audible jump", "#hear-lane-chord"],
+  ["Speed automation (sweep)", "sweep automation glide ramp accelerate rise", "#speed-sweep"],
+  ["Type a tempo (BPM, Hz)", "bpm tempo hz hertz per hour beats per minute type exact rate metronome", "#tempo"],
+  ["Sound type: click, pulse, notes", "sound click pulse square sine tone notes arpeggio timbre waveform", "[data-sound-mode]"],
+  ["Sound on or off", "sound mute volume audio speaker on off", "#sound"],
+  ["Play or stop", "play stop pause start", "#play"],
+  ["Restart", "restart rewind beginning zero reset time", "#restart"],
+  ["View", "view rings traces pendulum wave rain interference cradle orbit picture scene", "#scene-view"],
+  ["Mirror room", "mirror room reflections infinity box", "#room-toggle"],
+  ["Kaleidoscope", "kaleidoscope lens folds symmetry", "#kaleido-toggle"],
+  ["Reset view", "reset camera view rotate back", "#camera-reset"],
+  ["Full screen", "full screen expand fullscreen big", "#expand"],
+  ["What am I seeing?", "help guide explain what am i seeing", "#view-guide-toggle"],
+  ["Phase alignment", "align alignment phase when do lanes meet coincide line up", "#tab-timing"],
+  ["Record a clip", "record clip video export download save movie", "#tab-clip"],
+];
+
+function revealControl(selector) {
+  const target = $(selector);
+  if (!target) return;
+  if (target.getAttribute("role") === "tab") {
+    target.click();
+    target.focus();
+    return;
+  }
+  const mode = target.closest("[data-rhythm]") ? "rhythm" : target.closest("[data-frequency]") ? "frequency" : null;
+  if (mode && mode !== state.mode) setMode(mode);
+  const pane = target.closest('[role="tabpanel"]');
+  if (pane) $(`[aria-controls="${pane.id}"]`).click();
+  const details = target.closest("details");
+  if (details) details.open = true;
+  const spot = target.closest("label, .segmented, .rhythm-controls, .field, .speed-presets, .pattern-presets") || target;
+  spot.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  target.focus({ preventScroll: true });
+  spot.classList.remove("found");
+  void spot.offsetWidth;
+  spot.classList.add("found");
+  setTimeout(() => spot.classList.remove("found"), 1800);
+}
+
+function setupFinder() {
+  const input = $("#find");
+  const list = $("#find-results");
+  let matches = [];
+  const show = () => {
+    const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    matches = !words.length ? [] : findable
+      .map(([name, terms, selector]) => {
+        const text = (name + " " + terms).toLowerCase();
+        const score = words.every((word) => text.includes(word))
+          ? words.reduce((sum, word) => sum + (name.toLowerCase().includes(word) ? 2 : 1), 0) : 0;
+        return { name, selector, score };
+      })
+      .filter((match) => match.score && $(match.selector))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6);
+    list.replaceChildren(...matches.map((match, index) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "find-result";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(index === 0));
+      option.textContent = match.name;
+      option.addEventListener("click", () => go(match));
+      return option;
+    }));
+    if (words.length && !matches.length) {
+      const none = document.createElement("p");
+      none.className = "find-none";
+      none.textContent = "Nothing by that name. Try lanes, speed, tuning, sound or record.";
+      list.append(none);
+    }
+    list.hidden = !words.length;
+  };
+  const go = (match) => {
+    input.value = "";
+    list.hidden = true;
+    revealControl(match.selector);
+  };
+  input.addEventListener("input", show);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && matches[0]) {
+      event.preventDefault();
+      go(matches[0]);
+    } else if (event.key === "Escape") {
+      input.value = "";
+      list.hidden = true;
+    } else if (event.key === "ArrowDown" && list.firstElementChild) {
+      event.preventDefault();
+      list.firstElementChild.focus();
+    }
+  });
+  list.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = step > 0 ? document.activeElement.nextElementSibling : document.activeElement.previousElementSibling;
+    if (next) next.focus();
+    else if (step < 0) input.focus();
+  });
+  // "/" from anywhere (not while typing) jumps to the finder.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    input.focus();
+  });
+}
+
 function setupTabs() {
   const tabs = $$('[role="tab"]');
   const select = (tab) => {
@@ -1697,6 +1848,7 @@ function setupTabs() {
   });
 }
 setupTabs();
+setupFinder();
 setupAlignment();
 setupMirrorControls();
 syncMirrorControls();
