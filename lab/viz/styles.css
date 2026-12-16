@@ -633,3 +633,29 @@ html, body { background: var(--black); }
   box-shadow: 0 0 8px var(--accent); pointer-events: none; }
 .rhythm-speed .speed-endpoints { display: grid; grid-template-columns: auto 1fr auto; gap: .5rem; }
 .rhythm-speed .speed-endpoints span:nth-child(2) { text-align: center; }
+
+/* Quick bar (pattern mode, chord or lane count) under the stage, and the control finder. */
+.quick-bar { display: flex; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; padding: .6rem 1rem; border-top: 1px solid var(--border); }
+.quick-bar[hidden], .quick-bar [hidden] { display: none !important; }
+.quick-chord { display: flex; align-items: center; gap: .5rem; color: var(--secondary); font-size: .875rem; }
+.quick-chord select { max-width: 14rem; }
+.quick-lanes { display: flex; align-items: center; gap: .4rem; }
+.quick-lanes .quick-label { color: var(--secondary); font-size: .875rem; margin-right: .2rem; }
+.quick-lanes strong { min-width: 2.2ch; text-align: center; font-size: 1.15rem; }
+.quick-lanes .icon-button { min-width: 36px; min-height: 36px; }
+.finder { position: relative; padding: .7rem .75rem .2rem; }
+.finder input { width: 100%; min-height: 38px; border-radius: 9px; border: 1px solid var(--border); background: #0d1123; color: var(--text, #eef0ff);
+  padding: 0 .75rem; font: inherit; font-size: .875rem; }
+.finder input::placeholder { color: var(--secondary); }
+.finder input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.find-results { position: absolute; left: .75rem; right: .75rem; top: calc(100% - .1rem); z-index: 5; display: grid; padding: .3rem;
+  border: 1px solid var(--border2, #465088); border-radius: 10px; background: var(--surf, #1e2442); box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.find-result { text-align: left; border: 0; background: transparent; color: var(--text, #eef0ff); padding: .55rem .6rem; border-radius: 7px; font: inherit; font-size: .9rem; }
+.find-result:hover, .find-result:focus-visible, .find-result[aria-selected="true"] { background: var(--surf2, #272e52); outline: none; }
+.find-none { color: var(--secondary); font-size: .85rem; padding: .5rem .6rem; }
+.found { animation: found 1.8s ease-out; border-radius: 8px; }
+@keyframes found { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .found { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
+#custom-pattern .rhythm-controls { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem; }
+#custom-pattern .rhythm-controls label { font-weight: 650; }
+#custom-pattern .rhythm-controls input { width: 5.5rem; }

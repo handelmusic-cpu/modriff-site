@@ -273,6 +273,41 @@ function magnitude(samples, rate, hz) {
     check(roomTimes.ms < 40, 'mirror room draws a frame in under 40 ms', roomTimes);
     await page.click('#room-toggle');
 
+    // Finding things: the lane counter is under the stage, and the finder goes to any control.
+    await page.click('.quick-mode [data-mode="rhythm"]');
+    const lanesBefore = await page.evaluate(() => state.ratio.length);
+    await page.click('#quick-lanes-up');
+    await page.click('#quick-lanes-up');
+    const lanesAfter = await page.evaluate(() => ({ n: state.ratio.length, shown: $('#quick-lane-count').textContent, field: $('#lane-count').value }));
+    check(lanesAfter.n === lanesBefore + 2 && lanesAfter.shown === String(lanesAfter.n) && lanesAfter.field === String(lanesAfter.n),
+      'the quick bar under the stage adds lanes (and the Lanes tab agrees)', { lanesBefore, lanesAfter });
+    await page.click('#quick-lanes-down');
+    await page.click('#quick-lanes-down');
+    await page.click('.quick-mode [data-mode="frequency"]');
+    const quick = await page.evaluate(() => ({ lanesHidden: $('.quick-lanes').hidden, chordShown: !$('.quick-chord').hidden, options: $('#quick-chord').options.length, main: $('#chord-type').options.length }));
+    check(quick.lanesHidden && quick.chordShown && quick.options === quick.main && quick.options > 3, 'in chord mode the quick bar shows the chord menu instead', quick);
+    await page.selectOption('#quick-chord', { index: 2 });
+    const chordSync = await page.evaluate(() => ({ quick: $('#quick-chord').value, main: $('#chord-type').value }));
+    check(chordSync.quick === chordSync.main, 'and it is the same chord menu as in the Lanes tab', chordSync);
+    await page.click('#tab-sound');
+    await page.fill('#find', 'lane');
+    const offered = await page.evaluate(() => [...$$('.find-result')].map((b) => b.textContent));
+    check(offered[0] === 'Number of lanes', 'typing "lane" offers Number of lanes first', offered);
+    await page.press('#find', 'Enter');
+    await page.waitForTimeout(150);
+    const found = await page.evaluate(() => ({ focus: document.activeElement.id, tab: $('#tab-pattern').getAttribute('aria-selected'), mode: state.mode, visible: !!$('#lane-count').offsetParent }));
+    check(found.focus === 'lane-count' && found.tab === 'true' && found.mode === 'rhythm' && found.visible,
+      'Enter goes there: Lanes tab, Pulse counts, the lane field focused', found);
+    for (const [word, id] of [['bpm', 'tempo'], ['tuning', null], ['record', 'tab-clip'], ['mirror', 'room-toggle']]) {
+      await page.fill('#find', word);
+      await page.press('#find', 'Enter');
+      await page.waitForTimeout(100);
+      const where = await page.evaluate(() => ({ id: document.activeElement.id, data: document.activeElement.dataset.tuning, visible: !!document.activeElement.offsetParent }));
+      check(where.visible && (id ? where.id === id : !!where.data), `finder: "${word}" reaches its control`, where);
+    }
+    await page.click('.quick-mode [data-mode="frequency"]');
+    await page.click('#tab-speed');
+
     // 64 lanes reaching 1,000 pulses.
     await page.click('#tab-pattern');
     await page.click('[data-mode="rhythm"]');

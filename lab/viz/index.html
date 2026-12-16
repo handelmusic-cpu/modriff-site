@@ -10,14 +10,14 @@
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon.png">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=lab3">
+  <link rel="stylesheet" href="./styles.css?v=lab4">
   <link rel="stylesheet" href="./mod-viz.css">
-  <script src="./scene-views.js?v=lab3" defer></script>
-  <script src="./mirror-view.js?v=lab3" defer></script>
-  <script src="./pitch-sets.js?v=lab3" defer></script>
-  <script src="./video-export.js?v=lab3" defer></script>
-  <script src="./alignment.js?v=lab3" defer></script>
-  <script src="./app.js?v=lab3" defer></script>
+  <script src="./scene-views.js?v=lab4" defer></script>
+  <script src="./mirror-view.js?v=lab4" defer></script>
+  <script src="./pitch-sets.js?v=lab4" defer></script>
+  <script src="./video-export.js?v=lab4" defer></script>
+  <script src="./alignment.js?v=lab4" defer></script>
+  <script src="./app.js?v=lab4" defer></script>
   <script src="./suite.js" defer></script>
   <script src="./mod-viz.js" defer></script>
 </head>
@@ -72,6 +72,19 @@
           </div>
           <button type="button" class="camera-button guide-button" id="view-guide-toggle" aria-expanded="false" aria-controls="view-guide"><span aria-hidden="true">?</span> What am I seeing?</button>
         </div>
+        <div class="quick-bar" role="group" aria-label="Pattern">
+          <div class="segmented quick-mode" role="group" aria-label="Pattern source">
+            <button type="button" data-mode="frequency" aria-pressed="true">Chord</button>
+            <button type="button" data-mode="rhythm" aria-pressed="false">Pulse counts</button>
+          </div>
+          <label class="quick-chord" data-frequency>Chord <select id="quick-chord" aria-label="Chord or scale"></select></label>
+          <div class="quick-lanes" data-rhythm hidden role="group" aria-label="Number of lanes">
+            <span class="quick-label">Lanes</span>
+            <button type="button" class="button icon-button" id="quick-lanes-down" aria-label="One lane fewer">−</button>
+            <strong class="numeric" id="quick-lane-count" aria-live="polite">2</strong>
+            <button type="button" class="button icon-button" id="quick-lanes-up" aria-label="One lane more">+</button>
+          </div>
+        </div>
         <div class="scene-options">
           <div class="trace-axes" id="trace-options" hidden>
             <label>Horizontal <select id="trace-x" aria-label="Horizontal trace lane"></select></label>
@@ -125,9 +138,15 @@
         <p class="cycle-caption" id="rhythm-grid-description">Each row is a lane. Dots mark its strikes within the shared cycle.</p>
       </section>
       <aside class="panel side" aria-label="Studio controls">
+        <div class="finder">
+          <label class="visually-hidden" for="find">Find a control</label>
+          <input id="find" type="search" autocomplete="off" placeholder="Find a control: lanes, tuning, record…"
+            aria-controls="find-results" aria-describedby="find-results">
+          <div class="find-results" id="find-results" role="listbox" aria-label="Controls found" hidden></div>
+        </div>
         <div class="tabs" role="tablist" aria-label="Studio">
           <button class="tab" type="button" role="tab" id="tab-speed" aria-controls="pane-speed" aria-selected="true">Speed</button>
-          <button class="tab" type="button" role="tab" id="tab-pattern" aria-controls="pane-pattern" aria-selected="false" tabindex="-1">Pattern</button>
+          <button class="tab" type="button" role="tab" id="tab-pattern" aria-controls="pane-pattern" aria-selected="false" tabindex="-1">Lanes</button>
           <button class="tab" type="button" role="tab" id="tab-sound" aria-controls="pane-sound" aria-selected="false" tabindex="-1">Sound</button>
           <button class="tab" type="button" role="tab" id="tab-timing" aria-controls="pane-timing" aria-selected="false" tabindex="-1">Align</button>
           <button class="tab" type="button" role="tab" id="tab-clip" aria-controls="pane-clip" aria-selected="false" tabindex="-1">Clip</button>
@@ -175,6 +194,11 @@
             <button type="button" data-mode="rhythm" aria-pressed="false">Pulse counts</button>
           </div>
           <div id="custom-pattern" data-rhythm hidden>
+            <div class="rhythm-controls">
+              <label for="lane-count">Number of lanes</label>
+              <input id="lane-count" type="number" min="1" max="64" value="2" inputmode="numeric">
+              <span class="speed-hint">1 to 64</span>
+            </div>
             <div class="ratio-heading"><span id="ratio-label">Pulse ratio</span><span id="ratio-display" class="numeric"><b>3</b><i>:</i><b>2</b></span></div>
             <div class="segmented ratio-options" role="group" aria-label="Pulse ratio">
               <button type="button" data-ratio="3:2" aria-pressed="true">3:2</button>
@@ -185,10 +209,6 @@
             <div class="pattern-presets" aria-label="Multi-lane presets">
               <button class="button" type="button" data-pattern="wave">30-lane wave</button>
               <button class="button" type="button" data-pattern="rings">12-ring ladder</button>
-            </div>
-            <div class="rhythm-controls">
-              <label for="lane-count">Rhythm lanes</label>
-              <input id="lane-count" type="number" min="1" max="64" value="2" inputmode="numeric">
             </div>
             <form class="sequential" id="sequential" aria-label="Sequential pulse counts">
               <label>From <input id="sequence-start" type="number" min="1" max="1000" value="1" required></label>
