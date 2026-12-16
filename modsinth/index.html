@@ -128,7 +128,8 @@ input[type=range]{accent-color:var(--lit); width:100%}
 .seq-bar label{display:flex; align-items:center; gap:6px}
 .seq-bar input{width:90px}
 #seq-info{margin-left:auto}
-#grid{flex:1 1 auto; min-height:140px; width:100%; border-radius:12px; background:var(--glass); touch-action:none; cursor:pointer; display:block}
+#moves{flex:none; display:block; width:100%; height:clamp(44px, 8vh, 76px); border-radius:12px; background:var(--glass); touch-action:none; cursor:ns-resize}
+#grid{flex:1 1 auto; min-height:64px; width:100%; border-radius:12px; background:var(--glass); touch-action:none; cursor:pointer; display:block}
 
 /* Mix */
 #v-mix{overflow-y:auto; display:block}
@@ -185,8 +186,11 @@ footer a{color:var(--ink2)}
   /* The synths and the tabs share one row, and nothing in the middle insists on a height,
      or the grid (140px) pushed the octave row down over the keys. */
   #strip{flex-direction:row; gap:12px; align-items:flex-end} #strip #tracks{flex:0 1 auto; min-width:0} #strip .tabs{flex:1 1 auto; min-width:0}
-  #morph{min-height:0} #grid{min-height:0} .snd{padding:5px 12px} .tab{min-height:32px} #kb{height:27vh}
+  #morph{min-height:0} #grid{min-height:48px} #moves{height:36px} .snd{padding:5px 12px} .tab{min-height:32px} #kb{height:27vh}
   body:not([data-view=play]) #kb{height:24vh}
+  /* Sequence on its side: grid and moves need the room more than the keys do. */
+  body[data-view=seq] #kb{height:18vh} body[data-view=seq] #bar{display:none}
+  #hint{display:none}   /* on a pad this short it sat on top of the Tone label */
 }
 </style>
 </head>
@@ -243,9 +247,11 @@ footer a{color:var(--ink2)}
       <button id="seq-up" class="btn" type="button" aria-label="Show higher notes">Higher</button>
       <label>Swing <input id="swing" type="range" min="0" max="0.6" step="0.01"><span id="swing-v">0%</span></label>
       <button id="seq-clear" class="btn" type="button">Clear</button>
+      <button id="moves-clear" class="btn" type="button" title="Take the recorded pad moves out of this pattern, keep the notes" hidden>Clear moves</button>
       <span id="seq-info"></span>
     </div>
     <canvas id="grid" aria-label="Step sequencer for the synth you are on"></canvas>
+    <canvas id="moves" aria-label="Moves: Tone, Motion, Texture and Space on each step. Record them from the pad with Rec on, or draw them here"></canvas>
   </section>
 
   <section class="view" id="v-mix" role="tabpanel" aria-label="Mix" hidden>
@@ -282,6 +288,7 @@ footer a{color:var(--ink2)}
 <script src="engine/patches-extra.js"></script>
 <script src="engine/patches-modern.js"></script>
 <script src="engine/patches-levels.js"></script>
+<script src="levels.js"></script>
 <script src="engine/random.js"></script>
 <script src="engine/ui.js"></script>
 <script src="mega.js"></script>

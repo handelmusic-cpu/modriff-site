@@ -159,6 +159,43 @@ const ok = (c, m) => { if (!c) fail(m); };
   ok(notes.length === 1 && notes[0][1] === kbBase + 4 && notes[0][2] >= 1 && notes[0][2] <= 3, 'recording');
   await page.waitForTimeout(800);
 
+  // ── Moves: with Rec on, the pad held during the bar is recorded into the pattern, and played back after.
+  await page.evaluate(() => { window.modSinth.setFocus(0); const t = window.modSinth.cur(); window.modSinth.setSound(t, { kind: 'ms', name: 'Saw Bass' }); t.pat = { len: 16, notes: [[0, 36, 4, 0.9], [8, 43, 4, 0.9]], moves: {} }; });
+  await page.click('button[data-view="play"]'); await page.waitForTimeout(200);
+  const pb = await page.evaluate(() => { const r = document.getElementById('pad').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
+  await page.click('#rec');
+  const barMs = 4 * 60 / bpm * 1000;
+  await page.waitForTimeout(300);
+  // Hold the pad and sweep it left to right across one bar.
+  await page.mouse.move(pb.l + pb.w * 0.1, pb.t + pb.h * 0.5); await page.mouse.down();
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(pb.l + pb.w * (0.1 + 0.08 * k), pb.t + pb.h * 0.5); await page.waitForTimeout(barMs / 10); }
+  await page.mouse.up();
+  await page.click('#rec');   // Rec off, still playing
+  const rec1 = await page.evaluate(() => (window.modSinth.cur().pat.moves[1] || []).slice());
+  const got = rec1.filter(v => v != null);
+  console.log('moves recorded on Tone:', got.length, 'steps,', rec1.map(v => v == null ? '.' : v.toFixed(1)).join(' '));
+  // The sweep starts wherever the loop happened to be, so read it from its lowest step round the bar, not from step 0.
+  const from = rec1.indexOf(Math.min(...got)), round = rec1.slice(from).concat(rec1.slice(0, from)).filter(v => v != null);
+  ok(got.length >= 12 && round[round.length - 1] > round[0] + 0.3, 'pad moves were not recorded across the bar');
+  ok(!(await page.evaluate(() => window.modSinth.cur().pat.moves[2])), 'Motion recorded though its slider was not touched');
+  // Played back: set the pad far off, then watch Tone follow the recording.
+  await page.evaluate(() => window.modSinth.cur().eng.setMacro(1, 0.95));
+  const seen = await page.evaluate(ms => new Promise(res => { const out = []; const t0 = performance.now();
+    const tick = () => { out.push(+window.modSinth.cur().eng.get('macro.1').toFixed(2)); if (performance.now() - t0 < ms) setTimeout(tick, 40); else res(out); }; tick(); }), barMs + 200);
+  const lo = Math.min(...seen), hi = Math.max(...seen);
+  console.log('Tone while the moves play back: from', lo, 'to', hi);
+  ok(lo < 0.35 && hi > 0.6, 'recorded moves are not played back');
+  await page.click('#play'); await page.waitForTimeout(300);
+  // Drawn by hand: a press in the Space row sets that step.
+  await page.click('button[data-view="seq"]'); await page.waitForTimeout(200);
+  const mvb = await page.evaluate(() => { const r = document.getElementById('moves').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
+  await page.mouse.click(mvb.l + 34 + (mvb.w - 34) / 16 * 2.5, mvb.t + mvb.h * (3 / 4) + mvb.h / 4 * 0.3);
+  const sp = await page.evaluate(() => window.modSinth.cur().pat.moves[4]);
+  ok(sp && sp[2] > 0.5 && sp[2] < 0.85 && sp.filter(v => v != null).length === 1, 'drawing a move by hand: ' + JSON.stringify(sp));
+  ok(await page.evaluate(() => !document.getElementById('moves-clear').hidden), 'Clear moves is not offered');
+  await page.click('#moves-clear');
+  ok(await page.evaluate(() => Object.keys(window.modSinth.cur().pat.moves).length === 0), 'Clear moves');
+
   // ── Edit: a knob turned on the panel is heard, kept, and survives a reload.
   await page.evaluate(() => { window.modSinth.setFocus(0); window.modSinth.setSound(window.modSinth.cur(), { kind: 'ms', name: 'Saw Bass' }); });
   await page.click('button[data-view="edit"]');

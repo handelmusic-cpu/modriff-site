@@ -11,9 +11,10 @@
   var STORE = 'modsinth-web';          // this page's project; v1 held only {sound, sounds, base}
   var MAX_TRACKS = 6;
   var COLOURS = ['#2ad4c8', '#b46bff', '#ff9a3c', '#3a9bff', '#ff5a5f', '#ffd23f'];
-  // Measured with four-note chords at full velocity across the library (see test/): the
-  // loudest mõdSïnth patch peaks near 0.8 at 1.4 after its own trim; Mega runs hotter.
+  // Each engine's output gain; levels.js then trims every sound to the same loudness on top of it
+  // (test/levels.cjs measures and writes it: the spread between sounds went from 3.3 dB to under 0.5).
   var OUT = { ms: 1.4, mega: 0.55 };
+  var WT = MS.WEB_TRIM || {};       // levels.js; see trimOf
   var FEATURED = ['Warm Keys', 'Soft E-Piano', 'Vibraphone', 'Music Box', 'Nylon Pluck', 'Bell Pluck', 'Drift Pad',
     'Glacier', 'Formant Morph', 'Soft Lead', 'Sync Lead', 'Rubber Bass', 'Saw Bass', 'Wobble Bass'];
   // Shown names. The library keeps its ids (songs saved in the app name them); on this page a
@@ -84,9 +85,28 @@
       pat: spec.pat && Array.isArray(spec.pat.notes) ? { len: spec.pat.len === 32 ? 32 : 16, notes: spec.pat.notes.slice() } : { len: 16, notes: [] },
       colour: spec.colour || COLOURS[tracks.length % COLOURS.length], busyTill: 0
     };
+    tr.pat.moves = cleanMoves(spec.pat && spec.pat.moves, tr.pat.len);
     makeEngine(tr);
     return tr;
   }
+
+  /* Moves: the pad and the two sliders recorded into the pattern, one value per step for each of the four
+     macros (null where nothing was set, so the sound keeps what it had). pat.moves = {1: [..], 3: [..]}. */
+  var LANES = [[1, 'Tone'], [2, 'Motion'], [3, 'Texture'], [4, 'Space']];
+  function cleanMoves(m, len) {
+    var out = {};
+    if (m) LANES.forEach(function (l) {
+      var a = m[l[0]]; if (!Array.isArray(a) || !a.some(function (v) { return v != null; })) return;
+      out[l[0]] = []; for (var i = 0; i < len; i++) out[l[0]][i] = a[i] == null ? null : Math.max(0, Math.min(1, +a[i] || 0));
+    });
+    return out;
+  }
+  function lane(tr, i) {
+    var m = tr.pat.moves || (tr.pat.moves = {});
+    if (!m[i]) { m[i] = []; for (var k = 0; k < tr.pat.len; k++) m[i][k] = null; }
+    return m[i];
+  }
+  function hasMoves(tr) { return Object.keys(tr.pat.moves || {}).length > 0; }
 
   function makeEngine(tr) {
     if (tr.kind === 'mega') {
@@ -106,6 +126,7 @@
     Object.keys(tr.edits).forEach(function (k) { if (MS.PARAM[k]) v[k] = tr.edits[k]; });
     if (e.ready) e.allNotesOff();
     e.setAll(v);
+    if (LIGHT) lighten(tr);
     e.syncMatrixFromParams();
     for (var lane = 0; lane < 2; lane++) {
       var m = tr.motion && tr.motion[lane] ? Float32Array.from(tr.motion[lane]) : motionOf(patch, lane);
@@ -119,7 +140,11 @@
   function collect(tr) {
     if (tr.kind === 'mega') { tr.mega = JSON.parse(JSON.stringify(tr.eng.patch)); tr.macros = tr.eng.macros.slice(); return; }
     var patch = tr.patchName ? byName[tr.patchName] : null, base = baseValues(patch), e = tr.eng, ed = {};
-    MS.PARAMS.forEach(function (p) { if (!same(e.values[p.id], base[p.id])) ed[p.id] = e.values[p.id]; });
+    MS.PARAMS.forEach(function (p) {
+      // While lightened, the engine's voice counts are the governor's, not yours: keep what the sound had.
+      if (LIGHT && LIGHT_KEYS[p.id]) { if (tr.edits && p.id in tr.edits) ed[p.id] = tr.edits[p.id]; return; }
+      if (!same(e.values[p.id], base[p.id])) ed[p.id] = e.values[p.id];
+    });
     tr.edits = ed;
     var mo = null;
     for (var lane = 0; lane < 2; lane++) {
@@ -144,7 +169,17 @@
     }, 400);
   }
 
-  function trimOf(tr) { return tr.kind === 'mega' ? 1 : ((tr.patchName && MS.PATCH_TRIM && MS.PATCH_TRIM[tr.patchName]) || 1); }
+  /* The page's own level table (levels.js, made by test/levels.cjs), not the app's: the app's trims fit each patch to
+     the part it plays there, and on one mix here they left a lead about 7 dB over a pad. A rolled sound has no entry
+     and takes the library's typical one; a Mega sound carries its trim in its patch, so a saved copy keeps it. */
+  var TYPICAL = (function () {
+    var v = Object.keys(WT).filter(function (k) { return k.indexOf('mega:') !== 0; }).map(function (k) { return WT[k]; }).sort(function (a, b) { return a - b; });
+    return v.length ? v[v.length >> 1] : 1;
+  })();
+  function trimOf(tr) {
+    if (tr.kind === 'mega') return (tr.eng.patch && tr.eng.patch.trim) || WT['mega:' + tr.name] || 1;
+    return (tr.patchName && WT[tr.patchName]) || TYPICAL;
+  }
   function anySolo() { return tracks.some(function (t) { return t.solo; }); }
   function audible(tr) { return !tr.mute && (!anySolo() || tr.solo); }
   function levels() {
@@ -190,9 +225,46 @@
         status('');
         tracks.forEach(function (tr) { (tr.held || []).forEach(function (n) { tr.eng.noteOn(n, 0.8); }); });
         if (!sweepT) sweepT = setInterval(sweep, 2000);
+        govHush();
+        if (!govT) govT = setInterval(govern, 2000);
       }, function (err) { console.error(err); status('This browser could not start the synth.'); });
     return starting;
   }
+
+  /* The load governor. When the device cannot render the synths in time, the audio clock falls behind the wall
+     clock (measured: six wide pads in Chrome ran the clock at 0.73 of real time, and are heard as crackle). Six
+     slow seconds running, every mõdSïnth is lightened a step: fewer voices and less unison, the most expensive
+     parts of a big pad. Two steps at most; the sounds you saved keep their own settings, only what plays is
+     lighter, and a reload starts at full weight again. */
+  var LIGHT = 0, LIGHT_CAPS = [{ poly: 8, uni: 4 }, { poly: 6, uni: 2 }, { poly: 4, uni: 1 }];
+  var govT = 0, govLog = [];
+  // Loading a sound (its reverb above all) stalls the audio for a moment and the clock then catches up: measured
+  // as 0.86 for four seconds after one pad started, then 1.6, then a steady 1.00. Not overload, so not counted.
+  var govQuiet = 0;
+  function govHush() { govQuiet = performance.now() + 6000; }
+  function govern() {
+    if (!ctx || ctx.state !== 'running' || document.hidden || performance.now() < govQuiet) { govLog = []; return; }
+    var now = { c: ctx.currentTime, w: performance.now() }, last = govLog[govLog.length - 1];
+    if (last && now.w - last.w > 5000) govLog = [];    // a throttled timer says nothing about the audio
+    govLog.push(now);
+    if (govLog.length > 4) govLog.shift();
+    var g = govLog[0], dw = (now.w - g.w) / 1000;
+    if (dw < 5.5) return;
+    // Over six seconds, not two: a short window swings 0.8 to 1.4 while a sound settles and the clock catches up.
+    var rate = (now.c - g.c) / dw;
+    window.__modsinthRate = rate;
+    if (rate < 0.95 && LIGHT < LIGHT_CAPS.length - 1) {
+      LIGHT++; govLog = [];
+      tracks.forEach(function (tr) { if (tr.kind === 'ms' && tr.eng.ready) lighten(tr); });
+      status(LIGHT === 1 ? 'This device is struggling: the synths now play with fewer voices.' : 'Still too much for this device: fewer voices again. Muting a synth helps too.');
+    }
+  }
+  function lighten(tr) {
+    var cap = LIGHT_CAPS[LIGHT], e = tr.eng;
+    if (+e.get('voice.poly') > cap.poly) e.set('voice.poly', cap.poly);
+    ['osc1.uni', 'osc2.uni', 'osc3.uni'].forEach(function (k) { if (MS.PARAM[k] && +e.get(k) > cap.uni) e.set(k, cap.uni); });
+  }
+  var LIGHT_KEYS = { 'voice.poly': 1, 'osc1.uni': 1, 'osc2.uni': 1, 'osc3.uni': 1 };
 
   // An engine with nothing to play sleeps (mõdRïff measured an idle one at ~5% of the audio
   // thread, nearly all of it the effects rack), and wakes before its next note.
@@ -215,6 +287,7 @@
 
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
+    govHush();
     var kind = spec.kind === 'mega' ? 'mega' : (spec.kind === 'user' && user[spec.i] && user[spec.i].kind === 'mega') ? 'mega' : 'ms';
     if (tr.held) Array.from(tr.held).forEach(function (n) { noteOff(tr, n); });
     if (kind !== tr.kind) {
@@ -223,7 +296,7 @@
       makeEngine(tr);
       if (ctx) wire(tr).then(refreshAll);
     }
-    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.eng.load(tr.mega); }
+    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); }
     else if (spec.kind === 'user') {
       var u = user[spec.i]; tr.name = u.name;
       if (u.kind === 'mega') { tr.mega = JSON.parse(JSON.stringify(u.mega)); tr.eng.load(tr.mega); (u.macros || []).forEach(function (v, i) { if (i) tr.eng.setMacro(i, v); }); }
@@ -258,10 +331,12 @@
 
   /* ── Sequencer ──────────────────────────────────────────────────────── */
 
-  var seq = { playing: false, step: 0, nextT: 0, queue: [], timer: 0, rec: false, nid: 1e7, recHeld: {} };
+  var seq = { playing: false, step: 0, nextT: 0, queue: [], timer: 0, rec: false, nid: 1e7, recHeld: {}, timers: new Set(), movesDirty: false };
+  var touching = {};   // macro number -> true while a finger holds the pad or that slider (the focused synth)
   function stepDur() { return 60 / bpm / 4; }
 
   function play() {
+    govHush();
     start().then(function () {
       if (seq.playing) return;
       seq.playing = true; seq.step = 0; seq.nextT = ctx.currentTime + 0.08; seq.queue = [];
@@ -272,6 +347,7 @@
   function stop() {
     if (!seq.playing) return;
     seq.playing = false; clearInterval(seq.timer); seq.queue = [];
+    seq.timers.forEach(clearTimeout); seq.timers.clear();
     // Notes already handed to the engines (up to the lookahead) still play and end on their own;
     // this catches anything left held.
     setTimeout(function () { tracks.forEach(function (tr) { if (tr.eng.ready && !(tr.held && tr.held.size)) tr.eng.allNotesOff(); }); }, 200);
@@ -282,8 +358,16 @@
     while (seq.nextT < ahead) {
       var gs = seq.step, t = seq.nextT + (gs % 2 ? swing * stepDur() * 0.5 : 0), sd = stepDur();
       tracks.forEach(function (tr) {
-        if (!audible(tr) || !tr.eng.ready) return;
         var s = gs % tr.pat.len;
+        // Rec with a finger on the pad: this step takes what the pad says now. Done before the audible check,
+        // so a soloed-away synth still records.
+        if (seq.rec && tr === cur()) Object.keys(touching).forEach(function (i) { lane(tr, i)[s] = mac(tr, +i); seq.movesDirty = true; });
+        if (!audible(tr) || !tr.eng.ready) return;
+        Object.keys(tr.pat.moves || {}).forEach(function (i) {
+          var v = tr.pat.moves[i][s];
+          if (v == null || (tr === cur() && touching[i])) return;   // a finger on the pad wins over the recording
+          later(t, function () { setMac(tr, +i, v); if (tr === cur()) paintPad(); });
+        });
         tr.pat.notes.forEach(function (nt) {
           if (nt[0] !== s) return;
           var id = ++seq.nid, end = t + Math.max(0.03, nt[2] * sd - 0.004);
@@ -296,6 +380,13 @@
       if (seq.queue.length > 64) seq.queue.shift();
       seq.step++; seq.nextT += sd;
     }
+    if (seq.movesDirty) { seq.movesDirty = false; save(); if (view === 'seq') drawGrid(); }
+  }
+  // Macro changes can't be timed in the engines as notes are, so each is set by a timer at its step's time
+  // (the lookahead is 120 ms; the engines smooth a macro step, so a few ms of timer slop is not heard).
+  function later(t, fn) {
+    var h = setTimeout(function () { seq.timers.delete(h); fn(); }, Math.max(0, (t - ctx.currentTime) * 1000));
+    seq.timers.add(h);
   }
   function playingStep() {
     if (!seq.playing) return -1;
@@ -528,19 +619,34 @@
       t.setAttribute('aria-valuenow', Math.round(v * 100));
     });
   }
-  function drag(el, onMove) {
+  // lanes: the macros this control moves; while it is held, the sequence does not move them, and Rec records them.
+  function drag(el, lanes, onMove) {
     var id = null;
     function at(e) { var r = el.getBoundingClientRect(); onMove(clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)); }
     el.addEventListener('pointerdown', function (e) {
       if (e.target.closest && e.target.closest('button')) return;
       start(); id = e.pointerId; el.setPointerCapture(id); at(e); e.preventDefault();
+      lanes.forEach(function (i) { touching[i] = true; });
+      recordMove(lanes);
     });
     el.addEventListener('pointermove', function (e) { if (e.pointerId === id) at(e); });
-    ['pointerup', 'pointercancel'].forEach(function (t) { el.addEventListener(t, function (e) { if (e.pointerId === id) { id = null; save(); } }); });
+    ['pointerup', 'pointercancel'].forEach(function (t) { el.addEventListener(t, function (e) {
+      if (e.pointerId !== id) return;
+      recordMove(lanes);   // the value it was let go at lands on the step it was let go on
+      id = null; lanes.forEach(function (i) { delete touching[i]; }); save();
+    }); });
   }
-  drag(pad, function (x, y) { var tr = cur(); setMac(tr, 1, flips(tr) ? 1 - x : x); setMac(tr, 3, y); hint.style.opacity = 0; paintPad(); });
-  drag($('s-motion'), function (x, y) { setMac(cur(), 2, y); paintPad(); });
-  drag($('s-space'), function (x, y) { setMac(cur(), 4, y); paintPad(); });
+  // The step sounding now (not the one being scheduled 120 ms ahead) takes the pad's value: for a tap, and for the
+  // moment a drag starts and ends; between those, the sequencer's own steps take it as they are scheduled.
+  function recordMove(lanes) {
+    if (!seq.rec || !seq.playing) return;
+    var ps = playingStep(), tr = cur(); if (ps < 0) return;
+    lanes.forEach(function (i) { lane(tr, i)[ps % tr.pat.len] = mac(tr, i); });
+    seq.movesDirty = true;
+  }
+  drag(pad, [1, 3], function (x, y) { var tr = cur(); setMac(tr, 1, flips(tr) ? 1 - x : x); setMac(tr, 3, y); hint.style.opacity = 0; paintPad(); });
+  drag($('s-motion'), [2], function (x, y) { setMac(cur(), 2, y); paintPad(); });
+  drag($('s-space'), [4], function (x, y) { setMac(cur(), 4, y); paintPad(); });
   function arrows(el, fn) {
     el.addEventListener('keydown', function (e) {
       var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
@@ -766,6 +872,7 @@
     gx.fillStyle = tr.colour;
     if (above) gx.fillRect(GUT, 0, g.w - GUT, 3);
     if (below) gx.fillRect(GUT, g.h - 3, g.w - GUT, 3);
+    drawMoves(ps);
     $('seq-info').textContent = tr.pat.notes.length ? tr.pat.notes.length + (tr.pat.notes.length === 1 ? ' note' : ' notes') : 'Tap the grid to add notes, drag right to make one longer';
   }
   (function () {
@@ -802,17 +909,69 @@
     grid.addEventListener('pointerup', up);
     grid.addEventListener('pointercancel', up);
   })();
+  // The moves strip: one row per macro, a bar per step at the value it is set to there.
+  var mv = $('moves'), mx = mv.getContext('2d');
+  function movesGeom() { var r = mv.getBoundingClientRect(), tr = cur(); return { w: r.width, h: r.height, cw: (r.width - GUT) / tr.pat.len, rh: r.height / 4, left: r.left, top: r.top, tr: tr }; }
+  function drawMoves(ps) {
+    var g = movesGeom(), dpr = window.devicePixelRatio || 1, tr = g.tr;
+    if (!g.w) return;
+    if (mv.width !== Math.round(g.w * dpr) || mv.height !== Math.round(g.h * dpr)) { mv.width = Math.round(g.w * dpr); mv.height = Math.round(g.h * dpr); }
+    mx.setTransform(dpr, 0, 0, dpr, 0, 0); mx.clearRect(0, 0, g.w, g.h);
+    mx.font = '9px Outfit, system-ui, sans-serif'; mx.textBaseline = 'middle';
+    LANES.forEach(function (l, r) {
+      var y = r * g.rh, a = tr.pat.moves && tr.pat.moves[l[0]];
+      mx.fillStyle = r % 2 ? '#141933' : '#181d38'; mx.fillRect(GUT, y, g.w - GUT, g.rh);
+      mx.fillStyle = a ? '#dfe2f0' : '#596080'; mx.fillText(l[1], 2, y + g.rh / 2);
+      if (!a) return;
+      mx.fillStyle = tr.colour;
+      for (var i = 0; i < tr.pat.len; i++) {
+        if (a[i] == null) continue;
+        var hh = Math.max(2, a[i] * (g.rh - 3));
+        mx.fillRect(GUT + i * g.cw + 1, y + g.rh - 1 - hh, Math.max(2, g.cw - 2), hh);
+      }
+    });
+    for (var st = 0; st <= tr.pat.len; st += 4) { mx.fillStyle = 'rgba(170,179,216,.3)'; mx.fillRect(GUT + st * g.cw - 0.5, 0, 1, g.h); }
+    if (ps >= 0) { mx.fillStyle = 'rgba(255,255,255,.08)'; mx.fillRect(GUT + (ps % tr.pat.len) * g.cw, 0, g.cw, g.h); }
+    $('moves-clear').hidden = !hasMoves(tr);
+  }
+  // Drawn by hand: press in a row and drag across; the height in the row is the value. Dragged to the very bottom,
+  // a step is cleared (the sound keeps what it had there).
+  (function () {
+    var row = null;
+    function put(e) {
+      var g = movesGeom(), x = e.clientX - g.left - GUT, s = Math.floor(x / g.cw); if (x < 0 || s < 0 || s >= g.tr.pat.len) return;
+      var y = (e.clientY - g.top - row * g.rh) / g.rh, v = clamp01(1 - y);
+      var a = lane(g.tr, LANES[row][0]);
+      a[s] = v < 0.04 ? null : Math.round(v * 100) / 100;
+      g.tr.pat.moves = cleanMoves(g.tr.pat.moves, g.tr.pat.len);
+      drawGrid();
+    }
+    mv.addEventListener('pointerdown', function (e) {
+      var g = movesGeom(); row = Math.max(0, Math.min(3, Math.floor((e.clientY - g.top) / g.rh)));
+      e.preventDefault(); mv.setPointerCapture(e.pointerId); put(e);
+    });
+    mv.addEventListener('pointermove', function (e) { if (row != null) put(e); });
+    function up() { if (row == null) return; row = null; save(); }
+    mv.addEventListener('pointerup', up); mv.addEventListener('pointercancel', up);
+  })();
+  $('moves-clear').addEventListener('click', function () { cur().pat.moves = {}; save(); drawGrid(); });
   $('seq-len').addEventListener('click', function () {
     var tr = cur(); tr.pat.len = tr.pat.len === 16 ? 32 : 16;
     if (tr.pat.len === 32 && !tr.pat.notes.some(function (nt) { return nt[0] >= 16; }))
       tr.pat.notes = tr.pat.notes.concat(tr.pat.notes.map(function (nt) { return [nt[0] + 16, nt[1], nt[2], nt[3]]; }));
     else if (tr.pat.len === 16) tr.pat.notes = tr.pat.notes.filter(function (nt) { return nt[0] < 16; });
+    Object.keys(tr.pat.moves || {}).forEach(function (i) {
+      var a = tr.pat.moves[i];
+      tr.pat.moves[i] = tr.pat.len === 32 ? (a.slice(16).some(function (v) { return v != null; }) ? a.slice(0, 32) : a.slice(0, 16).concat(a.slice(0, 16))) : a.slice(0, 16);
+      while (tr.pat.moves[i].length < tr.pat.len) tr.pat.moves[i].push(null);
+    });
+    tr.pat.moves = cleanMoves(tr.pat.moves, tr.pat.len);
     paintSeqBar(); save(); drawGrid();
   });
   $('seq-clear').addEventListener('click', function () {
     var b = $('seq-clear');
     if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'Clear all?'; setTimeout(function () { b.classList.remove('arm'); b.textContent = 'Clear'; }, 2500); return; }
-    cur().pat.notes = []; b.classList.remove('arm'); b.textContent = 'Clear'; save(); drawGrid();
+    cur().pat.notes = []; cur().pat.moves = {}; b.classList.remove('arm'); b.textContent = 'Clear'; save(); drawGrid();
   });
   $('seq-up').addEventListener('click', function () { cur().grid = Math.min(96, cur().grid + 12); save(); drawGrid(); });
   $('seq-down').addEventListener('click', function () { cur().grid = Math.max(12, cur().grid - 12); save(); drawGrid(); });
@@ -1051,5 +1210,5 @@
   }
 
   window.modSinth = { tracks: function () { return tracks; }, cur: cur, setFocus: setFocus, setSound: setSound, addTrack: addTrack,
-    play: play, stop: stop, seq: seq, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips };
+    play: play, stop: stop, seq: seq, light: function () { return LIGHT; }, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips };
 })();

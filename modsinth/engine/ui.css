@@ -15,6 +15,20 @@
 .msxu .mu-macro-bar { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px 2px; padding:4px 0 8px; border-bottom:1px solid var(--mu-border); }
 .msxu .mu-macro-slot { display:flex; flex-direction:column; align-items:center; min-width:0; }
 .msxu .mu-macro-bar .ka { stroke:var(--mu-acc5); }
+/* The morph pad (2.8.9.9.9.2), as on the web mõdSïnth: Tone across, Texture up, Motion and Space beside it. */
+.msxu .mu-morph { display:grid; grid-template-columns:1fr auto auto; gap:8px; height:170px; padding:10px 0; border-bottom:1px solid var(--mu-border); }
+.msxu .mu-mpad, .msxu .mu-mvs .tr { position:relative; border-radius:10px; background:var(--mu-surf); border:1px solid var(--mu-border2); overflow:hidden; touch-action:none; cursor:crosshair; }
+.msxu .mu-mpad { background-image:linear-gradient(var(--mu-border) 1px, transparent 1px), linear-gradient(90deg, var(--mu-border) 1px, transparent 1px);
+  background-size:25% 25%; background-position:-1px -1px; }
+.msxu .mu-mdot { position:absolute; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, #fff 0 3px, var(--mu-acc) 4px 8px, transparent 9px); box-shadow:0 0 18px var(--mu-acc); }
+.msxu .mu-max { position:absolute; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu-dim); pointer-events:none; }
+.msxu .mu-max.x { left:50%; bottom:5px; transform:translateX(-50%); }
+.msxu .mu-max.y { left:5px; top:50%; transform:translateY(-50%) rotate(180deg); writing-mode:vertical-rl; }
+.msxu .mu-mreset { position:absolute; right:6px; top:6px; padding:4px 9px; border-radius:7px; border:1px solid var(--mu-border2); background:var(--mu-panel2); color:var(--mu-muted); font:inherit; font-size:11px; }
+.msxu .mu-mvs { width:48px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu-dim); text-align:center; line-height:1.15; overflow-wrap:anywhere; }
+.msxu .mu-mvs .tr { flex:1; width:100%; cursor:ns-resize; }
+.msxu .mu-mvs .fl { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top, color-mix(in srgb, var(--mu-acc) 55%, transparent), color-mix(in srgb, var(--mu-acc) 12%, transparent)); }
 .msxu .mu-macro-routes { font-size:10px; color:var(--mu-dim); text-align:center; line-height:1.25; max-width:82px; min-height:10px;
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .msxu .mu-keyboard { position:relative; height:70px; margin:10px 0 8px; border-radius:5px; overflow:hidden; background:#04050a; touch-action:none; }
