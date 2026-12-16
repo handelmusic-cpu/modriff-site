@@ -12,9 +12,56 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; font-size:12px; color:var(--mu-text);
   user-select:none; -webkit-user-select:none; }
 .msxu * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-.msxu .mu-macro-bar { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px 2px; padding:4px 0 8px; border-bottom:1px solid var(--mu-border); }
-.msxu .mu-macro-slot { display:flex; flex-direction:column; align-items:center; min-width:0; }
-.msxu .mu-macro-bar .ka { stroke:var(--mu-acc5); }
+/* Macros (ui.js macroBar): one row of eight, each its own colour, and that colour is the ring it puts on every knob it moves. */
+.msxu { --mc1:#58e6ff; --mc2:#b98cff; --mc3:#6cf2a8; --mc4:#ffb457; --mc5:#ff6b9d; --mc6:#ffe066; --mc7:#7aa2ff; --mc8:#ff8a5c; }
+.msxu .mu-mc1 { --mc:var(--mc1); } .msxu .mu-mc2 { --mc:var(--mc2); } .msxu .mu-mc3 { --mc:var(--mc3); } .msxu .mu-mc4 { --mc:var(--mc4); }
+.msxu .mu-mc5 { --mc:var(--mc5); } .msxu .mu-mc6 { --mc:var(--mc6); } .msxu .mu-mc7 { --mc:var(--mc7); } .msxu .mu-mc8 { --mc:var(--mc8); }
+.msxu .mu-mbar { padding:2px 0 8px; border-bottom:1px solid var(--mu-border); }
+.msxu .mu-mrow { display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:2px; }
+.msxu .mu-mslot { display:flex; flex-direction:column; align-items:center; min-width:0; }
+.msxu .mu-mslot .mu-knob { padding:2px 0 0; }
+.msxu .mu-mslot .mu-knob svg { width:38px; height:38px; }
+.msxu .mu-mslot .mu-klabel { order:-1; font-size:11px; color:var(--mu-text); font-weight:700; }
+.msxu .mu-mslot .mu-kval { font-size:10px; color:var(--mu-dim); }
+.msxu .mu-mslot .ka { stroke:var(--mc); }
+.msxu .mu-mslot.idle { opacity:.5; }
+.msxu .mu-mlink { margin-top:3px; width:100%; max-width:84px; min-height:28px; padding:0 2px; border-radius:14px; cursor:pointer; touch-action:manipulation;
+  border:1px solid color-mix(in srgb, var(--mc) 45%, var(--mu-border)); background:none; color:var(--mu-muted);
+  font:600 10px system-ui, -apple-system, sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msxu .mu-mlink.on { background:var(--mc); border-color:var(--mc); color:#06070d; }
+.msxu .mu-mdet { margin-top:8px; padding:8px; border-radius:10px; border:1px solid var(--mc); background:color-mix(in srgb, var(--mc) 8%, var(--mu-surf)); }
+.msxu .mu-mdet-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.msxu .mu-mdet-title { flex:1; font-size:12px; font-weight:700; color:var(--mc); letter-spacing:.04em; }
+.msxu .mu-mdet-done { min-height:32px; color:var(--mu-text); }
+.msxu .mu-mdet-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.msxu .mu-mchip { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px; border-radius:16px; cursor:pointer;
+  border:1px solid color-mix(in srgb, var(--mc) 50%, var(--mu-border)); background:var(--mu-panel); color:var(--mu-text); font:inherit; font-size:11.5px; }
+.msxu .mu-mchip-a { font-family:var(--mu-mono); color:var(--mc); }
+.msxu .mu-mchip-x { color:var(--mu-dim); }
+.msxu .mu-mchip-none { font-size:11.5px; color:var(--mu-dim); }
+.msxu .mu-mdet-hint { margin-top:6px; font-size:11px; color:var(--mu-muted); line-height:1.45; }
+/* A knob a macro moves: its ring and the dot where the macro has it now, and the macro's colour beside its name. */
+.msxu .kring { fill:none; stroke:var(--mc); stroke-width:1.6; stroke-linecap:round; opacity:.9; }
+.msxu .kdot { fill:var(--mc); stroke:#06070d; stroke-width:.6; }
+.msxu .mu-knob[data-mc] .mu-klabel::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 4px 1px 0; vertical-align:middle; background:var(--mc1); }
+.msxu .mu-knob[data-mc="2"] .mu-klabel::before { background:var(--mc2); } .msxu .mu-knob[data-mc="3"] .mu-klabel::before { background:var(--mc3); }
+.msxu .mu-knob[data-mc="4"] .mu-klabel::before { background:var(--mc4); } .msxu .mu-knob[data-mc="5"] .mu-klabel::before { background:var(--mc5); }
+.msxu .mu-knob[data-mc="6"] .mu-klabel::before { background:var(--mc6); } .msxu .mu-knob[data-mc="7"] .mu-klabel::before { background:var(--mc7); }
+.msxu .mu-knob[data-mc="8"] .mu-klabel::before { background:var(--mc8); }
+/* Linking: the knobs the macro can move are lit in its colour, the rest step back, and what sits between the macros and the
+   knobs (the pad, the keyboard switch, the gesture line) steps aside so the knobs come up under the macro's panel. */
+.msxu.mu-linking .mu-morph, .msxu.mu-linking .mu-gest, .msxu.mu-linking .mu-kb-toggle, .msxu.mu-linking .mu-keyboard { display:none !important; }
+.msxu.mu-linking .mu-page .mu-knob:not(.mu-dest) { opacity:.3; }
+.msxu.mu-linking .mu-page .mu-knob.mu-dest .kc { stroke:var(--lk); stroke-width:1.6; stroke-dasharray:2 2; }
+.msxu.mu-link1 { --lk:var(--mc1); } .msxu.mu-link2 { --lk:var(--mc2); } .msxu.mu-link3 { --lk:var(--mc3); } .msxu.mu-link4 { --lk:var(--mc4); }
+.msxu.mu-link5 { --lk:var(--mc5); } .msxu.mu-link6 { --lk:var(--mc6); } .msxu.mu-link7 { --lk:var(--mc7); } .msxu.mu-link8 { --lk:var(--mc8); }
+/* A phone keeps all eight on one row: smaller dials, the value only in the readout that floats up while one turns. */
+@media (max-width:520px){
+  .msxu .mu-mslot .mu-knob svg { width:32px; height:32px; }
+  .msxu .mu-mslot .mu-klabel { font-size:10px; }
+  .msxu .mu-mslot .mu-kval { display:none; }
+  .msxu .mu-mlink { font-size:9.5px; min-height:26px; }
+}
 /* The morph pad (2.8.9.9.9.2), as on the web mõdSïnth: Tone across, Texture up, Motion and Space beside it. */
 .msxu .mu-morph { display:grid; grid-template-columns:1fr auto auto; gap:8px; height:170px; padding:10px 0; border-bottom:1px solid var(--mu-border); }
 .msxu .mu-mpad, .msxu .mu-mvs .tr { position:relative; border-radius:10px; background:var(--mu-surf); border:1px solid var(--mu-border2); overflow:hidden; touch-action:none; cursor:crosshair; }
@@ -29,8 +76,6 @@
 .msxu .mu-mvs { width:48px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu-dim); text-align:center; line-height:1.15; overflow-wrap:anywhere; }
 .msxu .mu-mvs .tr { flex:1; width:100%; cursor:ns-resize; }
 .msxu .mu-mvs .fl { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top, color-mix(in srgb, var(--mu-acc) 55%, transparent), color-mix(in srgb, var(--mu-acc) 12%, transparent)); }
-.msxu .mu-macro-routes { font-size:10px; color:var(--mu-dim); text-align:center; line-height:1.25; max-width:82px; min-height:10px;
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .msxu .mu-keyboard { position:relative; height:70px; margin:10px 0 8px; border-radius:5px; overflow:hidden; background:#04050a; touch-action:none; }
 .msxu .mu-key { position:absolute; top:0; bottom:0; cursor:pointer; }
 .msxu .mu-white { background:linear-gradient(180deg,#dfe4f5,#b9c0da); border:1px solid #05060c; border-radius:0 0 3px 3px; }
