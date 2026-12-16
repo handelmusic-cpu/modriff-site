@@ -32,6 +32,12 @@ viz/            mõdVïz, a music visualization studio: chord frequencies slowed
                 polyrhythms. Copied from the pulse-lab repo's dist/ by build/sync-apps.sh,
                 plus what build/viz/ adds to make it a suite app (icon, links, handoffs).
                 Do not edit by hand. Test: node build/viz/viz.test.js (see the file).
+                Moving here: pulse-lab is on one Mac, out of reach of the cloud sessions that
+                do the work, so mõdVïz is now hand-written in this repo, in lab/viz/ (mõdRïff's
+                look, speed as pitch ÷ N, a Pulse sound, a mirror room, 64 lanes of up to 1,000
+                pulses). Once it has been tried on a phone it replaces viz/, and the pulse-lab
+                sync (`build/sync-apps.sh viz`, no longer part of `all`) goes away.
+                Tests: VIZ=lab/viz/ node build/viz/viz.test.js; node build/viz/lab.test.js.
 lab/            test versions of the apps, to try on a phone before they go live. noindex,
                 kept out of robots.txt and the sitemap. lab/score/ is mõdScore from whatever
                 branch the Mobile-Notation checkout is on: `build/sync-apps.sh lab-score`.

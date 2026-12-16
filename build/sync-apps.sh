@@ -4,7 +4,9 @@
 #   score/       mõdScore         (Mobile-Notation)
 #   playground/  Music Playground (General-Music)
 #   viz/         mõdVïz           (pulse-lab, its dist/; at $VIZ_SRC, by default
-#                                  ~/Documents/ChatGPT/Visualize music/pulse-lab)
+#                                  ~/Documents/ChatGPT/Visualize music/pulse-lab). Being retired:
+#                                  mõdVïz is now written here, in lab/viz/, which replaces viz/
+#                                  once tried on a phone. Only with `viz`, never with `all`.
 #   modsinth/engine/  mõdSïnth's synth engine, patch banks and knob panel (modriff, its modsynth/
 #                     folder, and the panel's CSS out of its index.html). The page itself
 #                     (modsinth/index.html, studio.js, mega.js) is hand-written here.
@@ -155,7 +157,7 @@ PYCSS
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi
-if [ "$want" = all ] || [ "$want" = viz ]; then
+if [ "$want" = viz ]; then
   viz_src="${VIZ_SRC:-$HOME/Documents/ChatGPT/Visualize music/pulse-lab}"
   [ -d "$viz_src/dist" ] || { echo "missing $viz_src/dist (set VIZ_SRC to the pulse-lab repo)" >&2; exit 1; }
   dst="$here/viz"
