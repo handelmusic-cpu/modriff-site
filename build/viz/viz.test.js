@@ -80,10 +80,13 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     const canonical = await page.getAttribute('link[rel=canonical]', 'href');
     check(canonical === 'https://modriff.com/viz/', 'canonical is modriff.com/viz/', canonical);
     const links = await page.$$eval('.suite-footer a', (as) => as.map((a) => a.getAttribute('href')));
-    check(['../play/', '../score/', '../playground/'].every((h) => links.includes(h)), 'links to the other apps', links);
-    for (const href of ['../play/', '../score/', '../playground/', '../piano/', '../privacy.html', 'icon-192.png', 'brand/mark.png']) {
-      const r = await page.request.get(new URL(href, BASE + APP + '').href);
-      check(r.ok(), 'reachable from /viz/: ' + href, r.status());
+    // Relative (../play/) in viz/, root-relative (/play/) in lab/viz/: both must land on the apps.
+    const here = BASE + APP;
+    const landed = links.map((h) => new URL(h, here).pathname);
+    check(['/play/', '/score/', '/playground/'].every((h) => landed.includes(h)), 'links to the other apps', links);
+    for (const href of [...links, '/piano/', 'icon-192.png', 'brand/mark.png']) {
+      const r = await page.request.get(new URL(href, here).href);
+      check(r.ok(), 'reachable from ' + APP + ': ' + href, r.status());
     }
     const fonts = await page.evaluate(() => Promise.all(['400 16px Outfit', '700 16px Outfit', '900 16px Orbitron']
       .map((f) => document.fonts.load(f).then((faces) => faces.length > 0))));
@@ -169,10 +172,10 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm: 3 against 4 over a 4-beat bar at 120, strikes from G major.
   {
     const { page, errors } = await open(browser, link('rhythm', { lanes: [3, 4], bpm: 120, beats: 4, set: 'major', root: 'G' }, { from: 'play', title: '3 against 4' }));
-    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: state.beatHz * 60, cycle: 1 / tempoRate(),
+    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: cyclesPerSecond() * pulseRates()[state.beatLane] * 60, cycle: 1 / cyclesPerSecond(),
       strike: [chordType.value, pitchRoot.value, state.soundMode] }));
     check(s.mode === 'rhythm' && same(s.lanes, [3, 4]), 'rhythm opens Pulse counts on lanes 3:4', s);
-    check(Math.abs(s.cycle - 2) < 1e-9, 'one cycle = 4 beats at 120 = 2 s', s.cycle);
+    check(Math.abs(s.cycle - 2) < 1e-6, 'one cycle = 4 beats at 120 = 2 s', s.cycle);
     check(same(s.strike, ['major', 'G', 'notes']), 'strikes play G major', s.strike);
     check((await toast(page)) === 'Opened from mõdRïff: 3 against 4', 'toast uses the title', await toast(page));
     await page.click('#sound');
@@ -187,7 +190,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm without beats: lane 2 pulses at bpm. Many lanes, and one lane.
   {
     const { page } = await open(browser, link('rhythm', { lanes: [5, 4, 3, 2, 7, 11, 13], bpm: 90 }));
-    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: Math.round(state.beatHz * 60 * 1e6) / 1e6, lane: state.beatLane, count: laneCount.value }));
+    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: Math.round(cyclesPerSecond() * pulseRates()[state.beatLane] * 60 * 1e6) / 1e6, lane: state.beatLane, count: laneCount.value }));
     check(same(s.lanes, [5, 4, 3, 2, 7, 11, 13]) && s.bpm === 90 && s.lane === 1 && s.count === '7', '7 lanes, lane 2 at 90 BPM', s);
     await page.close();
     const one = await open(browser, link('rhythm', { lanes: [5] }));

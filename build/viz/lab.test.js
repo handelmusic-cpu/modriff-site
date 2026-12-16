@@ -1,0 +1,222 @@
+/* mõdVïz lab (lab/viz/): measures what the lab changes, rather than reading them.
+ *   - it opens on Pulse rings, kaleidoscope and mirror room off, at ÷120;
+ *   - speed is pitch ÷ N: presets, the octave − and + and a typed tempo all land on it;
+ *   - the Pulse sound is a click per strike when slow (counted) and a pitched pulse wave
+ *     at pitch (its partials measured), and Tap to sine is near-pure at pitch;
+ *   - the mirror room fills the stage with reflections (pixels counted), and with two
+ *     facing mirrors only the middle row;
+ *   - 64 lanes of up to 1,000 pulses play without errors, in bounded time per frame.
+ *
+ * Run: node build/viz/lab.test.js   (Env: URL, VIZ=viz/ to test the live copy once the
+ * lab replaces it, PLAYWRIGHT as in viz.test.js.) */
+'use strict';
+const path = require('path');
+let chromium;
+try { ({ chromium } = require(process.env.PLAYWRIGHT || 'playwright-core')); }
+catch (e) { ({ chromium } = require(path.join(process.env.HOME, 'modriff/node_modules/playwright-core'))); }
+const http = require('http');
+const fs = require('fs');
+
+const APP = (process.env.VIZ || 'lab/viz/').replace(/\/?$/, '/');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+function serve() {
+  const root = path.join(__dirname, '..', '..');
+  const server = http.createServer((req, res) => {
+    let f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
+    if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+    fs.readFile(f, (err, body) => {
+      if (err) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+      res.end(body);
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+let fails = 0;
+const check = (ok, what, got) => {
+  console.log((ok ? 'PASS ' : 'FAIL ') + what + (got !== undefined ? '  (' + JSON.stringify(got) + ')' : ''));
+  if (!ok) fails++;
+};
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// Records the app's whole output (masterOutput) for `seconds`, in the page.
+const RECORD = `async (seconds) => {
+  const tap = audio.createScriptProcessor(4096, 2, 2);
+  const chunks = [];
+  tap.onaudioprocess = (e) => chunks.push(Float32Array.from(e.inputBuffer.getChannelData(0)));
+  masterOutput.connect(tap);
+  tap.connect(audio.destination);
+  await new Promise((r) => setTimeout(r, seconds * 1000));
+  masterOutput.disconnect(tap);
+  tap.disconnect();
+  const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return { rate: audio.sampleRate, samples: Array.from(out) };
+}`;
+
+// Onsets: a jump above `level` after at least `gap` seconds below it.
+function onsets(samples, rate, level, gap) {
+  let quiet = Infinity, count = 0;
+  for (const x of samples) {
+    if (Math.abs(x) > level) {
+      if (quiet >= gap * rate) count++;
+      quiet = 0;
+    } else quiet++;
+  }
+  return count;
+}
+// Magnitude of one frequency (a single DFT bin, Hann-windowed).
+function magnitude(samples, rate, hz) {
+  let re = 0, im = 0;
+  const n = samples.length;
+  for (let i = 0; i < n; i++) {
+    const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1));
+    re += samples[i] * w * Math.cos(2 * Math.PI * hz * i / rate);
+    im -= samples[i] * w * Math.sin(2 * Math.PI * hz * i / rate);
+  }
+  return Math.hypot(re, im) / n;
+}
+
+(async () => {
+  const server = await serve();
+  const BASE = process.env.URL ? process.env.URL.replace(/\/?$/, '/') : 'http://127.0.0.1:' + server.address().port + '/';
+  const args = { args: ['--autoplay-policy=no-user-gesture-required'] };
+  const browser = await chromium.launch({ channel: 'chrome', ...args }).catch(() => chromium.launch(args));
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(BASE + APP);
+  await page.waitForTimeout(800);
+
+  try {
+    const start = await page.evaluate(() => ({ view: state.view, lens: lens.enabled, room: room.enabled,
+      slowdown: state.slowdown, label: $('#rhythm-speed-label').textContent, sound: state.soundMode,
+      pressed: $('[data-slowdown][aria-pressed="true"]')?.dataset.slowdown }));
+    check(start.view === 'rings' && !start.lens && !start.room, 'opens on Pulse rings, kaleidoscope and mirror room off', start);
+    check(start.slowdown === 120 && start.label === '÷120' && start.pressed === '120', 'opens at ÷120', start);
+    check(start.sound === 'pulse', 'the strike sound starts as Pulse', start.sound);
+
+    // Speed: every lane at its pitch ÷ N.
+    await page.click('[data-slowdown="60"]');
+    let s = await page.evaluate(() => ({ n: state.slowdown, c: pulseRates()[0] * cyclesPerSecond(), pitch: state.frequency.notes[0][state.tuning], label: $('#rhythm-speed-label').textContent }));
+    check(s.n === 60 && near(s.c, s.pitch / 60, 1e-9) && s.label === '÷60', '÷60 plays the root at its pitch ÷ 60', s);
+    await page.click('[data-speed-step="1"]');
+    s = await page.evaluate(() => state.slowdown);
+    check(near(s, 30, 1e-9), '+ is one octave faster (÷60 → ÷30)', s);
+    await page.click('[data-speed-step="-1"]');
+    await page.click('[data-speed-step="-1"]');
+    s = await page.evaluate(() => state.slowdown);
+    check(near(s, 120, 1e-9), '− twice is two octaves slower (÷30 → ÷120)', s);
+    s = await page.evaluate(() => {
+      rhythmSpeed.value = String(sliderOf(45)); rhythmSpeed.dispatchEvent(new Event('input'));
+      return state.slowdown;
+    });
+    check(near(s, 45, 0.1), 'the slider reaches in-between speeds (÷45, to its 0.1 step)', s);
+    s = await page.evaluate(() => {
+      $('#rate-unit').value = '60'; $('#tempo').value = '110'; $('#tempo').dispatchEvent(new Event('change'));
+      return { bpm: cyclesPerSecond() * pulseRates()[state.beatLane] * 60, n: state.slowdown };
+    });
+    check(near(s.bpm, 110, 1e-6), 'a typed 110 BPM plays the reference lane at 110 BPM', s);
+
+    // Sound. Clicks first: ÷120 on C major, one click per strike.
+    await page.click('[data-slowdown="120"]');
+    await page.click('#play');
+    await page.waitForTimeout(1500);
+    const ready = await page.evaluate(() => ({ playing: state.playing, sound: state.sound, audio: audio?.state }));
+    check(ready.playing && ready.sound && ready.audio === 'running', 'plays with sound', ready);
+    const rates = await page.evaluate(() => pulseRates().map((r) => r * cyclesPerSecond()));
+    let rec = await page.evaluate(`(${RECORD})(4)`);
+    const clicks = onsets(rec.samples, rec.rate, 0.02, 0.06);
+    // Strikes that land within 60 ms of each other are heard (and counted) as one.
+    const seconds = rec.samples.length / rec.rate;
+    const most = rates.reduce((a, b) => a + b, 0) * seconds;
+    check(clicks >= most * 0.6 && clicks <= most + 2, `slow, Pulse is one click per strike (${rates.map((r) => r.toFixed(2)).join(' + ')} Hz over ${seconds.toFixed(1)} s)`, { clicks, most: Math.round(most) });
+    const between = rec.samples.filter((x) => Math.abs(x) < 0.005).length / rec.samples.length;
+    check(between > 0.9, 'and silence between the clicks', +between.toFixed(3));
+
+    // At pitch: the same signal is now the chord.
+    await page.click('[data-slowdown="1"]');
+    await page.waitForTimeout(600);
+    rec = await page.evaluate(`(${RECORD})(1)`);
+    const notes = await page.evaluate(() => state.frequency.notes.map((n) => n[state.tuning]));
+    const level = notes.map((hz) => magnitude(rec.samples, rec.rate, hz));
+    const off = [notes[0] * 1.06, notes[1] * 1.06, (notes[0] + notes[1]) / 2].map((hz) => magnitude(rec.samples, rec.rate, hz));
+    check(Math.min(...level) > 8 * Math.max(...off), 'at pitch, Pulse sounds the chord: C, E and G stand far above the frequencies between', { level: level.map((x) => +x.toFixed(4)), off: off.map((x) => +x.toFixed(4)) });
+    const pulseH2 = magnitude(rec.samples, rec.rate, notes[0] * 2) / level[0];
+    check(pulseH2 > 0.2, 'a pulse wave: strong harmonics (2nd partial of C vs C)', +pulseH2.toFixed(3));
+
+    await page.click('#tab-sound');
+    await page.click('[data-sound-mode="rates"]');
+    await page.waitForTimeout(400);
+    rec = await page.evaluate(`(${RECORD})(1)`);
+    const sineC = magnitude(rec.samples, rec.rate, notes[0]);
+    const sineH2 = magnitude(rec.samples, rec.rate, notes[0] * 2) / sineC;
+    check(sineH2 < pulseH2 / 2, 'Tap to sine at pitch is much purer than Pulse', +sineH2.toFixed(3));
+    await page.click('[data-sound-mode="pulse"]');
+    await page.click('#play');
+    await page.click('#tab-speed');
+
+    // The mirror room: reflections out to the edges of the stage.
+    const coloured = (box) => page.evaluate((box) => {
+      renderFrame();
+      const c = $('#cradle');
+      const k = c.width / c.clientWidth;
+      const data = c.getContext('2d').getImageData(box[0] * c.width, box[1] * c.height, box[2] * c.width, box[3] * c.height).data;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const hi = Math.max(data[i], data[i + 1], data[i + 2]), lo = Math.min(data[i], data[i + 1], data[i + 2]);
+        if (hi > 60 && hi - lo > 40) n++;
+      }
+      return n;
+    }, box);
+    await page.click('[data-slowdown="120"]');
+    const side = [0, 0.1, 0.25, 0.8];
+    const top = [0.25, 0, 0.5, 0.25];
+    const plainSide = await coloured(side);
+    await page.click('#room-toggle');
+    const roomSide = await coloured(side);
+    const roomTop = await coloured(top);
+    check(roomSide > Math.max(200, plainSide * 4), 'mirror room: reflections fill the sides', { plainSide, roomSide });
+    check(roomTop > 200, 'mirror box: and above and below', roomTop);
+    await page.selectOption('#room-walls', '2');
+    const facingTop = await coloured(top);
+    const facingSide = await coloured(side);
+    check(facingTop < 20 && facingSide > 200, 'two facing mirrors: one endless row, nothing above', { facingTop, facingSide });
+    await page.click('#room-toggle');
+
+    // 64 lanes reaching 1,000 pulses.
+    await page.click('#tab-pattern');
+    await page.click('[data-mode="rhythm"]');
+    const big = await page.evaluate(async () => {
+      laneCount.value = '64'; laneCount.dispatchEvent(new Event('change'));
+      $('#sequence-start').value = '937'; $('#sequence-step').value = '1';
+      $('#sequential').requestSubmit();
+      togglePlay();
+      await new Promise((r) => setTimeout(r, 300));
+      const times = [];
+      for (const view of ['rings', 'traces', 'wave', 'rain', 'interference', 'parallel']) {
+        setView(view);
+        const t0 = performance.now();
+        for (let i = 0; i < 5; i++) renderFrame(clock() + i * 0.016);
+        times.push([view, +((performance.now() - t0) / 5).toFixed(1)]);
+      }
+      togglePlay();
+      return { lanes: state.ratio.length, top: Math.max(...state.ratio), marks: document.querySelectorAll('.pulse-mark').length, combs: document.querySelectorAll('.pulse-track.comb').length, times };
+    });
+    check(big.lanes === 64 && big.top === 1000, '64 lanes up to 1,000 pulses', { lanes: big.lanes, top: big.top });
+    check(big.marks === 0 && big.combs === 64, 'their grid rows are combs, not 64,000 elements', { marks: big.marks, combs: big.combs });
+    check(big.times.every(([, ms]) => ms < 60), 'every view draws a 64-lane frame in under 60 ms', big.times);
+    check(errors.length === 0, 'no errors', errors);
+  } catch (e) {
+    console.log('FAIL threw: ' + e.message);
+    fails++;
+  }
+  await browser.close();
+  server.close();
+  console.log(fails ? fails + ' failed' : 'all passed');
+  process.exit(fails ? 1 : 0);
+})();
