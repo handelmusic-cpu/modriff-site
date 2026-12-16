@@ -8,7 +8,7 @@
    deploy that changes file contents so old caches are cleared out.
    ========================================================================== */
 
-var CACHE_NAME = "music-playground-v14";
+var CACHE_NAME = "music-playground-v15";
 
 var PRECACHE_URLS = [
   "./",

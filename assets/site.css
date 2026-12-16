@@ -19,6 +19,8 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* No double-tap zoom: a double tap on text or the background zoomed the page in. Pinch still zooms. */
+html { touch-action: manipulation; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 18px/1.6 Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
