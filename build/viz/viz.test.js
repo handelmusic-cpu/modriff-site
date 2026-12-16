@@ -14,6 +14,8 @@ catch (e) { ({ chromium } = require(path.join(process.env.HOME, 'modriff/node_mo
 
 const http = require('http');
 const fs = require('fs');
+// VIZ=lab/viz/ tests the lab copy.
+const APP = (process.env.VIZ || 'viz/').replace(/\/?$/, '/');
 let BASE = process.env.URL ? process.env.URL.replace(/\/?$/, '/') : null;
 
 // A static server for this repo: python's http.server drops connections when Chrome opens
@@ -46,7 +48,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function link(kind, data, extra) {
   const q = new URLSearchParams(Object.assign({ mod: '1', kind }, extra || {}));
   q.set('data', Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url'));
-  return BASE + 'viz/#' + q.toString();
+  return BASE + APP + '#' + q.toString();
 }
 
 async function open(browser, url) {
@@ -65,11 +67,13 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
 (async () => {
   const server = BASE ? null : await serve();
   if (server) BASE = 'http://127.0.0.1:' + server.address().port + '/';
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const launchArgs = { args: ['--autoplay-policy=no-user-gesture-required'] };
+  // Chrome where it is installed (the Mac), else Playwright's own Chromium (a cloud container).
+  const browser = await chromium.launch({ channel: 'chrome', ...launchArgs }).catch(() => chromium.launch(launchArgs));
 
   // The page itself.
   {
-    const { page, errors, foreign } = await open(browser, BASE + 'viz/');
+    const { page, errors, foreign } = await open(browser, BASE + APP + '');
     check((await page.title()).startsWith('mõdVïz'), 'title', await page.title());
     check(await page.evaluate(() => typeof state === 'object' && typeof ModSuite === 'object'), 'its scripts and suite.js loaded');
     check(foreign.length === 0, 'nothing loaded from another site', foreign);
@@ -78,7 +82,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     const links = await page.$$eval('.suite-footer a', (as) => as.map((a) => a.getAttribute('href')));
     check(['../play/', '../score/', '../playground/'].every((h) => links.includes(h)), 'links to the other apps', links);
     for (const href of ['../play/', '../score/', '../playground/', '../piano/', '../privacy.html', 'icon-192.png', 'brand/mark.png']) {
-      const r = await page.request.get(new URL(href, BASE + 'viz/').href);
+      const r = await page.request.get(new URL(href, BASE + APP + '').href);
       check(r.ok(), 'reachable from /viz/: ' + href, r.status());
     }
     const fonts = await page.evaluate(() => Promise.all(['400 16px Outfit', '700 16px Outfit', '900 16px Orbitron']
@@ -195,7 +199,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
 
   // A link arriving while mõdVïz is open (same tab, only the fragment changes).
   {
-    const { page } = await open(browser, BASE + 'viz/');
+    const { page } = await open(browser, BASE + APP + '');
     await page.evaluate((u) => { location.hash = u.slice(u.indexOf('#')); }, link('pitchset', { set: 'dorian', root: 'D' }));
     await page.waitForTimeout(400);
     const s = await page.evaluate(() => state.frequency.name);
