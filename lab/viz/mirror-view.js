@@ -79,7 +79,7 @@ const roomFloor = -1.75;
 // How many scene copies one frame can afford, learned from how long the last frames took:
 // four lanes of rings cost almost nothing, 64 lanes of traces cost a lot, and dropping
 // the farthest (and darkest) reflections first is what the eye misses least.
-const roomBudget = { allowed: 24, images: 0, drawn: [], last: 0 };
+const roomBudget = { allowed: 24, images: 0, drawn: [], last: 0, far: 0, farMax: 400 };
 
 function roomBox() {
   const half = 4.5 + 4 * room.size;
@@ -126,8 +126,13 @@ function deviceTurn() {
   };
 }
 
+// Every copy out to `reach` bounces. The nearest are drawn in full 3D; the rest (most of
+// them, and tiny) as a flat picture of the device, which is what lets the room go on
+// to 9–30 reflections instead of stopping at 3.
+const roomImageSets = new Map();
 function roomImages(walls) {
-  const reach = walls === 2 ? 6 : walls === 4 ? 4 : 3;
+  if (roomImageSets.has(walls)) return roomImageSets.get(walls);
+  const reach = walls === 2 ? 30 : walls === 4 ? 14 : 9;
   const images = [];
   for (let i = -reach; i <= reach; i++) {
     for (let j = walls === 6 ? -reach : 0; j <= (walls === 6 ? reach : 0); j++) {
@@ -137,16 +142,59 @@ function roomImages(walls) {
       }
     }
   }
+  roomImageSets.set(walls, images);
   return images;
+}
+
+// The device seen from your eye, without perspective, drawn once a frame into a small
+// picture: the far copies are this picture, flipped for each mirror and scaled for its
+// distance.
+const roomSprite = document.createElement("canvas");
+const roomSpriteCtx = roomSprite.getContext("2d");
+const roomSpriteSmall = document.createElement("canvas");
+const roomSpriteSmallCtx = roomSpriteSmall.getContext("2d");
+const spriteScale = 26;
+const spriteHalf = 5.2;
+function paintRoomSprite(target, drawScene, turn, revision) {
+  const yc = Math.cos(room.view.yaw), ys = Math.sin(room.view.yaw);
+  const pc = Math.cos(room.view.pitch), ps = Math.sin(room.view.pitch);
+  const size = Math.ceil(2 * spriteHalf * spriteScale);
+  const flat = (point) => {
+    const [x, y, z] = turn(point);
+    const cx = x * yc - z * ys;
+    const cz0 = x * ys + z * yc;
+    const cy = y * pc + cz0 * ps;
+    return { x: size / 2 + cx * spriteScale, y: size / 2 - cy * spriteScale, depth: cz0 * pc - y * ps, scale: spriteScale };
+  };
+  flat.cacheSlot = "room-sprite";
+  flat.cacheRevision = revision;
+  target.clearRect(0, 0, size, size);
+  target.save();
+  target.beginPath();
+  target.rect(0, 0, size, size);
+  target.clip();
+  drawScene(flat);
+  target.restore();
+  // Kept at one pixel per CSS pixel, with a half-size copy for the small ones: hundreds of
+  // copies resampled from a full retina picture cost a phone more than the 3D ones did.
+  const dpr = target.canvas.width / width;
+  if (roomSprite.width !== size) roomSprite.width = roomSprite.height = size;
+  roomSpriteCtx.clearRect(0, 0, size, size);
+  roomSpriteCtx.drawImage(target.canvas, 0, 0, size * dpr, size * dpr, 0, 0, size, size);
+  const half = Math.ceil(size / 2);
+  if (roomSpriteSmall.width !== half) roomSpriteSmall.width = roomSpriteSmall.height = half;
+  roomSpriteSmallCtx.clearRect(0, 0, half, half);
+  roomSpriteSmallCtx.drawImage(roomSprite, 0, 0, half, half);
+  return size;
 }
 
 // The metal frames where mirrors meet, and their reflections: every edge of every
 // reflected room, out to a few rooms away, fading with distance.
 function drawRoomFrames(target, camera, walls) {
   const { box, toCamera, toScreen } = camera;
-  const reachX = 3;
-  const reachZ = walls === 2 ? 0 : 3;
-  const reachY = walls === 6 ? 2 : 0;
+  const reachX = walls === 2 ? 9 : 5;
+  const reachZ = walls === 2 ? 0 : 5;
+  const reachY = walls === 6 ? 4 : 0;
   const spanX = 2 * box.halfX, spanZ = 2 * box.halfZ, spanY = box.ceiling - box.floor;
   const xs = [], zs = [], ys = [];
   for (let i = -reachX; i <= reachX + 1; i++) xs.push(-box.halfX + i * spanX);
@@ -163,7 +211,8 @@ function drawRoomFrames(target, camera, walls) {
       if (p[2] < near) p = cut; else q = cut;
     }
     const distance = Math.hypot(...p.map((value, axis) => (value + q[axis]) / 2));
-    const level = Math.min(5, Math.floor(distance / 9));
+    if (distance > 70) return;
+    const level = Math.min(5, Math.floor(distance / 12));
     const sp = toScreen(p), sq = toScreen(q);
     buckets[level].moveTo(sp.x, sp.y);
     buckets[level].lineTo(sq.x, sq.y);
@@ -200,6 +249,8 @@ function drawMirrorRoom(target, drawScene) {
   const { box, toCamera, toScreen } = camera;
   const walls = room.walls;
   const turn = deviceTurn();
+  const revision = ["room", width, height, room.view.yaw, room.view.pitch, box.halfX, walls].join("/");
+  const spriteSize = paintRoomSprite(target, drawScene, turn, revision);
   const glass = target.createLinearGradient(0, 0, 0, height);
   glass.addColorStop(0, "#070a10");
   glass.addColorStop(0.5, "#0b1016");
@@ -208,7 +259,6 @@ function drawMirrorRoom(target, drawScene) {
   target.fillRect(0, 0, width, height);
 
   const reach = 4.8;
-  const revision = ["room", width, height, room.view.yaw, room.view.pitch, box.halfX, walls].join("/");
   const visible = [];
   for (const image of roomImages(walls)) {
     const centre = [
@@ -221,7 +271,7 @@ function drawMirrorRoom(target, drawScene) {
     const margin = reach * camera.focal;
     if (seen[2] > 0 && (Math.abs(seen[0]) * camera.focal - margin > seen[2] * width / 2
       || Math.abs(seen[1]) * camera.focal - margin > seen[2] * height / 2)) continue;
-    visible.push({ ...image, distance: Math.hypot(...seen) });
+    visible.push({ ...image, seen, distance: Math.hypot(...seen) });
   }
   visible.sort((a, b) => a.distance - b.distance);
   const allowed = Math.round(roomBudget.allowed);
@@ -230,7 +280,24 @@ function drawMirrorRoom(target, drawScene) {
   roomBudget.drawn = drawn;
 
   drawRoomFrames(target, camera, walls);
-  let group = drawn[0]?.bounces ?? 0;
+  // The far copies, farthest first, as pictures. The sheets of shade laid after each 3D
+  // bounce group dim them too, so their own alpha only carries the bounces beyond that.
+  const deepest = drawn[0]?.bounces ?? 0;
+  const far = visible.slice(drawn.length).filter((image) => image.seen[2] > 0.5).slice(0, Math.round(roomBudget.farMax)).reverse();
+  for (const image of far) {
+    const size = spriteSize * camera.focal / image.seen[2] / spriteScale;
+    if (size < 2) continue;
+    const at = toScreen(image.seen);
+    target.save();
+    target.globalAlpha = Math.min(1, 0.86 ** (image.bounces - deepest));
+    target.translate(at.x, at.y);
+    target.scale(image.i % 2 ? -1 : 1, walls === 6 && image.j % 2 ? -1 : 1);
+    target.drawImage(size < spriteSize / 3 ? roomSpriteSmall : roomSprite, -size / 2, -size / 2, size, size);
+    target.restore();
+  }
+  roomBudget.far = far.length;
+  roomBudget.reach = far.reduce((most, image) => Math.max(most, image.bounces), deepest);
+  let group = deepest;
   for (const image of drawn) {
     while (group > image.bounces) {
       shadeRoom(target);
@@ -270,8 +337,13 @@ function learnRoomCost(ms, now = performance.now()) {
   if (slowest > 22) {
     const cut = Math.min(0.8, Math.max(0.15, 16 / slowest));
     roomBudget.allowed = Math.max(1, Math.min(roomBudget.allowed, roomBudget.images) * cut);
+    // The far pictures go farthest first: the tiniest are the ones nobody misses.
+    if (roomBudget.far) roomBudget.farMax = Math.max(12, Math.min(roomBudget.farMax, roomBudget.far) * cut);
   }
-  else if (ms < 12 && between < 36) roomBudget.allowed = Math.min(140, roomBudget.allowed + 0.5);
+  else if (ms < 12 && between < 36) {
+    roomBudget.allowed = Math.min(140, roomBudget.allowed + 0.5);
+    roomBudget.farMax = Math.min(1200, roomBudget.farMax + 10);
+  }
 }
 
 function shadeRoom(target) {

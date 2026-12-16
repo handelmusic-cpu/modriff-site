@@ -229,6 +229,12 @@ function magnitude(samples, rate, hz) {
       return [0, 1, 2, 3].map((n) => across(n));
     });
     check(sizes.every((size, n) => !n || size < sizes[n - 1]), 'reflections shrink with distance, in perspective', sizes.map((n) => n.toFixed(1)));
+    const depth = await page.evaluate(() => {
+      roomBudget.allowed = 24; roomBudget.farMax = 1200;
+      renderFrame();
+      return { reach: roomBudget.reach, far: roomBudget.far, copies3d: roomBudget.images };
+    });
+    check(depth.reach >= 8 && depth.far > 100, 'reflections go on deep: 8+ bounces, hundreds of far copies', depth);
     await page.selectOption('#room-walls', '2');
     // Facing the side mirror: copy after copy in it, none off that one line.
     const facing = await page.evaluate(() => {
