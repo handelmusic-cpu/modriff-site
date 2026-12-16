@@ -3,10 +3,6 @@
 # next to this one:
 #   score/       mõdScore         (Mobile-Notation)
 #   playground/  Music Playground (General-Music)
-#   viz/         mõdVïz           (pulse-lab, its dist/; at $VIZ_SRC, by default
-#                                  ~/Documents/ChatGPT/Visualize music/pulse-lab). Being retired:
-#                                  mõdVïz is now written here, in lab/viz/, which replaces viz/
-#                                  once tried on a phone. Only with `viz`, never with `all`.
 #   modsinth/engine/  mõdSïnth's synth engine, patch banks and knob panel (modriff, its modsynth/
 #                     folder, and the panel's CSS out of its index.html). The page itself
 #                     (modsinth/index.html, studio.js, mega.js) is hand-written here.
@@ -22,16 +18,15 @@
 #     nothing loaded from other companies (privacy.html); the General-Music repo keeps it.
 #   - Music Playground's links to its own bundled copies of mõdScore and mõdRïff point at
 #     the real ones next door instead.
-#   - mõdVïz gets what makes it a suite app here, from build/viz/: the suite icon (in place of
-#     its brand/ images), links to the other apps, the handoff receiver (mod-viz.js) and this
-#     site's address as its canonical URL. Its own files are otherwise copied as they are.
 #   - Every app's copy of the handoff code (js/suite.js, viz/suite.js) is this site's
 #     suite/mod-suite.js, the canonical one, so the copies can't drift apart.
 #   lab/score/   a test copy of mõdScore: whatever the Mobile-Notation checkout has checked
 #                out (a feature branch, say), to try on a phone before it replaces score/.
 #                Only with `lab-score`, never with `all`. See lab/index.html.
-# Run: build/sync-apps.sh [score|playground|viz|modsinth|lab-score], then commit. Never edit score/, playground/
-# or viz/: change their repos, or build/viz/ for mõdVïz's suite additions, and sync again.
+# viz/ (mõdVïz) is no longer copied: it is written in this repo (it was synced from the pulse-lab
+# repo until December 2026). Only its copy of the handoff code is still refreshed here.
+# Run: build/sync-apps.sh [score|playground|modsinth|lab-score], then commit. Never edit score/ or
+# playground/: change their repos and sync again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 src_root="${APPS_SRC:-$(dirname "$here")}"
@@ -157,48 +152,8 @@ PYCSS
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi
-if [ "$want" = viz ]; then
-  viz_src="${VIZ_SRC:-$HOME/Documents/ChatGPT/Visualize music/pulse-lab}"
-  [ -d "$viz_src/dist" ] || { echo "missing $viz_src/dist (set VIZ_SRC to the pulse-lab repo)" >&2; exit 1; }
-  dst="$here/viz"
-  rm -rf "$dst"; mkdir -p "$dst"
-  cp -R "$viz_src/dist/." "$dst/"
-  rev="$(git -C "$viz_src" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  # A dist/ with changes not yet committed is marked, so .source never names a commit that
-  # isn't what was copied.
-  if [ -n "$(git -C "$viz_src" status --porcelain -- dist 2>/dev/null)" ]; then rev="$rev+uncommitted"; fi
-  printf '%s %s\n' pulse-lab "$rev" > "$dst/.source"
-  cp "$here/build/viz/mod-viz.js" "$here/build/viz/mod-viz.css" \
-     "$here/build/viz/icon.svg" "$here/build/viz/icon-180.png" "$here/build/viz/icon-192.png" \
-     "$here/build/viz/icon-512.png" "$here/build/viz/icon-maskable-512.png" "$dst/"
-  cp "$here/build/viz/icon-192.png" "$dst/brand/mark.png"
-  cp "$here/build/viz/favicon-32.png" "$dst/brand/favicon.png"
-  install_suite viz/suite.js
-  python3 - "$dst/index.html" <<'PY'
-import sys, re, pathlib
-p = pathlib.Path(sys.argv[1]); s = p.read_text(encoding='utf-8')
-def once(pattern, repl, what):
-    global s
-    s2, n = re.subn(pattern, repl, s, count=1, flags=re.S)
-    if n != 1: sys.exit('viz/index.html: ' + what + ' not found: check pulse-lab/dist/index.html')
-    s = s2
-once(r'<link rel="canonical" href="[^"]*">', '<link rel="canonical" href="https://modriff.com/viz/">', 'canonical link')
-once(r'(<link rel="icon"[^>]*>)', r'\1\n  <link rel="apple-touch-icon" href="./icon-180.png">', 'icon link')
-once(r'(<link rel="stylesheet" href="\./styles\.css[^"]*">)', r'\1\n  <link rel="stylesheet" href="./mod-viz.css">', 'stylesheet')
-once(r'(<script src="\./app\.js[^"]*" defer></script>)',
-     r'\1\n  <script src="./suite.js" defer></script>\n  <script src="./mod-viz.js" defer></script>', 'app.js script')
-once(r'</main>', '''</main>
-  <footer class="suite-footer">
-    mõd<i>Vïz</i> is one of the <a href="../#apps">mõd apps</a>: <a href="../play/">mõd<i>Rïff</i></a> · <a href="../score/">mõd<i>Score</i></a> · <a href="../playground/">Music Playground</a>.
-    No accounts and no analytics; nothing is loaded from anywhere else, and the clips you export are made on this device. <a href="../privacy.html">Privacy</a>
-  </footer>''', 'end of main')
-# modriff.com promises nothing loaded from other companies: no script, image, style or font
-# from another address (links to follow are fine).
-if re.search(r'src="(https?:)?//|<link(?![^>]*rel="canonical")[^>]*href="(https?:)?//', s):
-    sys.exit('viz/index.html loads something from another site')
-p.write_text(s, encoding='utf-8')
-PY
-fi
+# mõdVïz is hand-written in viz/, but its handoff code stays the canonical copy.
+install_suite viz/suite.js
 
 # Every script a copied page loads, and every file its service worker precaches, must be in
 # the copy: mõdScore's js/suite.js was once missed this way, which would have left handoffs

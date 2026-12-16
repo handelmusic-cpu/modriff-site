@@ -4,6 +4,28 @@ const rateSmoothing = -Math.expm1(-1 / (sampleRate * glideSeconds));
 const gainSmoothing = -Math.expm1(-1 / (sampleRate * 0.015));
 const phaseReportInterval = Math.round(sampleRate * 0.016);
 
+// How long one strike's pulse stays high, in seconds. Slow, it is a click once per strike;
+// as the rate rises the same pulse fills more of each period (its duty cycle), up to half,
+// so the clicks fuse into a pulse wave and then a square wave at the lane's pitch. Nothing
+// is crossfaded: what you hear at pitch is the very signal that clicked at slow speed.
+const pulseSeconds = 0.0012;
+const dcPole = 1 - TAU * 2 / sampleRate;
+
+// Band-limited step (polyBLEP): rounds a jump over the sample either side so a pulse
+// wave at a high pitch doesn't alias into a whistle. t is the phase since the jump, dt
+// the phase advanced per sample.
+function blep(t, dt) {
+  if (t < dt) {
+    const x = t / dt;
+    return x + x - x * x - 1;
+  }
+  if (t > 1 - dt) {
+    const x = (t - 1) / dt;
+    return x * x + x + x + 1;
+  }
+  return 0;
+}
+
 function toneAmount(hz) {
   const fraction = Math.max(0, Math.min(1, Math.log(hz / 9) / Math.log(130 / 9)));
   return fraction * fraction * (3 - 2 * fraction);
@@ -22,13 +44,14 @@ class PulseProcessor extends AudioWorkletProcessor {
     this.reportAt = 0;
     this.voicingGain = 1;
     this.pendingVoicing = undefined;
+    this.dcLeft = this.dcRight = this.dcLeftIn = this.dcRightIn = 0;
     this.port.onmessage = ({ data }) => {
       if (data.type === "speed") {
         this.targetRate = data.rate;
       } else if (data.type === "volume") {
         this.targetGain = data.enabled ? 1 : 0;
       } else if (data.type === "voicing") {
-        this.pendingVoicing = data.pitchNotes;
+        this.pendingVoicing = { notes: data.pitchNotes, pulse: data.pulse };
       } else {
         this.configure(data);
       }
@@ -64,10 +87,11 @@ class PulseProcessor extends AudioWorkletProcessor {
         right: Math.sqrt(1.35 * (0.25 + 0.5 * spread)),
       };
     });
-    this.setVoicing(data.pitchNotes);
+    this.setVoicing({ notes: data.pitchNotes, pulse: data.pulse });
   }
 
-  setVoicing(notes) {
+  setVoicing({ notes, pulse }) {
+    this.pulse = Boolean(pulse);
     this.voices.forEach((voice, lane) => {
       voice.noteStep = notes?.[lane] ? TAU * notes[lane] / sampleRate : 0;
     });
@@ -119,6 +143,22 @@ class PulseProcessor extends AudioWorkletProcessor {
         voice.tapGain += voice.tapDelta;
         const age = voice.age++ / sampleRate;
         let signal = 0;
+        if (this.pulse) {
+          const hz = this.rate * voice.ratio;
+          const dt = Math.min(0.5, hz / sampleRate);
+          const duty = Math.min(0.5, pulseSeconds * hz);
+          const t = phase - beat;
+          // High for the first `duty` of each period. Not centred here: subtracting the
+          // average left a constant offset between slow clicks; the DC blocker on the
+          // output takes the average out instead, and only where there is one (at pitch).
+          let value = t < duty ? 1 : 0;
+          value += 0.5 * blep(t, dt);
+          value -= 0.5 * blep(t - duty < 0 ? t - duty + 1 : t - duty, dt);
+          signal = value * 0.3 * this.voicingGain;
+          leftValue += signal * voice.left;
+          rightValue += signal * voice.right;
+          continue;
+        }
         if (voice.toneGain > 0.0001) {
           // Sustained pitch always follows the phase that times this lane's strikes.
           const angle = TAU * (phase - beat);
@@ -150,6 +190,14 @@ class PulseProcessor extends AudioWorkletProcessor {
         rightValue += signal * voice.right;
       }
 
+      if (this.pulse) {
+        // One-pole DC blocker (2 Hz: low enough that the dip after a slow click stays below hearing): a pulse wave's average is its duty cycle.
+        const l = leftValue, r = rightValue;
+        leftValue = l - this.dcLeftIn + dcPole * this.dcLeft;
+        rightValue = r - this.dcRightIn + dcPole * this.dcRight;
+        this.dcLeftIn = l; this.dcRightIn = r;
+        this.dcLeft = leftValue; this.dcRight = rightValue;
+      }
       const gain = this.gain * this.voiceGain;
       left[i] = Math.tanh((right ? leftValue : (leftValue + rightValue) * 0.5) * gain);
       if (right) right[i] = Math.tanh(rightValue * gain);

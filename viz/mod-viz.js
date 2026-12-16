@@ -1,5 +1,5 @@
-/* mod-viz.js: what makes mõdVïz a mõd suite app on modriff.com. Not part of mõdVïz's own
- * repo (pulse-lab): build/sync-apps.sh copies it into viz/ next to the app, and index.html
+/* mod-viz.js: what makes mõdVïz a mõd suite app on modriff.com, kept apart from the app's own
+ * files. build/viz/mod-viz.js is the canonical copy and viz/mod-viz.js matches it; index.html
  * loads it after app.js.
  *
  * It opens handoffs from the other apps (suite.js, SUITE.md):

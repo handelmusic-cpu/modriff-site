@@ -1,4 +1,4 @@
-/* mõdVïz on modriff.com (viz/, built by build/sync-apps.sh viz): it loads with nothing from
+/* mõdVïz on modriff.com (viz/, written in this repo; once synced from pulse-lab): it loads with nothing from
  * another site, plays with sound, draws every view, links to the other apps, and opens the
  * suite's pitchset and rhythm links (SUITE.md) on the chord or rhythm they carry.
  *
@@ -14,7 +14,7 @@ catch (e) { ({ chromium } = require(path.join(process.env.HOME, 'modriff/node_mo
 
 const http = require('http');
 const fs = require('fs');
-// VIZ=lab/viz/ tests the lab copy.
+// VIZ=<path>/ tests another copy (lab/viz/ was the lab copy; it now forwards to viz/).
 const APP = (process.env.VIZ || 'viz/').replace(/\/?$/, '/');
 let BASE = process.env.URL ? process.env.URL.replace(/\/?$/, '/') : null;
 
