@@ -1,6 +1,6 @@
-/* Draws mõdVïz's icon, the suite recipe: the dark tile, the rainbow tilde, one white glyph.
+/* Draws mõdPülsär's icon, the suite recipe: the dark tile, the rainbow tilde, one white glyph.
  * The glyph is a 3:2 Lissajous figure: a perfect fifth drawn as a phase trace, the view
- * mõdVïz opens on. Writes icon.svg and the PNGs next to this file; build/sync-apps.sh copies
+ * mõdPülsär opens on. Writes icon.svg and the PNGs next to this file; build/sync-apps.sh copies
  * them into viz/.
  *   node build/viz/make-icons.js        (needs playwright-core and Google Chrome)
  * Env: PLAYWRIGHT = path to playwright-core, if it isn't resolvable from here. */

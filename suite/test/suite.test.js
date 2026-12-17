@@ -36,7 +36,7 @@ function roundTrip(target, item) {
 
 test('viz is a suite app', () => {
   const { ModSuite } = suite();
-  assert.strictEqual(ModSuite.apps.viz, 'mõdVïz');
+  assert.strictEqual(ModSuite.apps.viz, 'mõdPülsär');
   assert.match(ModSuite.url('viz', { kind: 'pitchset', data: { set: 'major', root: 'C' } }), /^https:\/\/modriff\.com\/viz\/#mod=1&kind=pitchset&/);
 });
 
