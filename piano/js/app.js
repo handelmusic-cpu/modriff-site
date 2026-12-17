@@ -71,8 +71,8 @@
     leave();
     var h = decodeURIComponent(location.hash.replace(/^#/, ""));
     if (h === "free" || h === "scales") showFree(h === "scales");
-    else if (/^song-/.test(h) && findSong(h.slice(5))) showSong(h.slice(5));
-    else showShelf();
+    else if (/^song-/.test(h) && findSong(h.slice(5)) && !MKNative.locked(findSong(h.slice(5)))) showSong(h.slice(5));
+    else { showShelf(); if (/^song-/.test(h) && findSong(h.slice(5))) { history.replaceState(null, "", "#shelf"); MKNative.offer(); } }
     if (h !== "scales") window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", go);
@@ -85,6 +85,7 @@
     a.style.setProperty("--tint", TINT[i % 7]);
     a.appendChild(el("span", "staffy"));
     a.appendChild(el("span", "tt", s.title));
+    if (MKNative.locked(s)) { a.classList.add("locked"); var lk = el("span", "lock", "🔒"); lk.setAttribute("aria-label", "Locked"); a.appendChild(lk); }
     a.appendChild(el("span", "by", s.by));
     var top = topLevel(s.id), foot = el("span", "tfoot");
     if (top) { foot.appendChild(el("span", "lvl", "Level " + top)); foot.appendChild(starsRow((progress[s.id] || {})["L" + top] || 0)); }
@@ -203,7 +204,7 @@
     var r = MKIReal.read(text), msg = $("#chart-msg");
     if (!r.charts.length) {
       msg.className = "say warn";
-      msg.textContent = r.old ? "That is iReal Pro's older irealbook:// format. Share it again as an irealb:// link." : "No iReal Pro chart in that. Paste a link that starts with irealb://";
+      msg.textContent = MKNative.app ? "No chord chart in that. Paste a link that starts with irealb://" : r.old ? "That is iReal Pro's older irealbook:// format. Share it again as an irealb:// link." : "No iReal Pro chart in that. Paste a link that starts with irealb://";
       return;
     }
     var mine = store.get("mk_charts", []), ids = mine.map(MKIReal.chartId), added = 0;
@@ -229,7 +230,7 @@
   function showFree(scales) {
     show("free");
     if (!freeKb) freeKb = new MKKeyboard($("#free-kb"), {
-      onPress: function (m) { MKSound.init(); MKSound.load(m, m); if (freeVoices[m]) MKSound.up(freeVoices[m]); freeVoices[m] = MKSound.down(m); freeNote(m); },
+      onPress: function (m) { MKNative.haptic("kaoss"); MKSound.init(); MKSound.load(m, m); if (freeVoices[m]) MKSound.up(freeVoices[m]); freeVoices[m] = MKSound.down(m); freeNote(m); },
       onRelease: function (m) { MKSound.up(freeVoices[m]); delete freeVoices[m]; }
     });
     freeKb.range(freeBase, freeBase + freeSpan()); freeKb.labels(prefs.names);
@@ -324,7 +325,7 @@
   var S = null; // the open song's state
   var tapAt = 0;  // the last touch on the screen keys, so the mic doesn't count their sound again
   var kb = new MKKeyboard($("#kb"), {
-    onPress: function (m) { tapAt = performance.now(); MKSound.init(); var v = MKSound.down(m, 0.75); S && (S.voices[m] = v); if (S) onPlayed(m, performance.now(), "screen"); },
+    onPress: function (m) { MKNative.haptic("kaoss"); tapAt = performance.now(); MKSound.init(); var v = MKSound.down(m, 0.75); S && (S.voices[m] = v); if (S) onPlayed(m, performance.now(), "screen"); },
     onRelease: function (m) { tapAt = performance.now(); if (S && S.voices[m]) { MKSound.up(S.voices[m]); delete S.voices[m]; } }
   });
   // The mic hears the screen's own sound: ignore it while a screen key is down and a moment after.
@@ -449,6 +450,7 @@
   function later(fn, ms) { var id = setTimeout(fn, ms); S.timers.push(id); return id; }
   function setModeButtons(mode) {
     idleCue(mode == null);
+    MKNative.awake(mode != null);
     [["watch", "#watch"], ["turn", "#turn"], ["intime", "#intime"]].forEach(function (p) {
       var b = $(p[1]); b.classList.toggle("on", mode === p[0]);
       b.querySelector(".lbl").textContent = mode === p[0] ? "Stop" : b.dataset.label;
@@ -497,7 +499,7 @@
       say("Starting the microphone…");
       MKListen.start(MKSound.ctx()).then(start, function (e) {
         stop();
-        say(e && e.message === "insecure" ? "The microphone needs the https address, modriff.com/piano." :
+        say(MKNative.micBlocked ? MKNative.micBlocked : e && e.message === "insecure" ? "The microphone needs the https address, modriff.com/piano." :
           "The microphone is blocked. In Safari tap ᴀA, then Website Settings, and allow Microphone. Or choose This screen.", "warn");
       });
     } else start();
@@ -553,6 +555,7 @@
   }
   function turnPlayed(ms, how, chord) {
     var m = S.moms[S.i]; if (!m) return;
+    if (MKNative.log) MKNative.log("heard " + how + " " + (ms ? ms.join(",") : "chord") + " for note " + S.i + " (wants " + m.midis.join(",") + ")");
     var right;
     if (chord) right = chord.ok;
     else if (how === "mic") {
@@ -659,6 +662,7 @@
     var p = progress[id] = progress[id] || {}; var newBest = stars > (p[S.key] || 0);
     p[S.key] = Math.max(p[S.key] || 0, stars); store.set("mk_progress", progress);
     stop();
+    MKNative.haptic("bounce");
     celebrate(stars, r, note, newBest);
     $("#best").replaceChildren(starsRow(p[S.key], "small")); renderLevels();
   }
@@ -691,6 +695,7 @@
   $("#cheer-shelf").onclick = function () { $("#cheer").hidden = true; location.hash = "#shelf"; };
 
   document.addEventListener("visibilitychange", function () { if (document.hidden && S) stop(); });
+  MKNative.onChange = function () { if (route.name === "shelf") showShelf(); };
   window.__mk = { state: function () { return S; }, progress: function () { return progress; } };
   go();
 })();
