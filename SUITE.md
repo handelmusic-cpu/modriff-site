@@ -6,7 +6,7 @@
 | mõd*Score* | write it down: notation | `/score/` | `Mobile-Notation` repo |
 | Music Playground | teach it: games for music class | `/playground/` | `General-Music` repo |
 | mõd*Keys* | learn it: a piano teacher that listens | `/piano/` | `modriff-site` repo, `piano/`; design in `General-Music` `docs/superpowers/specs/` |
-| mõd*Vïz* | see it: chord frequencies slowed into polyrhythms, 3D views, video clips | `/viz/` | `modriff-site` `viz/` (written there since December 2026; was the `pulse-lab` repo) |
+| mõd*Pülsär* | see it: chord frequencies slowed into polyrhythms, 3D views, video clips | `/viz/` (also `/modpulsar/`, `/pulsar/`; iPhone, iPad, Mac app: `modriff` `ios/apps/modpulsar`, `viz/native.js`) | `modriff-site` `viz/` (written there since December 2026; was the `pulse-lab` repo) |
 | mõd*Härp* | strum it: hold a chord, slide across the strings, a band plays along | `/modharp/` | `modriff-site` repo, `modharp/` |
 | mõd*Sïnth* | shape it: up to six of mõdRïff's synths (or Mega) with the full panel, a morph pad, a step sequencer and a mixer | `/modsinth/` | page: `modriff-site` repo, `modsinth/` (`studio.js`, `mega.js`); engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
@@ -17,16 +17,17 @@
 
 - **One home.** All the web apps are served from modriff.com, so they share one browser
   origin. dutdutrecords.com/apps/ links here. Each app also answers at its name:
-  modriff.com/modriff, /modscore, /modkeys, /modviz forward to `/play/`, `/score/`, `/piano/`,
-  `/viz/` with the fragment intact, so a handoff link works at either address.
+  modriff.com/modriff, /modscore, /modkeys, /modpulsar, /pulsar, /modviz forward to `/play/`, `/score/`, `/piano/`,
+  `/viz/` (the last three: mõdPülsär, called mõdVïz until 2026-12-16; its ids, `viz` and
+  `modviz`, did not change) with the fragment intact, so a handoff link works at either address.
 - **One look.** Names are mõd + an italic word. The icon is the mõdRïff tile: dark rounded
   square (`#0b0d18`), the rainbow tilde, one white glyph (ring, whole note, tone bars, and
-  for mõdVïz a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`; a harp for mõdHärp,
+  for mõdPülsär a 3:2 Lissajous figure, drawn by `build/viz/make-icons.js`; a harp for mõdHärp,
   piano keys for mõdKeys, their `icon.svg` beside them). The
   rainbow is the seven part colours, `#ff5a5f #ff9a3c #ffd23f #5fdc6a #2ad4c8 #3a9bff #b46bff`.
 - **Links both ways.** Each app points at the others. Every app at a modriff.com address is on the
   home page and on dutdutrecords.com/apps/; only `lab/` stays unlisted. mõdLoop is the one exception
-  for now: a direct-link preview (noindex) until the owner says to list it. Links to mõdVïz from
+  for now: a direct-link preview (noindex) until the owner says to list it. Links to mõdPülsär from
   mõdScore and Music Playground wait on their repos, as does mõdSämpler's entry on dutdutrecords.com/apps/
   (that site is another repo).
 - **Same promise.** No accounts, no analytics, nothing loaded from other companies, work
@@ -44,7 +45,7 @@ One app opens another with the work in the link's fragment:
   the two below whose data is a small UTF-8 JSON object (`ModSuite.url` takes the object,
   `ModSuite.receive` gives it back parsed).
 - `pitchset`, a chord or scale: `{"set":"minor7","root":"Eb","tuning":"pure"}`
-  - `set` is a pitch set id. mõdVïz's `pitch-sets.js` and mod-core's pitch sets share them:
+  - `set` is a pitch set id. mõdPülsär's `pitch-sets.js` and mod-core's pitch sets share them:
     `major minor diminished augmented sus2 sus4 power sixth minor6 major7 minor7 harmonic7`
     (the dominant 7th, its 7th tuned 7:4) `dominant7sus4 halfDiminished7 diminished7
     minorMajor7 add9 minorAdd9 major9 minor9 dominant9 dominant13`, the modes
@@ -53,17 +54,17 @@ One app opens another with the work in the link's fragment:
     halfWhole wholeHalf`.
   - Or, for anything else, the notes: `semitones` above the root (root included, past 12
     for upper extensions: `[0,3,7,10,20]`) or whole-number `ratios`, lowest first
-    (`[10,12,15,18]`), with `name`, the chord symbol's suffix to show (`m7♭13`). mõdVïz uses
+    (`[10,12,15,18]`), with `name`, the chord symbol's suffix to show (`m7♭13`). mõdPülsär uses
     the named set when the notes match one, and tunes other semitones to 5-limit just
     ratios (♭7 = 9:5, ♭13 = 8:5 up an octave).
-  - `root`: `C`, `F#`, `Bb` (`♯` `♭` too) or a pitch class 0–11. mõdVïz's roots are
+  - `root`: `C`, `F#`, `Bb` (`♯` `♭` too) or a pitch class 0–11. mõdPülsär's roots are
     C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭.
   - `tuning`: `pure` (the default) or `equal`.
 - `rhythm`, polyrhythm lanes: `{"lanes":[3,4],"bpm":120,"beats":4}`
   - `lanes`: pulses per cycle, one number a lane (1–64 each, up to 30 lanes).
   - `bpm`, `beats`: one cycle lasts `beats` beats at `bpm`. Without `beats` it's lane 2's
-    count (lane 1's when there is one lane), so lane 2 pulses at `bpm`: mõdVïz's own
-    convention. mõdVïz's tempo runs 35–220 for that pulse; outside that it clamps.
+    count (lane 1's when there is one lane), so lane 2 pulses at `bpm`: mõdPülsär's own
+    convention. mõdPülsär's tempo runs 35–220 for that pulse; outside that it clamps.
   - Optionally a pitch set as above (`set` or `semitones`/`ratios`, `root`): the notes the
     strikes play.
 - The fragment never reaches a server, so a song stays on the device. The same link works
@@ -74,10 +75,10 @@ One app opens another with the work in the link's fragment:
 
 The code is `suite/mod-suite.js` (`ModSuite.url / send / receive`, plus a small MIDI writer
 and `noteNumber`). mõdScore and Music Playground carry identical copies as `js/suite.js`,
-mõdVïz as `suite.js`; mõdRïff inlines the send half (`_modSuiteUrl`). Change the canonical
+mõdPülsär as `suite.js`; mõdRïff inlines the send half (`_modSuiteUrl`). Change the canonical
 copy, then copy it: `build/sync-apps.sh` installs it into every app it copies here (and says
 when an app's own copy differed, so its repo can take the new one). Tests:
-`node --test suite/test/` (the format), `node build/viz/viz.test.js` (mõdVïz opening links).
+`node --test suite/test/` (the format), `node build/viz/viz.test.js` (mõdPülsär opening links).
 
 ### Flows
 
@@ -87,9 +88,9 @@ when an app's own copy differed, so its repo can take the new one). Tests:
 | mõdRïff | mõdScore | a Bounce take, one staff a part, drums as a Drum Set staff, starting on a bar line | the toast when a Bounce with MIDI ends (v2.0h, v2.3) |
 | mõdScore | mõdRïff | the part being edited, into the melody roll (16th steps, up to 64, Follow off) | Songs > More mõd apps > Open this part in mõdRïff |
 | Music Playground | mõdScore | the Song Maker tune, each square an eighth note | Song Maker > Open in mõdScore |
-| mõdRïff | mõdVïz | the chord playing now, as a `pitchset` (root and semitones, named set when it is one), opening on it in Chord frequencies | not built yet: mõdVïz receives it; mõdRïff's send side is next |
-| mõdRïff | mõdVïz | the groove's polyrhythm as a `rhythm` (lanes, tempo, the bar as the cycle) with the chord for the strikes | not built yet: mõdVïz receives it; mõdRïff's send side is next |
-| any page | mõdVïz | a link with a `pitchset` or `rhythm` fragment (a lesson, a post) | `/viz/#mod=1&kind=…` |
+| mõdRïff | mõdPülsär | the chord playing now, as a `pitchset` (root and semitones, named set when it is one), opening on it in Chord frequencies | not built yet: mõdPülsär receives it; mõdRïff's send side is next |
+| mõdRïff | mõdPülsär | the groove's polyrhythm as a `rhythm` (lanes, tempo, the bar as the cycle) with the chord for the strikes | not built yet: mõdPülsär receives it; mõdRïff's send side is next |
+| any page | mõdPülsär | a link with a `pitchset` or `rhythm` fragment (a lesson, a post) | `/viz/#mod=1&kind=…` |
 
 Every MIDI mõdRïff writes (chart and Bounce) carries a key signature: the major scale that
 holds the most of the mode's notes, marked minor for a minor key. mõdScore's MIDI import
@@ -111,10 +112,10 @@ local copy of this site (see the commits that added them).
   save the .mid instead today), and one "Library" listing songs from all three apps.
 - mõdScore drum parts into mõdRïff's drum grid (the other way round from what is built).
 - Chords from mõdScore into mõdRïff's chart (chord symbols, not just the notes).
-- mõdVïz back to the others: its pitch set into mõdRïff's chart, its lanes as a drum pattern.
+- mõdPülsär back to the others: its pitch set into mõdRïff's chart, its lanes as a drum pattern.
 - The web apps take pitch sets, chord parsing and spelling from mod-core (`modSuite`
-  `packages/mod-core/mod-core.js`, which already holds mõdVïz's pitch sets with the same ids)
+  `packages/mod-core/mod-core.js`, which already holds mõdPülsär's pitch sets with the same ids)
   instead of their own copies: ROADMAP item 9.
 
 Storage keys must not collide: mõdRïff uses `modo-*` (and never renames them), mõdScore
-`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdVïz stores nothing, mõdSämpler uses the `modsampler` database and `modsampler-*` keys; new shared data goes under `mod-suite` only.
+`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdPülsär stores nothing, mõdSämpler uses the `modsampler` database and `modsampler-*` keys; new shared data goes under `mod-suite` only.

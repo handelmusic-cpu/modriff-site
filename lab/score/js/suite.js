@@ -1,7 +1,7 @@
 /* mod-suite.js — how the mõd apps hand work to each other. v1.
  *
  * The canonical copy lives in modriff-site/suite/mod-suite.js; each app carries an identical
- * copy (mõdScore js/suite.js, Music Playground js/suite.js, mõdVïz suite.js; mõdRïff inlines
+ * copy (mõdScore js/suite.js, Music Playground js/suite.js, mõdPülsär suite.js; mõdRïff inlines
  * the send half). Change it here, then copy it (build/sync-apps.sh puts this copy into every
  * app it syncs). SUITE.md describes the format.
  *
@@ -23,7 +23,7 @@
 (function (root) {
   'use strict';
   var VERSION = '1';
-  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground', viz: 'mõdVïz' };
+  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground', viz: 'mõdPülsär' };
   var JSON_KINDS = { pitchset: true, rhythm: true };
   // Fragments beyond a couple of megabytes are cut by some browsers; refuse well before that.
   var MAX_URL = 1500000;

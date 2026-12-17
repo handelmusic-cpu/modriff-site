@@ -1,4 +1,4 @@
-/* mõdVïz on modriff.com (viz/, written in this repo; once synced from pulse-lab): it loads with nothing from
+/* mõdPülsär on modriff.com (viz/, written in this repo; once synced from pulse-lab): it loads with nothing from
  * another site, plays with sound, draws every view, links to the other apps, and opens the
  * suite's pitchset and rhythm links (SUITE.md) on the chord or rhythm they carry.
  *
@@ -74,7 +74,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // The page itself.
   {
     const { page, errors, foreign } = await open(browser, BASE + APP + '');
-    check((await page.title()).startsWith('mõdVïz'), 'title', await page.title());
+    check((await page.title()).startsWith('mõdPülsär'), 'title', await page.title());
     check(await page.evaluate(() => typeof state === 'object' && typeof ModSuite === 'object'), 'its scripts and suite.js loaded');
     check(foreign.length === 0, 'nothing loaded from another site', foreign);
     const canonical = await page.getAttribute('link[rel=canonical]', 'href');
@@ -200,7 +200,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     await one.page.close();
   }
 
-  // A link arriving while mõdVïz is open (same tab, only the fragment changes).
+  // A link arriving while mõdPülsär is open (same tab, only the fragment changes).
   {
     const { page } = await open(browser, BASE + APP + '');
     await page.evaluate((u) => { location.hash = u.slice(u.indexOf('#')); }, link('pitchset', { set: 'dorian', root: 'D' }));
@@ -210,7 +210,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     await page.close();
   }
 
-  // Links mõdVïz can't use say so and leave it as it was.
+  // Links mõdPülsär can't use say so and leave it as it was.
   {
     // ModSuite.receive reads a link it can't decode as no handoff at all.
     const bad = await open(browser, link('pitchset', 'not json', { from: 'score' }));
@@ -236,7 +236,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     if (logged.length) console.log('     note: /' + app + ' logged ' + logged.map((l) => l.split('\n')[0]).join(' | '));
     if (app === 'piano/' || app === '') {
       const n = await page.$$eval('a[href$="viz/"]', (as) => as.length);
-      check(n > 0, '/' + app + ' links to mõdVïz', n);
+      check(n > 0, '/' + app + ' links to mõdPülsär', n);
     }
     await page.close();
   }

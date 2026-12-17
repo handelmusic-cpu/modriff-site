@@ -1,4 +1,4 @@
-/* mod-viz.js: what makes mõdVïz a mõd suite app on modriff.com, kept apart from the app's own
+/* mod-viz.js: what makes mõdPülsär a mõd suite app on modriff.com, kept apart from the app's own
  * files. build/viz/mod-viz.js is the canonical copy and viz/mod-viz.js matches it; index.html
  * loads it after app.js.
  *
@@ -16,7 +16,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var SUITE_ID = 'fromSuite';
   var LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  // Just ratios for each semitone above the root, the 5-limit ones mõdVïz's own sets use.
+  // Just ratios for each semitone above the root, the 5-limit ones mõdPülsär's own sets use.
   var JUST = [[1, 1], [16, 15], [9, 8], [6, 5], [5, 4], [4, 3], [45, 32], [3, 2], [8, 5], [5, 3], [9, 5], [15, 8]];
   // Scale degree (0 = root letter) of each semitone, for spelling: ♭2 2 ♭3 3 4 ♯4 5 ♭6 6 ♭7 7.
   var DEGREE = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];
@@ -25,7 +25,7 @@
   var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
 
   // "C", "F#", "Gb", "B♭", or a pitch class 0–11 -> the matching option of a root <select>
-  // (mõdVïz's roots are C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭).
+  // (mõdPülsär's roots are C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭).
   function rootOption(select, root) {
     var pc;
     if (typeof root === 'number' && isFinite(root)) pc = mod(Math.round(root), 12);
@@ -146,7 +146,7 @@
     laneSettings.splice.apply(laneSettings, [0, lanes.length].concat(lanes));
     laneCount.value = lanes.length;
     updateRhythm(0);
-    // mõdVïz's rate is the pulse of its beat reference lane, lane 2 (lane 1 with one lane):
+    // mõdPülsär's rate is the pulse of its beat reference lane, lane 2 (lane 1 with one lane):
     // one cycle is that many beats. The sender's cycle is `beats` beats at `bpm`, so scale
     // to keep the cycle's length.
     var bpm = Number(d.bpm), shown = '';
@@ -188,10 +188,10 @@
       var d = item.data || {}, what;
       if (item.kind === 'pitchset') what = openPitchSet(d, item.fromName);
       else if (item.kind === 'rhythm') what = openRhythm(d, item.fromName);
-      else { toast('mõdVïz can’t open ' + item.kind + from + '. It takes chords, scales and rhythms.'); return; }
+      else { toast('mõdPülsär can’t open ' + item.kind + from + '. It takes chords, scales and rhythms.'); return; }
       toast('Opened' + from + ': ' + (item.title || what));
     } catch (e) {
-      console.error('mõdVïz handoff', e);
+      console.error('mõdPülsär handoff', e);
       toast('Couldn’t open that link' + from + '.');
     }
   }
