@@ -125,9 +125,11 @@
   <label>Input offset <span><input id="delay" type="number" value="0" min="0" max="300" step="1" inputmode="numeric" aria-label="Input offset in milliseconds"> ms</span></label>
   <p>If recorded hits come back late, enter the delay in milliseconds. It applies to your next take.</p>
   <label>Count-in<select id="count"><option value="1">1 bar</option><option value="0">Off</option></select></label>
+  <div id="linkRow" class="row-link" hidden><button id="linkOpen"><span>Ableton Link</span><b id="linkState">Disabled</b></button></div>
+  <div id="unlockRow" hidden><button id="unlockOpen" class="primary">Unlock mõdLoop<span id="price"></span></button></div>
   <div id="pedal">
     <h3>MIDI pedals</h3>
-    <button id="connect">Connect MIDI</button>
+    <button id="connect">Connect MIDI</button> <button id="pair" hidden>Bluetooth MIDI</button>
     <p id="midiStatus" role="status">Use a paired controller to record, overdub and stop hands-free.</p>
     <div id="learnRow" hidden><select id="assignment" aria-label="Action to learn"></select><button id="learn">Learn</button><button id="forget">Forget</button></div>
   </div>
@@ -143,6 +145,19 @@
   <p><strong>Save before leaving.</strong> Takes stay in this tab until you reload or close it. Save WAV mixes all unmuted parts over one full cycle, including stopped loops. Solo applies. The click stays out.</p>
   <p><strong>Keys</strong> &nbsp;1–8 for pads, Shift + 1–8 to stop, Space for play or stop, C for click and Z for undo.</p>
   <p><a href="../" target="_blank" rel="noopener">More mõd apps</a> &nbsp; · &nbsp; <a href="../privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+</dialog>
+
+<dialog id="upsell" aria-labelledby="upsellTitle">
+  <div class="heading"><h2 id="upsellTitle">Unlock mõdLoop</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p id="upsellWhat"></p>
+  <p>Free: two pads of 1 or 2 bars. The unlock opens all eight pads, loops of 1 to 16 bars, WAV export of the mix and each pad, and MIDI pedals. One purchase, on every device with your Apple Account, and it opens mõdLoop in mõdRïff too.</p>
+  <div class="actions"><button id="restore">Restore</button><button id="buy" class="primary">Unlock</button></div>
+</dialog>
+
+<dialog id="share" aria-labelledby="shareTitle">
+  <div class="heading"><h2 id="shareTitle">Share WAV</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p>One cycle of the longest loop, without the click, as 24-bit WAV.</p>
+  <div class="actions"><button id="shareStems">Each pad</button><button id="shareMix" class="primary">The mix</button></div>
 </dialog>
 
 <dialog id="edit" aria-labelledby="editTitle">
