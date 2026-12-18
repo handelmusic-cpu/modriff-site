@@ -138,3 +138,17 @@ th { color: var(--dim); font-weight: 600; }
 .suite h3 i { font-style: italic; }
 .suite p { margin: 0 0 6px; color: var(--dim); max-width: 60ch; }
 .suite a { font-weight: 600; display: inline-flex; min-height: 44px; align-items: center; }
+
+/* The email sign-up (index.html#news). Hidden until assets/site.js has a Kit form to post to. */
+.signup { padding: 48px 16px 8px; }
+.signup form { display: grid; gap: 16px; max-width: 520px; }
+.signup-field { display: grid; gap: 6px; font-weight: 600; }
+.signup-field input { font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: 1px solid #343a5c; border-radius: 12px; padding: 12px 14px; min-height: 48px; }
+.signup-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.signup-who { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.signup-who legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.signup-who label, .signup-age { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--dim); }
+.signup input[type=radio], .signup input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.signup .btn { justify-self: start; font: inherit; font-weight: 700; cursor: pointer; }
+.signup .note { margin-top: 0; }
+.signup[hidden], .signup [hidden] { display: none !important; }
