@@ -46,9 +46,9 @@ async function run(config, host, pagePath) {
 (async () => {
   const on = { cfToken: 'test-token', kitNews: '111', kitTeachers: '222' };
 
-  // As committed: every value empty, so nothing is shown and nothing is asked of anyone.
+  // Every value empty: nothing is shown and nothing is asked of anyone.
   {
-    const { browser, page, seen } = await run(null, 'modriff.com', '/');
+    const { browser, page, seen } = await run({ cfToken: '', kitNews: '', kitTeachers: '' }, 'modriff.com', '/');
     const hidden = await page.evaluate(() => document.getElementById('news').hidden);
     check(hidden, 'unconfigured: the sign-up stays hidden');
     check(seen.cf.length === 0, 'unconfigured: no request to Cloudflare', seen.cf.length);
@@ -86,6 +86,15 @@ async function run(config, host, pagePath) {
     const { browser, page } = await run({ cfToken: '', kitNews: '111', kitTeachers: '' }, 'modriff.com', '/');
     const r = await page.evaluate(() => ({ who: document.querySelector('[data-signup-who]').hidden, box: document.getElementById('news').hidden }));
     check(!r.box && r.who, 'one form only: the sign-up shows without the teacher choice', JSON.stringify(r));
+    await browser.close();
+  }
+
+  // As committed: the counter's token is in, and the sign-up waits for a Kit form.
+  {
+    const { browser, page, seen } = await run(null, 'modriff.com', '/');
+    const tok = await page.evaluate(() => { const s = document.querySelector('script[data-cf-beacon]'); return s && JSON.parse(s.getAttribute('data-cf-beacon')).token; });
+    check(seen.cf.length === 1 && /^[0-9a-f]{32}$/.test(tok || ''), 'as committed: modriff.com is counted with the real token', tok);
+    check(await page.evaluate(() => document.getElementById('news').hidden), 'as committed: the sign-up stays hidden until a Kit form is set');
     await browser.close();
   }
 

@@ -11,7 +11,7 @@
    only on modriff.com itself (a local copy, a preview or the lab pages count nothing). Music Playground
    does not load this file: it is made for children's classes and the site promised it no analytics. */
 var MODRIFF_SITE = {
-  cfToken: '',
+  cfToken: '387caf2c80f6483b8f915d13ead10713',
   kitNews: '',
   kitTeachers: ''
 };
