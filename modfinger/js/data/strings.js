@@ -84,6 +84,7 @@
         var below = out[0].stringIndex - 1;
         if (below >= 0) { var u3 = upper(note, below); if (u3) { u3.label = 'Upper position on the ' + u3.string + ' string'; out.push(u3); } }
       }
+      out.forEach(function (x) { x.semis = note.midi - opens[x.stringIndex].midi; });
       return out.slice(0, 3);
     };
   }
@@ -125,6 +126,7 @@
         var k = out[0].stringIndex - 1, ok = note.midi - opens[k].midi;
         if (ok === 7) out.push(sf(opens[k].letter, k, '4', '4th position', '4th finger instead of the open string'));
       }
+      out.forEach(function (x) { x.semis = note.midi - opens[x.stringIndex].midi; });
       return out.slice(0, 3);
     };
   }
@@ -153,6 +155,7 @@
           }
         }
       }
+      out.forEach(function (x) { x.semis = note.midi - opens[x.stringIndex].midi; });
       return out.slice(0, 3);
     };
   }
