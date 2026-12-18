@@ -81,7 +81,10 @@
     if (state.pick >= fs.length) state.pick = 0;
     var main = fs[state.pick];
     $('chart').innerHTML = main ? MF.charts.svg(inst, main) : '<p class="none">No fingering in this range.</p>';
-    $('chart-text').textContent = main ? MF.charts.text(inst, main) + (main.label ? ' — ' + main.label : '') : '';
+    // Woodwind key codes are for the check sheet; students see the picture and the label.
+    var words = main ? (main.kind === 'keys' ? (main.keys.length ? '' : 'All keys open') : MF.charts.text(inst, main)) : '';
+    if (main && main.label) words = words ? words + ' — ' + main.label : main.label;
+    $('chart-text').textContent = words;
 
     var alts = $('alts');
     alts.innerHTML = '';
@@ -175,5 +178,5 @@
 
   buildPicker();
   bind();
-  setInstrument(load(STORE));
+  setInstrument(load(STORE) || 'flute');
 })();

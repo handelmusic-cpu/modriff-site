@@ -47,10 +47,11 @@
     var beg = MF.inRange(inst, n, 'beginner');
     var c = T.concertLabel(inst, n);
     out.push('<div class="cell' + (beg ? ' beg' : '') + (inst.chart === 'keys' || fs[0] && fs[0].kind === 'keys' ? ' tall' : '') + '">');
-    out.push('<div class="cell-top"><div class="mini-staff">' + MF.staff.svg(n, clef, { S: 6, width: 54, minPos: -4, maxPos: 12 }) + '</div>' +
-      '<div class="nm"><b>' + T.pretty(n) + '</b>' + (c.same ? '' : '<br><span>c: ' + c.pretty + '</span>') + '</div>' +
-      '<div class="ok">OK<br>□</div></div>');
-    if (fs[0]) out.push('<div class="ch">' + MF.charts.svg(inst, fs[0]) + '</div><div class="tx">' + esc(MF.charts.text(inst, fs[0])) + '</div>');
+    out.push('<div class="cell-top"><div class="nm"><b>' + T.pretty(n) + '</b>' + (c.same ? '' : ' <span>sounds ' + c.pretty + '</span>') + '</div>' +
+      '<div class="ok">OK □</div></div>');
+    out.push('<div class="mid"><div class="mini-staff">' + MF.staff.svg(n, clef, { S: 6, width: 54, minPos: -4, maxPos: 12 }) + '</div>' +
+      '<div class="ch">' + (fs[0] ? MF.charts.svg(inst, fs[0]) : '') + '</div></div>');
+    if (fs[0]) out.push('<div class="tx">' + esc(MF.charts.text(inst, fs[0])) + '</div>');
     if (fs.length > 1) {
       out.push('<div class="al">' + fs.slice(1).map(function (fg, i) {
         return (i + 1) + ': ' + esc(MF.charts.text(inst, fg)) + (fg.label ? ' <i>(' + esc(fg.label) + ')</i>' : '');
@@ -59,5 +60,12 @@
     out.push('</div>');
   });
   out.push('</div>');
+  var keyset = MF.KEYSETS[inst.chart];
+  if (keyset) {
+    out.push('<p class="legend"><b>Key names:</b> ' + Object.keys(keyset).map(function (k) {
+      return '<b>' + esc(k) + '</b> ' + esc(keyset[k]);
+    }).join(' · ') + '. Filled = closed/pressed.</p>');
+    root.classList.add('has-legend');
+  }
   root.innerHTML = out.join('');
 })();

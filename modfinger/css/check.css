@@ -9,22 +9,26 @@ h2 { font-size: 1rem; margin: 18px 0 6px; }
 .grid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3px; margin-top: 8px; }
 .cell { border: 1px solid #cfc6dd; border-radius: 4px; padding: 3px; display: flex; flex-direction: column; min-height: 120px; break-inside: avoid; }
 .cell.beg { background: #f3eefb; }
-.cell-top { display: flex; align-items: flex-start; gap: 3px; }
-.mini-staff svg { width: 40px; height: auto; display: block; }
+.cell-top { display: flex; align-items: baseline; gap: 3px; }
+.mid { flex: 1 1 0; display: flex; gap: 2px; min-height: 80px; }
+.mini-staff { flex: 0 0 34%; position: relative; }
+.mini-staff svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nm { flex: 1; font-size: 9px; line-height: 1.2; } .nm b { font-size: 11px; } .nm span { color: var(--muted); }
-.ok { font-size: 7px; text-align: center; color: var(--muted); line-height: 1; } 
-.ch { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
-.ch svg { width: 100%; height: 100%; max-height: 90px; }
-.cell.tall .ch svg { max-height: 120px; }
+.ok { font-size: 8px; color: var(--muted); white-space: nowrap; }
+.ch { flex: 1 1 0; position: relative; }
+.cell.tall .mid { min-height: 150px; }
+.ch svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tx { font-size: 7.5px; text-align: center; font-weight: 600; line-height: 1.15; }
 .al { font-size: 6.5px; color: var(--muted); line-height: 1.2; margin-top: 1px; }
+.legend { font-size: 6.5px; color: var(--muted); margin: 4px 0 0; line-height: 1.3; }
 .noprint button { font: inherit; font-size: .75rem; }
 @page { size: letter portrait; margin: 0.35in; }
 @media print {
   main { padding: 0; }
   .noprint { display: none; }
-  .grid { height: 9.3in; grid-template-rows: repeat(var(--rows), 1fr); gap: 2px; }
+  .grid { height: 9.1in; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 2px; }
+  .has-legend .grid { height: 8.6in; }
   .cell { min-height: 0; overflow: hidden; padding: 2px; }
-  .ch svg, .cell.tall .ch svg { max-height: none; }
+  .mid, .cell.tall .mid { min-height: 0; }
   .cell.beg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

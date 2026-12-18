@@ -16,7 +16,7 @@ select { width: 100%; font: inherit; font-size: 1rem; padding: 8px 10px; border-
 .staff-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 6px 10px; }
 .staff { flex: 1; touch-action: none; cursor: ns-resize; outline: none; }
 .staff:focus-visible { box-shadow: 0 0 0 3px var(--accent); border-radius: 10px; }
-.staff-svg { width: 100%; height: auto; display: block; max-height: 320px; }
+.staff-svg { width: 100%; height: auto; display: block; max-height: 240px; }
 .movers { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .mv, .acc { font: inherit; font-size: 1.2rem; width: 44px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
 .accs { display: flex; flex-direction: column; gap: 4px; }

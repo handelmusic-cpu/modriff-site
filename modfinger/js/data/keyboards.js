@@ -26,7 +26,7 @@
       var acc = note.midi - T.withAcc(n, 0).midi;
       if (acc >= -1 && acc <= 1 && !(n.letter === note.letter)) {
         var e = T.withAcc(n, acc);
-        if (e.midi >= HARP_LO && e.midi <= HARP_HI) out.push(harpEntry(e, 'Same pitch on the ' + T.prettyNoOctave(e) + ' string'));
+        if (e.midi >= HARP_LO && e.midi <= HARP_HI) out.push(harpEntry(e, ''));
       }
     });
     return out;
