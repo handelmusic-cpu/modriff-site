@@ -7,6 +7,10 @@
    Out-of-tune partials (7th, 11th, 13th, 14th) are left out. Alternates are the same note
    on the next partial up (at most 2½ steps of valves), plus "3" for "12" and, on four-valve
    instruments, "4" for "13" and "24" for "123".
+   Instruments that come both ways have two charts (3 valves / 4 valves). The 4-valve chart
+   teaches 4 for 1-3 and 2-4 for 1-2-3 (3-valve fingering kept as the alternate) and reaches
+   down to 1-2-3-4 (5½ steps below the open note): 1-4, 1-2-4, 2-3-4, 1-3-4, 1-2-3-4. Those
+   lowest notes are in tune on compensating instruments and sharp on non-compensating ones.
    Partial lists are written pitches; the trumpet-family list is the standard chart's
    (F♯3 … E6). Horn alternates add the B♭ side of a double horn (thumb valve "T").
 
@@ -48,10 +52,11 @@
     }
     var first = valveFor(midi, primary, 6);
     if (first == null && fourValve) first = valveFor(midi, primary, 11);
-    add(first);
+    // Four-valve charts teach 4 for 1-3 and 2-4 for 1-2-3; the 3-valve fingering stays as an alternate.
+    if (fourValve && first === '13') { add('4'); add('13', 'Without the 4th valve'); }
+    else if (fourValve && first === '123') { add('24'); add('123', 'Without the 4th valve'); }
+    else add(first);
     if (first === '12') add('3', 'Third valve instead of 1-2');
-    if (fourValve && first === '13') add('4', 'Fourth valve instead of 1-3');
-    if (fourValve && first === '123') add('24', 'Fourth valve instead of 1-2-3');
     var others = 0;
     primary.concat(extra).sort(function (a, b) { return a - b; }).forEach(function (p) {
       var off = p - midi;
@@ -84,10 +89,14 @@
 
   brass({ id: 'trumpet', name: 'Trumpet / Cornet', chart: 'valves', valveCount: 3, transpose: -2, clefs: [{ clef: 'treble' }],
     range: { beginner: ['F#3', 'G5'], full: ['F#3', 'E6'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA), source: RULE_SRC });
-  brass({ id: 'piccolo-trumpet', name: 'Piccolo Trumpet (B♭, 4 valves)', chart: 'valves', valveCount: 4, transpose: 10,
-    clefs: [{ clef: 'treble' }], range: { beginner: ['C4', 'G5'], full: ['F#3', 'C6'] },
+  brass({ id: 'piccolo-trumpet-4v', name: 'Piccolo Trumpet (B♭), 4 valves', chart: 'valves', valveCount: 4, transpose: 10,
+    clefs: [{ clef: 'treble' }], range: { beginner: ['C4', 'G5'], full: ['C#3', 'C6'] },
     rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { fourValve: true }),
-    source: RULE_SRC + '; written for piccolo in B♭ (sounds an octave above B♭ trumpet); 4th valve alternates' });
+    source: RULE_SRC + '; written for piccolo in B♭ (sounds an octave above B♭ trumpet); 4-valve chart, low range to C♯3 with 1-2-3-4' });
+  brass({ id: 'piccolo-trumpet-3v', name: 'Piccolo Trumpet (B♭), 3 valves', chart: 'valves', valveCount: 3, transpose: 10,
+    clefs: [{ clef: 'treble' }], range: { beginner: ['C4', 'G5'], full: ['F#3', 'C6'] },
+    rule: valveRule(TPT_PRIMARY, TPT_EXTRA),
+    source: RULE_SRC + '; written for piccolo in B♭ (sounds an octave above B♭ trumpet); 3-valve chart' });
   brass({ id: 'flugelhorn', name: 'Flugelhorn', chart: 'valves', valveCount: 3, transpose: -2, clefs: [{ clef: 'treble' }],
     range: { beginner: ['F#3', 'G5'], full: ['F#3', 'C6'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA), source: RULE_SRC });
   brass({ id: 'mellophone', name: 'Mellophone (F)', chart: 'valves', valveCount: 3, transpose: -7, clefs: [{ clef: 'treble' }],
@@ -96,16 +105,24 @@
   brass({ id: 'horn', name: 'Horn in F', chart: 'valves', valveCount: 3, transpose: -7, clefs: [{ clef: 'treble' }],
     range: { beginner: ['G3', 'C5'], full: ['F#2', 'C6'] }, rule: valveRule(HORN_PRIMARY, HORN_EXTRA, { hornBb: true }),
     source: 'Builder-made from the F horn partial series (single F horn fingerings first; double horn B♭ side as alternates)' });
-  brass({ id: 'euphonium-tc', name: 'Baritone / Euphonium (treble clef)', chart: 'valves', valveCount: 4, transpose: -14,
-    clefs: [{ clef: 'treble' }], range: { beginner: ['G3', 'G5'], full: ['F#3', 'D6'] },
-    rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { fourValve: true }),
-    source: RULE_SRC + ' (treble-clef baritone reads trumpet fingerings; 4th valve alternates for euphonium)' });
-  brass({ id: 'euphonium-bc', name: 'Baritone / Euphonium (bass clef)', chart: 'valves', valveCount: 4, clefs: [{ clef: 'bass' }],
-    range: { beginner: ['F2', 'F4'], full: ['E2', 'C5'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 14, fourValve: true }),
-    source: RULE_SRC + ' (concert pitch: B♭2 F3 B♭3 D4 F4 B♭4 D5 partials; 4th valve alternates)' });
-  brass({ id: 'tuba', name: 'Tuba (BB♭)', chart: 'valves', valveCount: 4, clefs: [{ clef: 'bass' }],
-    range: { beginner: ['F1', 'D3'], full: ['E1', 'F4'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 26, fourValve: true }),
-    source: RULE_SRC + ' (concert pitch: B♭1 F2 B♭2 D3 F3 B♭3 D4 partials; 4th valve alternates)' });
+  [3, 4].forEach(function (v) {
+    var four = v === 4, tag = v + ' valves', vid = '-' + v + 'v';
+    var why = four ? '; 4-valve chart (4 for 1-3, 2-4 for 1-2-3), low range to 1-2-3-4 (compensating)' : '; 3-valve chart';
+    brass({ id: 'euphonium-tc' + vid, name: 'Baritone / Euphonium, ' + tag + ' (treble clef)', chart: 'valves', valveCount: v, transpose: -14,
+      clefs: [{ clef: 'treble' }], range: { beginner: ['G3', 'G5'], full: [four ? 'C#3' : 'F#3', 'D6'] },
+      rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { fourValve: four }),
+      source: RULE_SRC + ' (treble-clef baritone/euphonium reads trumpet fingerings)' + why });
+    brass({ id: 'euphonium-bc' + vid, name: 'Baritone / Euphonium, ' + tag + ' (bass clef)', chart: 'valves', valveCount: v, clefs: [{ clef: 'bass' }],
+      range: { beginner: ['F2', 'F4'], full: [four ? 'B1' : 'E2', 'C5'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 14, fourValve: four }),
+      source: RULE_SRC + ' (concert pitch: B♭2 F3 B♭3 D4 F4 B♭4 D5 partials)' + why });
+  });
+  [3, 4].forEach(function (v) {
+    var four = v === 4;
+    brass({ id: 'tuba-' + v + 'v', name: 'Tuba (BB♭), ' + v + ' valves', chart: 'valves', valveCount: v, clefs: [{ clef: 'bass' }],
+      range: { beginner: ['F1', 'D3'], full: [four ? 'B0' : 'E1', 'F4'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 26, fourValve: four }),
+      source: RULE_SRC + ' (concert pitch: B♭1 F2 B♭2 D3 F3 B♭3 D4 partials)' +
+        (four ? '; 4-valve chart (4 for 1-3, 2-4 for 1-2-3), low range to 1-2-3-4 (compensating); no 5th valve' : '; 3-valve chart') });
+  });
 
   // ---- Trombones ---------------------------------------------------------------
   // 'note': [primary, alternates…]   (positions 1–7; T = F trigger on bass trombone)

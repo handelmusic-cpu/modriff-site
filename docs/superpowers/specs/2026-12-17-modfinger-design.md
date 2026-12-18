@@ -101,9 +101,12 @@ what's on their stand.
   family, as plain data, so it can be reviewed by a player without reading code.
 - Build every instrument at once (owner, 2026-12-17: "Write the app with all the fingerings, and I'll
   check it. Don't hide anything."). Band: piccolo, flute, oboe, English horn, bassoon, E♭/B♭/bass
-  clarinet, soprano/alto/tenor/baritone sax, trumpet/cornet, piccolo trumpet, flugelhorn, mellophone,
-  horn in F, trombone, bass trombone (two charts: with trigger and without), baritone/euphonium
-  (treble and bass clef), tuba, mallets (glockenspiel, xylophone, marimba, vibraphone).
+  clarinet, soprano/alto/tenor/baritone sax, trumpet/cornet, piccolo trumpet (two charts: 3 valves
+  and 4 valves), flugelhorn, mellophone, horn in F, trombone, bass trombone (two charts: with trigger
+  and without), baritone/euphonium (treble and bass clef, each as a 3-valve and a 4-valve chart),
+  tuba (3-valve and 4-valve charts; a 5th valve only ever as an alternate), mallets (glockenspiel,
+  xylophone, marimba, vibraphone). Owner, 2026-12-17: "make sure there are 3 valve and 4 valve
+  versions of fingerings when appropriate."
   Orchestra: violin, viola, cello, double bass, harp (pedal note only). Commercial: guitar,
   electric bass, piano, ukulele.
 

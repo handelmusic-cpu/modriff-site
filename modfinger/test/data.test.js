@@ -5,8 +5,8 @@ const T = MF.theory;
 const prim = (id, n) => MF.fingerings(MF.byId(id), n)[0];
 
 const SPEC_IDS = ['piccolo', 'flute', 'oboe', 'english-horn', 'bassoon', 'eb-clarinet', 'clarinet', 'bass-clarinet',
-  'soprano-sax', 'alto-sax', 'tenor-sax', 'bari-sax', 'trumpet', 'piccolo-trumpet', 'flugelhorn', 'mellophone', 'horn',
-  'trombone', 'bass-trombone', 'bass-trombone-trigger', 'euphonium-tc', 'euphonium-bc', 'tuba',
+  'soprano-sax', 'alto-sax', 'tenor-sax', 'bari-sax', 'trumpet', 'piccolo-trumpet-3v', 'piccolo-trumpet-4v', 'flugelhorn', 'mellophone', 'horn',
+  'trombone', 'bass-trombone', 'bass-trombone-trigger', 'euphonium-tc-3v', 'euphonium-tc-4v', 'euphonium-bc-3v', 'euphonium-bc-4v', 'tuba-3v', 'tuba-4v',
   'glockenspiel', 'xylophone', 'marimba', 'vibraphone', 'violin', 'viola', 'cello', 'double-bass', 'harp',
   'guitar', 'bass-guitar', 'piano', 'ukulele'];
 
@@ -69,11 +69,26 @@ test('brass spot checks', () => {
   assert.strictEqual(v('bass-trombone-trigger', 'C3')[0], 'T1');
   assert.strictEqual(v('horn', 'F3')[0], '1');
   assert.strictEqual(v('horn', 'C4')[0], '0');
-  assert.strictEqual(v('tuba', 'E1')[0], '123');
-  assert.strictEqual(v('tuba', 'Bb1')[0], '0');
-  assert.strictEqual(v('euphonium-bc', 'Bb2')[0], '0');
-  assert.strictEqual(v('euphonium-bc', 'F2')[0], '13');
-  assert.strictEqual(v('euphonium-tc', 'C4')[0], '0');
+  assert.strictEqual(v('tuba-3v', 'E1')[0], '123');
+  assert.strictEqual(v('tuba-3v', 'Bb1')[0], '0');
+  assert.deepStrictEqual(v('tuba-4v', 'E1').slice(0, 2), ['24', '123']);
+  assert.strictEqual(v('tuba-4v', 'C1')[0], '134');
+  assert.strictEqual(v('tuba-4v', 'B0')[0], '1234');
+  assert.strictEqual(v('euphonium-bc-3v', 'Bb2')[0], '0');
+  assert.deepStrictEqual(v('euphonium-bc-3v', 'F2'), ['13']);
+  assert.deepStrictEqual(v('euphonium-bc-4v', 'F2'), ['4', '13']);
+  assert.deepStrictEqual(v('euphonium-bc-4v', 'C3'), ['4', '13']);
+  assert.strictEqual(v('euphonium-bc-4v', 'Eb2')[0], '14');
+  assert.strictEqual(v('euphonium-bc-4v', 'D2')[0], '124');
+  assert.strictEqual(v('euphonium-tc-3v', 'C4')[0], '0');
+  assert.strictEqual(v('euphonium-tc-4v', 'D4')[0], '4');
+  assert.strictEqual(v('piccolo-trumpet-3v', 'G3')[0], '13');
+  assert.strictEqual(v('piccolo-trumpet-4v', 'G3')[0], '4');
+  assert.strictEqual(v('piccolo-trumpet-4v', 'F#3')[0], '24');
+  assert.strictEqual(v('piccolo-trumpet-4v', 'C#3')[0], '1234');
+  ['euphonium-tc-3v', 'euphonium-bc-3v', 'tuba-3v', 'piccolo-trumpet-3v'].forEach(id =>
+    MF.notesInRange(MF.byId(id), 'full').forEach(n => MF.fingerings(MF.byId(id), n).forEach(f =>
+      assert.ok(!/4/.test(f.valves), id + ' uses a 4th valve'))));
 });
 
 test('strings, fretted, keyboard and harp spot checks', () => {

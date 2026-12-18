@@ -69,12 +69,12 @@ Woodwind fingering: `{kind:'keys', chart:'flute'|'clarinet'|'sax'|'oboe'|'bassoo
 
 **Files:** `modfinger/js/data/brass.js`, `strings.js`, `fretted.js`, `keyboards.js`; tests appended to `data.test.js`.
 
-- Brass rule: open partials per instrument (written), valve combos by semitones below a partial (`0,2,1,12,23,13,123`; 4th valve `4`=5, `24`=6, `14`=7, `124`=8, `234`=9, `134`=10, `1234`=11); primary from the instrument's explicit `primary` table (literal, reviewable) with computed alternates. Trombone positions 1–7 per partial; bass trombone with F trigger (`T1`…`T6`).
+- Brass rule: open partials per instrument (written), valve combos by semitones below a partial (`0,2,1,12,23,13,123`; 4th valve `4`=5, `24`=6, `14`=7, `124`=8, `234`=9, `134`=10, `1234`=11); primary from the instrument's explicit `primary` table (literal, reviewable) with computed alternates. Trombone positions 1–7 per partial; bass trombone with F trigger (`T1`…`T6`). Instruments that come both ways get two charts, like bass trombone's trigger pair: piccolo trumpet, baritone/euphonium (treble and bass clef) and tuba each as `-3v` and `-4v`. The 4-valve chart teaches `4` for `13` and `24` for `123` (3-valve fingering as the alternate) and extends the low range to `1234`; the 3-valve chart never uses valve 4.
 - Strings rule: violin/viola by letter positions (1st position low/high finger names), cello and bass by hand frames; spelled-note aware.
 - Fretted: tuning + frets; first-position primary, other positions by fret.
 - Keyboard/mallets: key/bar; harp: string letter + pedal (flat/natural/sharp) with enharmonic alternate.
 
-- [ ] Tests: trumpet `E4` primary `12` alt `3`; trumpet `F#3` = `123`; trombone `F4` = `1`, `B3` = `4`; bass trombone (trigger) `C2` = `T6`; horn `F3` = `1`; tuba `E1` = `123`; violin `F4` → string D, finger "low 2"; violin `F#4` → D, "high 2"; violin `Gb4` → D, "low 3"; cello `F#3` on D string finger 3; guitar `B3` → string 2 fret 0; ukulele `G4` → string 4 fret 0; harp `C#4` → C string sharp, alt D♭ (D string flat); piano `C4` key C4.
+- [ ] Tests: trumpet `E4` primary `12` alt `3`; euphonium-bc-4v `F2` = `4` alt `13`, euphonium-bc-3v `F2` = `13` only; tuba-4v `B0` = `1234`; no 3-valve chart uses valve 4; trumpet `F#3` = `123`; trombone `F4` = `1`, `B3` = `4`; bass trombone (trigger) `C2` = `T6`; horn `F3` = `1`; tuba `E1` = `123`; violin `F4` → string D, finger "low 2"; violin `F#4` → D, "high 2"; violin `Gb4` → D, "low 3"; cello `F#3` on D string finger 3; guitar `B3` → string 2 fret 0; ukulele `G4` → string 4 fret 0; harp `C#4` → C string sharp, alt D♭ (D string flat); piano `C4` key C4.
 - [ ] Implement, run, commit.
 
 ### Task 5: Chart drawings (`modfinger/js/charts.js`)
