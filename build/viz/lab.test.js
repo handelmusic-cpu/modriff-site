@@ -1,4 +1,4 @@
-/* mõdVïz (viz/, once the lab at lab/viz/): measures what the lab changes, rather than reading them.
+/* mõdPülsär (viz/, once the lab at lab/viz/): measures what the lab changes, rather than reading them.
  *   - it opens on Pulse rings, kaleidoscope and mirror room off, at ÷120;
  *   - speed is pitch ÷ N: presets, the octave − and + and a typed tempo all land on it;
  *   - the Pulse sound is a click per strike when slow (counted) and a pitched pulse wave

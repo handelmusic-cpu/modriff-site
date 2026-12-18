@@ -30,7 +30,7 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.
-viz/            mõdVïz, a music visualization studio: chord frequencies slowed into
+viz/            mõdPülsär, a music visualization studio: chord frequencies slowed into
                 rhythms you can see and hear. Written in this repo (it was synced from the
                 pulse-lab repo until December 2026; build/viz/ still holds its suite icons and
                 the handoff receiver it was given then). lab/viz/ now forwards here.
@@ -64,7 +64,7 @@ modvision/      mõdVision music video studio. Static files from audio-visualize
                 local lyric recognition. See modvision/README.md before syncing.
 modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
                 home page and sitemap. Hand-written here. See modloop/README.md for tests.
-modriff/ modscore/ modkeys/ modviz/
+modriff/ modscore/ modkeys/ modpulsar/ pulsar/ modviz/
                 short addresses: each forwards to its app (play/, score/, piano/, viz/),
                 keeping the #fragment a handoff rides in. 404.html does the same for the
                 names typed with capitals or accents (modriff.com/ModViz, /mõdvïz).
@@ -84,4 +84,4 @@ URL on the button with `id="get-app"` in `index.html`.
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
 `viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`, `modvision/`), on one origin on purpose: that is what lets them pass songs to each other in the
 browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
-details; run it after a change to mõdScore, Music Playground or mõdVïz.
+details; run it after a change to mõdScore, Music Playground or mõdPülsär.

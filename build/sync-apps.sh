@@ -25,7 +25,7 @@
 #   lab/score/   a test copy of mõdScore: whatever the Mobile-Notation checkout has checked
 #                out (a feature branch, say), to try on a phone before it replaces score/.
 #                Only with `lab-score`, never with `all`. See lab/index.html.
-# viz/ (mõdVïz) is no longer copied: it is written in this repo (it was synced from the pulse-lab
+# viz/ (mõdPülsär) is no longer copied: it is written in this repo (it was synced from the pulse-lab
 # repo until December 2026). Only its copy of the handoff code is still refreshed here.
 # Run: build/sync-apps.sh [score|playground|modsinth|lab-score], then commit. Never edit score/ or
 # playground/: change their repos and sync again.
@@ -163,7 +163,7 @@ PYCSS
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi
-# mõdVïz is hand-written in viz/, but its handoff code stays the canonical copy.
+# mõdPülsär is hand-written in viz/, but its handoff code stays the canonical copy.
 install_suite viz/suite.js
 
 # Every script a copied page loads, and every file its service worker precaches, must be in

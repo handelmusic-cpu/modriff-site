@@ -710,23 +710,14 @@
     if (!rack) buildRack();
     if (ui.engine !== tr.eng) ui.setEngine(tr.eng);
     var patch = tr.patchName ? byName[tr.patchName] : null, names = (patch && patch.macros) || [];
-    rack.macros.forEach(function (o, i) { var l = o.slot.querySelector('.mu-klabel'); if (l) l.textContent = names[i] || MACRO_DEFS[i]; });
-    macroRoutes();
+    ui.setMacroNames(MACRO_DEFS.map(function (d, i) { return names[i] || d; }));
     edBuiltFor = tr;
   }
   function buildRack() {
-    ui = new MS.UI({ engine: cur().eng, markDirty: function () { save(); paintPad(); paintTracks(); }, macroRoutes: macroRoutes });
+    ui = new MS.UI({ engine: cur().eng, markDirty: function () { save(); paintPad(); paintTracks(); } });
     var mu = $('ed-ms');
-    rack = { macros: [], pages: {}, built: {} };
-    var mb = document.createElement('div'); mb.className = 'mu-macro-bar';
-    for (var m = 1; m <= MS.MACRO_COUNT; m++) {
-      var slot = document.createElement('div'); slot.className = 'mu-macro-slot';
-      slot.appendChild(ui.knob('macro.' + m, { big: true }));
-      var rt = document.createElement('div'); rt.className = 'mu-macro-routes'; slot.appendChild(rt);
-      rack.macros.push({ slot: slot, routes: rt });
-      mb.appendChild(slot);
-    }
-    mu.appendChild(mb);
+    rack = { pages: {}, built: {} };
+    mu.appendChild(ui.macroBar());   // one row of eight, each linkable to any knob below
     var tabs = document.createElement('div'); tabs.className = 'mu-tabs'; mu.appendChild(tabs);
     PAGES.forEach(function (pg) {
       var t = document.createElement('button'); t.type = 'button'; t.className = 'mu-tab'; t.textContent = pg[1];
@@ -775,19 +766,6 @@
     rk.parentNode.insertBefore(bar, rk);
     show(edOsc);
   }
-  // Under each macro, where it goes (mõdRïff's msxMacroRoutes).
-  function macroRoutes() {
-    if (!rack) return;
-    var rows = ui.engine.matrix || [];
-    rack.macros.forEach(function (o, i) {
-      var d = rows.filter(function (r) { return r && r.src === 'm' + (i + 1) && r.dst !== 'none' && r.amt; }).map(function (r) {
-        var x = MS.MOD_DESTS.find(function (q) { return q[0] === r.dst; }); return x ? x[1] : r.dst;
-      });
-      o.routes.textContent = d.length ? d.slice(0, 2).join(' · ') + (d.length > 2 ? ' +' + (d.length - 2) : '') : 'not routed';
-      o.slot.style.opacity = d.length ? '' : '.45';
-    });
-  }
-
   function buildMegaEditor(tr) {
     var host = $('ed-mega-rack'); host.innerHTML = '';
     var e = tr.eng;

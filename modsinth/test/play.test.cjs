@@ -211,6 +211,21 @@ const ok = (c, m) => { if (!c) fail(m); };
   const afterRes = await page.evaluate(() => window.modSinth.cur().eng.get('flt1.res'));
   console.log('resonance knob', before.toFixed(3), '->', afterRes.toFixed(3));
   ok(afterRes > before + 0.05, 'knob did not turn');
+  // Macro links: pick Macro 2, turn Drive, and Macro 2 moves Drive; the value stays, the ring shows, the chip unlinks it.
+  const mbarH = await page.evaluate(() => { const r = document.querySelector('#ed-ms .mu-mbar').getBoundingClientRect(); return Math.round(r.height); });
+  await page.click('#ed-ms .mu-mslot:nth-child(2) .mu-mlink');
+  const drv = await page.$('#ed-ms .mu-page.on [data-param="flt1.drive"]');
+  await drv.scrollIntoViewIfNeeded();
+  const dbx = await drv.boundingBox(), drv0 = await page.evaluate(() => window.modSinth.cur().eng.get('flt1.drive'));
+  await page.mouse.move(dbx.x + dbx.width / 2, dbx.y + 20); await page.mouse.down();
+  await page.mouse.move(dbx.x + dbx.width / 2, dbx.y - 40, { steps: 8 }); await page.mouse.up();
+  const ln = await page.evaluate(() => { const k = document.querySelector('#ed-ms .mu-page.on [data-param="flt1.drive"]'), e = window.modSinth.cur().eng;
+    const r = e.matrix.find(x => x.src === 'm2' && x.dst === 'flt1.drive'); return { amt: r ? r.amt : 0, v: e.get('flt1.drive'), ring: k.querySelectorAll('.kring').length }; });
+  console.log('macro bar', mbarH, 'px; Macro 2 -> Filter 1 Drive', JSON.stringify(ln));
+  ok(ln.amt > 0.2 && ln.v === drv0 && ln.ring === 1, 'a knob turned while a macro is picked is linked to it');
+  await page.click('#ed-ms .mu-mchip:has-text("Filter 1 Drive")');
+  ok(await page.evaluate(() => !window.modSinth.cur().eng.matrix.some(x => x.src === 'm2' && x.dst === 'flt1.drive')), 'the chip unlinks');
+  await page.click('#ed-ms .mu-mdet-done');
   // Mega's editor
   await page.evaluate(() => window.modSinth.setFocus(3));
   await page.waitForTimeout(100);
