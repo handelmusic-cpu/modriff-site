@@ -101,8 +101,9 @@ what's on their stand.
   family, as plain data, so it can be reviewed by a player without reading code.
 - Build every instrument at once (owner, 2026-12-17: "Write the app with all the fingerings, and I'll
   check it. Don't hide anything."). Band: piccolo, flute, oboe, English horn, bassoon, E♭/B♭/bass
-  clarinet, soprano/alto/tenor/baritone sax, trumpet/cornet, horn in F, trombone, bass trombone,
-  euphonium (treble and bass clef), tuba, mallets (glockenspiel, xylophone, marimba, vibraphone).
+  clarinet, soprano/alto/tenor/baritone sax, trumpet/cornet, piccolo trumpet, flugelhorn, mellophone,
+  horn in F, trombone, bass trombone (two charts: with trigger and without), baritone/euphonium
+  (treble and bass clef), tuba, mallets (glockenspiel, xylophone, marimba, vibraphone).
   Orchestra: violin, viola, cello, double bass, harp (pedal note only). Commercial: guitar,
   electric bass, piano, ukulele.
 
