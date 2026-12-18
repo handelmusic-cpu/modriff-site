@@ -21,7 +21,7 @@ what's on their stand.
 | What range? | Opens on the beginner range; a Full range switch reaches the range proficient players use. |
 | Note names | Show the note name as written for the instrument (its own key), and also show the concert pitch. |
 | Sound | Simple: a sine or square wave is enough. |
-| Who checks the charts? | A few of the owner's musician friends, each checking the instruments they play or teach. |
+| Who checks the charts? | The owner checks the built app and reports fixes; friends may help. Nothing is hidden while unchecked. |
 | Standalone? | Yes, its own app. Part of the plan to sell mõdRïff's pieces separately (mõdChords and mõdFx are next in that line, separate projects). |
 
 ## The screen
@@ -99,9 +99,12 @@ what's on their stand.
   don't edit `playground/`.
 - Fingering data is the main work and the main risk. It lives in one data file per instrument
   family, as plain data, so it can be reviewed by a player without reading code.
-- Ship in waves: wave 1 = flute, clarinet, alto sax, trumpet, trombone, plus guitar, bass, piano
-  (the most common beginner instruments plus the simplest-to-get-right charts). Remaining
-  instruments follow once their data is checked.
+- Build every instrument at once (owner, 2026-12-17: "Write the app with all the fingerings, and I'll
+  check it. Don't hide anything."). Band: piccolo, flute, oboe, English horn, bassoon, E♭/B♭/bass
+  clarinet, soprano/alto/tenor/baritone sax, trumpet/cornet, horn in F, trombone, bass trombone,
+  euphonium (treble and bass clef), tuba, mallets (glockenspiel, xylophone, marimba, vibraphone).
+  Orchestra: violin, viola, cello, double bass, harp (pedal note only). Commercial: guitar,
+  electric bass, piano, ukulele.
 
 ## Calls made after review (builder's questions, settled by Claude; owner may override)
 
@@ -117,11 +120,12 @@ what's on their stand.
   F♯6 written, trumpet to about E6 written); nothing beyond that is reachable.
 - **Clef switching**: each instrument's data has its clefs and the written-pitch boundary where the
   books switch (e.g. cello/bassoon/trombone into tenor clef above about A3/D4), plus a "pin clef"
-  toggle. Wave 1's trombone uses it; later instruments reuse the same field.
+  toggle. Every instrument that switches clef uses it.
 - **Sound**: generated in the browser (Web Audio), so it works offline; the first tap unlocks audio
   on iPhone.
 - **Data review**: each instrument's data carries `verifiedBy` and `source` fields; an instrument is
-  hidden in the picker until `verifiedBy` names the friend who checked it. The builder makes a
+  never hidden. Until `verifiedBy` is filled the instrument shows a small "Not checked yet" note, so
+  students know. The builder makes a
   printable check sheet per instrument (every note's chart on one page) for the reviewer to mark up.
   A small "Report a wrong fingering" link opens an email to the owner, so mistakes found after
   launch come back.
