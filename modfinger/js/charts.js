@@ -109,8 +109,8 @@
         if (partial[k] && !on) {
           // partly covered hole: fill the covered share from the bottom
           var frac = partial[k], yTop = d.y + r - 2 * r * frac;
-          out.push('<clipPath id="cp' + k + fg.chart + '"><rect x="' + (d.x - r) + '" y="' + f(yTop) + '" width="' + 2 * r + '" height="' + f(2 * r * frac) + '"/></clipPath>' +
-            '<circle cx="' + d.x + '" cy="' + d.y + '" r="' + r + '" fill="' + INK + '" clip-path="url(#cp' + k + fg.chart + ')"/>');
+          out.push('<clipPath id="cp' + k + fg.chart + frac * 100 + '"><rect x="' + (d.x - r) + '" y="' + f(yTop) + '" width="' + 2 * r + '" height="' + f(2 * r * frac) + '"/></clipPath>' +
+            '<circle cx="' + d.x + '" cy="' + d.y + '" r="' + r + '" fill="' + INK + '" clip-path="url(#cp' + k + fg.chart + frac * 100 + ')"/>');
         }
       } else {
         out.push('<rect x="' + f(d.x - d.w / 2) + '" y="' + f(d.y - d.hh / 2) + '" width="' + d.w + '" height="' + d.hh + '" rx="' +
@@ -254,7 +254,7 @@
   function text(inst, fg) {
     switch (fg.kind) {
       case 'keys': return fg.keys.length ? fg.keys.map(function (k) { return KEYNAME[k] || k; }).join(' ') : 'All keys open';
-      case 'valves': return (fg.thumb ? 'Thumb + ' : '') + (fg.valves === '0' ? 'Open' : 'Valves ' + fg.valves.split('').join('-'));
+      case 'valves': return (fg.thumb ? 'Thumb + ' : '') + (fg.valves === '0' ? 'Open' : (fg.valves.length > 1 ? 'Valves ' : 'Valve ') + fg.valves.split('').join('-'));
       case 'slide': return /^T/.test(fg.position) ? 'Trigger + position ' + fg.position.slice(1) : 'Position ' + fg.position;
       case 'string': return fg.finger === '0' ? fg.string + ' string, open' : fg.string + ' string, finger ' + fg.finger + ', ' + fg.position;
       case 'fret': return 'String ' + fg.string + ' (' + fg.stringName + '), ' + (fg.fret === 0 ? 'open' : 'fret ' + fg.fret);

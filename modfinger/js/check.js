@@ -6,10 +6,10 @@
   var id = new URLSearchParams(location.search).get('i');
   var inst = id && MF.byId(id);
 
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  var esc = MF.sheet.esc;
 
   if (!inst) {
-    var html = ['<h1>mõdFïnger check sheets</h1><p class="intro">One page per instrument. Open one and print it (every note of the full range fits on one page). Mark each box OK or write the fix.</p>'];
+    var html = ['<h1>mõdFïnger check sheets</h1><p class="intro">One page per instrument. Open one and print it (every note of the full range fits on one page). Mark each box OK or write the fix. <a href="booklet.html">All instruments in one booklet</a></p>'];
     MF.FAMILIES.forEach(function (fam) {
       var list = MF.instruments.filter(function (i) { return i.family === fam.id; });
       if (!list.length) return;
@@ -26,12 +26,7 @@
   }
 
   document.title = 'mõdFïnger check sheet — ' + inst.name;
-  // Notes: chromatic full range; spelling-aware instruments also get the flat spelling.
-  var notes = [];
-  MF.notesInRange(inst, 'full').forEach(function (n) {
-    notes.push(n);
-    if (inst.spellingAware && n.acc === 1) notes.push(T.fromMidiFlat(n.midi));
-  });
+  var notes = MF.sheet.notes(inst);
   var cols = Math.max(4, Math.ceil(Math.sqrt(notes.length * 0.9)));
   var rows = Math.ceil(notes.length / cols);
 
@@ -41,30 +36,11 @@
     ' (shaded) · ' + notes.length + ' notes · Source: ' + esc(inst.source) + '</p>',
     '<p class="meta">Checked by: ____________________ Date: __________ <span class="noprint"> · <a href="check.html">All sheets</a> · <a href="./">App</a> · <button onclick="print()">Print</button></span></p></header>'];
   out.push('<div class="grid" style="--cols:' + cols + ';--rows:' + rows + '">');
-  notes.forEach(function (n) {
-    var fs = MF.fingerings(inst, n);
-    var clef = MF.staff.pickClef(inst, n, null);
-    var beg = MF.inRange(inst, n, 'beginner');
-    var c = T.concertLabel(inst, n);
-    out.push('<div class="cell' + (beg ? ' beg' : '') + (inst.chart === 'keys' || fs[0] && fs[0].kind === 'keys' ? ' tall' : '') + '">');
-    out.push('<div class="cell-top"><div class="nm"><b>' + T.pretty(n) + '</b>' + (c.same ? '' : ' <span>sounds ' + c.pretty + '</span>') + '</div>' +
-      '<div class="ok">OK □</div></div>');
-    out.push('<div class="mid"><div class="mini-staff">' + MF.staff.svg(n, clef, { S: 6, width: 54, minPos: -4, maxPos: 12 }) + '</div>' +
-      '<div class="ch">' + (fs[0] ? MF.charts.svg(inst, fs[0]) : '') + '</div></div>');
-    if (fs[0]) out.push('<div class="tx">' + esc(MF.charts.text(inst, fs[0])) + '</div>');
-    if (fs.length > 1) {
-      out.push('<div class="al">' + fs.slice(1).map(function (fg, i) {
-        return (i + 1) + ': ' + esc(MF.charts.text(inst, fg)) + (fg.label ? ' <i>(' + esc(fg.label) + ')</i>' : '');
-      }).join('<br>') + '</div>');
-    }
-    out.push('</div>');
-  });
+  notes.forEach(function (n) { out.push(MF.sheet.cell(inst, n)); });
   out.push('</div>');
-  var keyset = MF.KEYSETS[inst.chart];
-  if (keyset) {
-    out.push('<p class="legend"><b>Key names:</b> ' + Object.keys(keyset).map(function (k) {
-      return '<b>' + esc(k) + '</b> ' + esc(keyset[k]);
-    }).join(' · ') + '. Filled = closed/pressed.</p>');
+  var legend = MF.sheet.legend(inst);
+  if (legend) {
+    out.push(legend);
     root.classList.add('has-legend');
   }
   root.innerHTML = out.join('');
