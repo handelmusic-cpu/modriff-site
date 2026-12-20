@@ -11,6 +11,8 @@ index.html      landing page
 support.html    FAQ and contact
 privacy.html    privacy policy (App Store requires its URL)
 terms.html      terms of use
+devices/        the mõd devices for Live 12. mõdChörds links to the Gumroad shop (shop.modriff.com);
+                its demo is assets/video/modchords-demo.mp4.
 play/           the free browser version of the app. Generated: do not edit by hand.
                 Made by `npm run publish:web -- ../modriff-site` in the modriff repo.
 score/          mõdScore, copied from the Mobile-Notation repo by build/sync-apps.sh.

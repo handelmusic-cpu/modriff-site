@@ -139,6 +139,17 @@ th { color: var(--dim); font-weight: 600; }
 .suite p { margin: 0 0 6px; color: var(--dim); max-width: 60ch; }
 .suite a { font-weight: 600; display: inline-flex; min-height: 44px; align-items: center; }
 
+/* Devices page */
+.devices-page section.block { padding-left: 16px; padding-right: 16px; }
+@media (max-width: 480px) { header.top nav { gap: 11px; font-size: 14px; } header.top .brand { flex: none; } header.top .brand img { width: 88px; height: auto; } header.top nav a[href="#features"] { display: none; } }
+.dev-cta { margin-top: 8px; justify-content: flex-start; }
+.dev-note { margin: 12px 0 28px; max-width: 680px; }
+.dev-h { font-size: 22px; margin: 40px 0 10px; }
+.demo { margin: 0 0 8px; max-width: 720px; }
+.demo[hidden] { display: none; }
+.demo video { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #000; }
+.top nav a[aria-current="page"] { color: var(--text); }
+
 /* The email sign-up (index.html#news). Hidden until assets/site.js has a Kit form to post to. */
 .signup { padding: 48px 16px 8px; }
 .signup form { display: grid; gap: 16px; max-width: 520px; }
