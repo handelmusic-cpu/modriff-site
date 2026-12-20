@@ -44,3 +44,4 @@ select { width: 100%; font: inherit; font-size: 1rem; padding: 8px 10px; border-
 .foot a { color: var(--ink); }
 .source { font-size: .72rem; margin-top: 6px; }
 .none { color: var(--muted); }
+.enh { font: inherit; font-size: 1.05rem; font-weight: 600; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; vertical-align: 2px; }

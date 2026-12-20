@@ -34,7 +34,7 @@
     rule: fretRule(['E3', 'A3', 'D4', 'G4', 'B4', 'E5'], 19),
     source: 'Builder-made from standard tuning E A D G B E (written an octave above sounding), 19 frets' });
   fr({ id: 'bass-guitar', name: 'Electric Bass', strings: ['E2', 'A2', 'D3', 'G3'], frets: 20, transpose: -12,
-    clefs: [{ clef: 'bass' }], range: { beginner: ['E2', 'C4'], full: ['E2', 'D#4'] },
+    clefs: [{ clef: 'bass' }], range: { beginner: ['E2', 'C4'], full: ['E2', 'Eb4'] },
     rule: fretRule(['E2', 'A2', 'D3', 'G3'], 20),
     source: 'Builder-made from standard 4-string tuning E A D G (written an octave above sounding), 20 frets' });
   fr({ id: 'ukulele', name: 'Ukulele', strings: ['G4', 'C4', 'E4', 'A4'], frets: 12, reentrant: true,

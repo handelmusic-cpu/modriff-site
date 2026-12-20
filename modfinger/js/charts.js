@@ -250,6 +250,24 @@
     return out.join('');
   }
 
+  // Five drums, low to high from the player's left. Drums that reach the note are filled;
+  // the dot shows how far up that drum's range the note sits.
+  function timpani(inst, fg, label) {
+    var out = [open(300, 120, label, 'chart-timpani')], x = 4;
+    inst.drums.forEach(function (d) {
+      var r = d.size * 0.92, cx = x + r, on = fg.sizes.indexOf(d.size) >= 0;
+      var lo = T.parse(d.range[0]), hi = T.parse(d.range[1]);
+      out.push('<circle cx="' + f(cx) + '" cy="' + f(66 - r) + '" r="' + f(r) + '" fill="' + (on ? ACCENT : PAPER) + '" stroke="' + (on ? INK : '#b9b0c9') + '" stroke-width="2"/>');
+      out.push(txt(cx, 66 - r + 5, d.size + '″', 14, { bold: on, fill: on ? PAPER : '#7a7090' }));
+      out.push('<line x1="' + f(cx - 20) + '" x2="' + f(cx + 20) + '" y1="82" y2="82" stroke="' + (on ? INK : FAINT) + '" stroke-width="3" stroke-linecap="round"/>');
+      if (on) out.push('<circle cx="' + f(cx - 20 + 40 * (fg.midi - lo.midi) / (hi.midi - lo.midi)) + '" cy="82" r="5.5" fill="' + ACCENT + '" stroke="' + INK + '" stroke-width="1.5"/>');
+      out.push(txt(cx, 103, T.pretty(lo) + '–' + T.pretty(hi), 11.5, { bold: on, fill: on ? INK : '#7a7090' }));
+      x += 2 * r + 13.2;
+    });
+    out.push('</svg>');
+    return out.join('');
+  }
+
   var KEYNAME = { Eb: 'E♭', 'G#': 'G♯', 'C#': 'C♯', Bb: 'B♭' };
   function text(inst, fg) {
     switch (fg.kind) {
@@ -258,8 +276,9 @@
       case 'slide': return /^T/.test(fg.position) ? 'Trigger + position ' + fg.position.slice(1) : 'Position ' + fg.position;
       case 'string': return fg.finger === '0' ? fg.string + ' string, open' : fg.string + ' string, finger ' + fg.finger + ', ' + fg.position;
       case 'fret': return 'String ' + fg.string + ' (' + fg.stringName + '), ' + (fg.fret === 0 ? 'open' : 'fret ' + fg.fret);
-      case 'key': return 'Key ' + T.pretty(T.fromMidiSharp(fg.midi)) + (fg.midi === 60 ? ' (middle C)' : '');
-      case 'bar': return 'Bar ' + T.pretty(T.fromMidiSharp(fg.midi));
+      case 'key': return 'Key ' + T.bothNames(fg.midi) + (fg.midi === 60 ? ' (middle C)' : '');
+      case 'bar': return 'Bar ' + T.bothNames(fg.midi);
+      case 'drums': return fg.sizes.map(function (s) { return s + '″'; }).join(' or ') + ' drum';
       case 'harp': return fg.string + ' string, ' + fg.letter + ' pedal ' + fg.pedal;
     }
     return '';
@@ -275,6 +294,7 @@
       case 'fret': return fretboard(inst, fg, label);
       case 'key': return keyboard(inst, fg, label, false);
       case 'bar': return keyboard(inst, fg, label, true);
+      case 'drums': return timpani(inst, fg, label);
       case 'harp': return harp(inst, fg, label);
     }
     return '';

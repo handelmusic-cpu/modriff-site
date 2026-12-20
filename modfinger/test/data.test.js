@@ -7,7 +7,7 @@ const prim = (id, n) => MF.fingerings(MF.byId(id), n)[0];
 const SPEC_IDS = ['piccolo', 'flute', 'oboe', 'english-horn', 'bassoon', 'eb-clarinet', 'clarinet', 'bass-clarinet',
   'soprano-sax', 'alto-sax', 'tenor-sax', 'bari-sax', 'trumpet', 'piccolo-trumpet-3v', 'piccolo-trumpet-4v', 'flugelhorn', 'mellophone', 'horn',
   'trombone', 'bass-trombone', 'bass-trombone-trigger', 'euphonium-tc-3v', 'euphonium-tc-4v', 'euphonium-bc-3v', 'euphonium-bc-4v', 'tuba-3v', 'tuba-4v',
-  'glockenspiel', 'xylophone', 'marimba', 'vibraphone', 'violin', 'viola', 'cello', 'double-bass', 'harp',
+  'timpani', 'glockenspiel', 'xylophone', 'marimba', 'vibraphone', 'violin', 'viola', 'cello', 'double-bass', 'harp',
   'guitar', 'bass-guitar', 'piano', 'ukulele'];
 
 test('every instrument the spec lists is registered', () => {

@@ -54,37 +54,40 @@
   }
 
   // opts: S (staff space px, default 14), width, minPos/maxPos (vertical room in pos units),
-  // showNatural (draw ♮ on naturals), color, noteColor, className.
+  // showNatural (draw ♮ on naturals), color, noteColor, className,
+  // also (the same pitch's other spelling, drawn beside the note).
   function svg(note, clef, opts) {
     opts = opts || {};
     var S = opts.S || 14, color = opts.color || '#2b2140', noteColor = opts.noteColor || color;
-    var lay = layout(note, clef);
-    var minPos = Math.min(opts.minPos != null ? opts.minPos : -6, lay.pos - 8);
-    var maxPos = Math.max(opts.maxPos != null ? opts.maxPos : 14, lay.pos + 8);
+    var notes = [note].concat(opts.also ? [opts.also] : []), lays = notes.map(function (n) { return layout(n, clef); });
+    var minPos = opts.minPos != null ? opts.minPos : -6, maxPos = opts.maxPos != null ? opts.maxPos : 14;
+    lays.forEach(function (l) { minPos = Math.min(minPos, l.pos - 8); maxPos = Math.max(maxPos, l.pos + 8); });
     var H = f((maxPos - minPos) / 2 * S + S);
     var W = opts.width || S * 12;
     var yOf = function (p) { return f(S / 2 + (maxPos - p) * S / 2); };
     var x0 = S * 0.4, x1 = W - S * 0.4;
     var out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + f(W) + ' ' + H + '" width="' + f(W) + '" height="' + H + '"' +
-      (opts.className ? ' class="' + opts.className + '"' : '') + ' role="img" aria-label="' + T.pretty(note) + ' on a ' + MF.clefs[clef].label.toLowerCase() + ' staff">'];
+      (opts.className ? ' class="' + opts.className + '"' : '') + ' role="img" aria-label="' + notes.map(T.pretty).join(' or ') + ' on a ' + MF.clefs[clef].label.toLowerCase() + ' staff">'];
     for (var p = 0; p <= 8; p += 2) out.push('<line x1="' + f(x0) + '" x2="' + f(x1) + '" y1="' + yOf(p) + '" y2="' + yOf(p) + '" stroke="' + color + '" stroke-width="' + f(S * 0.08) + '"/>');
     var c = MF.clefs[clef];
     out.push('<path fill="' + color + '" d="' + c.shape.d + '" transform="translate(' + f(x0 + S * 0.5) + ' ' + yOf(2 * (c.line - 1)) + ') scale(' + S + ')"/>');
-    var nx = W * 0.62, ny = yOf(lay.pos), rx = S * 0.66, ry = S * 0.46;
-    lay.ledgers.forEach(function (lp) {
-      out.push('<line x1="' + f(nx - rx * 1.7) + '" x2="' + f(nx + rx * 1.7) + '" y1="' + yOf(lp) + '" y2="' + yOf(lp) + '" stroke="' + color + '" stroke-width="' + f(S * 0.1) + '"/>');
+    notes.forEach(function (n, i) {
+      var lay = lays[i], nx = W * (notes.length > 1 ? [0.5, 0.86][i] : 0.62), ny = yOf(lay.pos), rx = S * 0.66, ry = S * 0.46;
+      lay.ledgers.forEach(function (lp) {
+        out.push('<line x1="' + f(nx - rx * 1.7) + '" x2="' + f(nx + rx * 1.7) + '" y1="' + yOf(lp) + '" y2="' + yOf(lp) + '" stroke="' + color + '" stroke-width="' + f(S * 0.1) + '"/>');
+      });
+      if (n.acc !== 0 || opts.showNatural) out.push(accidental(n.acc, nx - rx - S * 0.9, ny, S, noteColor));
+      out.push('<ellipse cx="' + f(nx) + '" cy="' + ny + '" rx="' + f(rx) + '" ry="' + f(ry) + '" fill="' + noteColor + '" transform="rotate(-20 ' + f(nx) + ' ' + ny + ')"/>');
+      // Stem: 3.5 spaces, extended to the middle line for notes far from the staff.
+      var sw = f(S * 0.1), endPos;
+      if (lay.stemUp) {
+        endPos = Math.max(lay.pos + 7, 4);
+        out.push('<line x1="' + f(nx + rx - sw / 2) + '" x2="' + f(nx + rx - sw / 2) + '" y1="' + f(ny - S * 0.15) + '" y2="' + yOf(endPos) + '" stroke="' + noteColor + '" stroke-width="' + sw + '"/>');
+      } else {
+        endPos = Math.min(lay.pos - 7, 4);
+        out.push('<line x1="' + f(nx - rx + sw / 2) + '" x2="' + f(nx - rx + sw / 2) + '" y1="' + f(ny + S * 0.15) + '" y2="' + yOf(endPos) + '" stroke="' + noteColor + '" stroke-width="' + sw + '"/>');
+      }
     });
-    if (note.acc !== 0 || opts.showNatural) out.push(accidental(note.acc, nx - rx - S * 0.9, ny, S, noteColor));
-    out.push('<ellipse cx="' + f(nx) + '" cy="' + ny + '" rx="' + f(rx) + '" ry="' + f(ry) + '" fill="' + noteColor + '" transform="rotate(-20 ' + f(nx) + ' ' + ny + ')"/>');
-    // Stem: 3.5 spaces, extended to the middle line for notes far from the staff.
-    var sw = f(S * 0.1), endPos;
-    if (lay.stemUp) {
-      endPos = Math.max(lay.pos + 7, 4);
-      out.push('<line x1="' + f(nx + rx - sw / 2) + '" x2="' + f(nx + rx - sw / 2) + '" y1="' + f(ny - S * 0.15) + '" y2="' + yOf(endPos) + '" stroke="' + noteColor + '" stroke-width="' + sw + '"/>');
-    } else {
-      endPos = Math.min(lay.pos - 7, 4);
-      out.push('<line x1="' + f(nx - rx + sw / 2) + '" x2="' + f(nx - rx + sw / 2) + '" y1="' + f(ny + S * 0.15) + '" y2="' + yOf(endPos) + '" stroke="' + noteColor + '" stroke-width="' + sw + '"/>');
-    }
     out.push('</svg>');
     return out.join('');
   }

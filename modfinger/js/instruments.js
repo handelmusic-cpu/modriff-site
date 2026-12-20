@@ -8,7 +8,7 @@
     { id: 'woodwinds', name: 'Woodwinds' },
     { id: 'brass', name: 'Brass' },
     { id: 'strings', name: 'Strings' },
-    { id: 'mallets', name: 'Mallet percussion' },
+    { id: 'mallets', name: 'Percussion' },
     { id: 'commercial', name: 'Guitar, bass & keyboard' }
   ];
   MF.instruments = [];

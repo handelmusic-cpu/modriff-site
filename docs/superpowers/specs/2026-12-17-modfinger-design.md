@@ -67,6 +67,11 @@ what's on their stand.
   - guitar/electric bass: fretboard with string and fret, other positions for the same pitch listed
   - piano: the key highlighted on a keyboard (single notes have no fixed fingering)
   - mallets: the bar highlighted on a keyboard-style layout
+  - timpani (added 2026-12-20): a five-drum set (32, 29, 26, 23, 20 inch), with every drum that
+    reaches the note filled in
+- **Enharmonics** (added 2026-12-20): the written note has an "= B♭4" button that respells it. Review
+  charts show both names and both noteheads, in separate boxes only where the spelling changes the
+  fingering (violin, viola, harp).
 - **Alternate fingerings** in a row under the main chart when the instrument has them. In Beginner,
   only the one fingering the method books teach is shown; alternates appear in Full range.
 - **Sound**: ▶ (or tapping the note) plays the concert pitch with a simple sine or square wave, about
@@ -131,6 +136,9 @@ what's on their stand.
   never hidden. Until `verifiedBy` is filled the instrument shows a small "Not checked yet" note, so
   students know. The builder makes a
   printable check sheet per instrument (every note's chart on one page) for the reviewer to mark up.
+  Since 2026-12-20 players review on `review.html`: 21 short packets, one per kind of player, answered
+  by tapping and sent from the reviewer's own share sheet or mail app. Shared fingerings are checked
+  once; `booklet.html?p=<packet>` is the printed version.
   A small "Report a wrong fingering" link opens an email to the owner, so mistakes found after
   launch come back.
 

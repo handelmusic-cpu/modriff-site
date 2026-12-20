@@ -1,4 +1,5 @@
-/* keyboards.js — piano, mallet percussion and harp.
+/* keyboards.js — piano, mallet percussion, timpani and harp.
+   Timpani: every drum of a five-drum set whose pedal reaches the note, low drum first.
    Piano and mallets: one answer, the key/bar for the note (written pitch; glockenspiel
    sounds two octaves higher, xylophone one octave higher).
    Harp: the string is the note's letter; its pedal goes up for flat, middle for natural,
@@ -50,6 +51,18 @@
   kb({ id: 'vibraphone', name: 'Vibraphone', family: 'mallets', chart: 'mallet', clefs: [{ clef: 'treble' }],
     range: { beginner: ['F3', 'F6'], full: ['F3', 'F6'] }, rule: keyRule('bar'),
     source: 'Standard 3-octave vibraphone F3–F6' });
+  // Typical usable pedal ranges, a fifth each. Makers differ: Adams lists D2–B2, F2–D3, A2–F3, C3–A3, E3–C4.
+  var DRUMS = [{ size: 32, range: ['D2', 'A2'] }, { size: 29, range: ['F2', 'C3'] }, { size: 26, range: ['Bb2', 'F3'] },
+    { size: 23, range: ['D3', 'A3'] }, { size: 20, range: ['F3', 'C4'] }];
+  function drumRule(note) {
+    var on = DRUMS.filter(function (d) {
+      return note.midi >= T.parse(d.range[0]).midi && note.midi <= T.parse(d.range[1]).midi;
+    }).map(function (d) { return d.size; });
+    return on.length ? [{ kind: 'drums', sizes: on, midi: note.midi, label: '' }] : [];
+  }
+  kb({ id: 'timpani', name: 'Timpani (5 drums)', family: 'mallets', chart: 'timpani', clefs: [{ clef: 'bass' }], drums: DRUMS,
+    range: { beginner: ['F2', 'F3'], full: ['D2', 'C4'] }, rule: drumRule,
+    source: 'Typical ranges for a 32″, 29″, 26″, 23″ and 20″ set (rareinstrument.com/timpani); ranges vary by maker and head' });
   kb({ id: 'harp', name: 'Harp (pedal)', family: 'strings', chart: 'harp', spellingAware: true, clefs: GRAND,
     range: { beginner: ['C3', 'C6'], full: ['C1', 'G7'] }, rule: harpRule,
     source: 'Standard 47-string pedal harp; pedal setting from the note spelling' });

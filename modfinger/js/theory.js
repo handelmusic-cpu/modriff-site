@@ -76,6 +76,20 @@
   function withAcc(n, acc) { return make(n.letter, acc, n.octave); }
   function sameNote(a, b) { return a.letter === b.letter && a.acc === b.acc && a.octave === b.octave; }
 
+  // The other everyday spelling of the same pitch (F♯ = G♭, E♯ = F, C = B♯), or null (D, G, A).
+  function enharmonic(n) {
+    for (var d = -1; d <= 1; d += 2) {
+      var s = stepBy(n, d), acc = n.midi - s.midi;
+      if (Math.abs(acc) <= 1) return withAcc(s, acc);
+    }
+    return null;
+  }
+  // "F♯4/G♭4" for a black key, "F4" for a white one.
+  function bothNames(midi) {
+    var s = fromMidiSharp(midi);
+    return s.acc ? pretty(s) + '/' + pretty(fromMidiFlat(midi)) : pretty(s);
+  }
+
   function concertLabel(inst, written) {
     var t = inst.transpose || 0;
     var concert = transpose(written, t);
@@ -89,6 +103,6 @@
 
   MF.theory = { LETTERS: LETTERS, parse: parse, make: make, name: name, pretty: pretty,
     prettyNoOctave: prettyNoOctave, fromMidiSharp: fromMidiSharp, fromMidiFlat: fromMidiFlat,
-    transpose: transpose, stepBy: stepBy, withAcc: withAcc, sameNote: sameNote, concertLabel: concertLabel };
+    transpose: transpose, stepBy: stepBy, withAcc: withAcc, sameNote: sameNote, enharmonic: enharmonic, bothNames: bothNames, concertLabel: concertLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = MF;
 })(typeof window !== 'undefined' ? window : globalThis);

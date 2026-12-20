@@ -70,6 +70,15 @@
     $('pin-wrap').hidden = inst.clefs.length < 2;
 
     $('written').textContent = T.pretty(note);
+    var other = T.enharmonic(note);
+    $('enh').hidden = !other;
+    if (other) {
+      var here = MF.fingerings(inst, note)[0], there = MF.fingerings(inst, other)[0];
+      var differs = here && there && MF.charts.text(inst, here) !== MF.charts.text(inst, there);
+      $('enh').textContent = '= ' + T.pretty(other);
+      $('enh').title = 'Same sound' + (differs ? ', fingered differently' : ', same fingering') + '. Tap to show it as ' + T.pretty(other) + '.';
+      $('enh').setAttribute('aria-label', 'Show as ' + T.pretty(other) + ', the same sound');
+    }
     var outside = state.mode === 'full' && !MF.inRange(inst, note, 'beginner');
     $('outside').hidden = !outside;
     var c = T.concertLabel(inst, note);
@@ -152,6 +161,7 @@
     });
     $('mode-beginner').addEventListener('click', function () { setMode('beginner'); });
     $('mode-full').addEventListener('click', function () { setMode('full'); });
+    $('enh').addEventListener('click', function () { var o = T.enharmonic(state.note); if (o) moveTo(o); });
     $('play').addEventListener('click', play);
     document.querySelectorAll('.wave').forEach(function (b) {
       b.addEventListener('click', function () {

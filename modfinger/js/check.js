@@ -9,7 +9,7 @@
   var esc = MF.sheet.esc;
 
   if (!inst) {
-    var html = ['<h1>mõdFïnger check sheets</h1><p class="intro">One page per instrument. Open one and print it (every note of the full range fits on one page). Mark each box OK or write the fix. <a href="booklet.html">All instruments in one booklet</a></p>'];
+    var html = ['<h1>mõdFïnger check sheets</h1><p class="intro">One page per instrument. Open one and print it (every note of the full range fits on one page). Mark each box OK or write the fix. <a href="review.html">Asking a player to check? Send them the review page.</a></p>'];
     MF.FAMILIES.forEach(function (fam) {
       var list = MF.instruments.filter(function (i) { return i.family === fam.id; });
       if (!list.length) return;
@@ -26,14 +26,14 @@
   }
 
   document.title = 'mõdFïnger check sheet — ' + inst.name;
-  var notes = MF.sheet.notes(inst);
+  var notes = MF.sheet.rows(inst);
   var cols = Math.max(4, Math.ceil(Math.sqrt(notes.length * 0.9)));
   var rows = Math.ceil(notes.length / cols);
 
   var out = ['<header class="sheet-head"><h1>' + esc(inst.name) + ' <span class="sub">fingering check sheet</span></h1>',
     '<p class="meta">Written pitch, full range ' + T.pretty(T.parse(inst.range.full[0])) + '–' + T.pretty(T.parse(inst.range.full[1])) +
     ' · beginner ' + T.pretty(T.parse(inst.range.beginner[0])) + '–' + T.pretty(T.parse(inst.range.beginner[1])) +
-    ' (shaded) · ' + notes.length + ' notes · Source: ' + esc(inst.source) + '</p>',
+    ' (shaded) · ' + notes.length + ' boxes · Source: ' + esc(inst.source) + '</p>',
     '<p class="meta">Checked by: ____________________ Date: __________ <span class="noprint"> · <a href="check.html">All sheets</a> · <a href="./">App</a> · <button onclick="print()">Print</button></span></p></header>'];
   out.push('<div class="grid" style="--cols:' + cols + ';--rows:' + rows + '">');
   notes.forEach(function (n) { out.push(MF.sheet.cell(inst, n)); });

@@ -279,28 +279,28 @@
   ww({ id: 'flute', name: 'Flute', chart: 'flute', clefs: [{ clef: 'treble' }],
     range: { beginner: ['C4', 'F6'], full: ['C4', 'C7'] }, source: WFG + ' for flute' }, FLUTE);
   ww({ id: 'oboe', name: 'Oboe', chart: 'oboe', clefs: [{ clef: 'treble' }],
-    range: { beginner: ['C4', 'C6'], full: ['A#3', 'G6'] }, source: WFG + ' for oboe' }, OBOE);
+    range: { beginner: ['C4', 'C6'], full: ['Bb3', 'G6'] }, source: WFG + ' for oboe' }, OBOE);
   ww({ id: 'english-horn', name: 'English Horn', chart: 'oboe', transpose: -7, clefs: [{ clef: 'treble' }],
     range: { beginner: ['C4', 'C6'], full: ['B3', 'F6'] },
     source: WFG + ' for oboe (English horn reads the same written fingerings)' }, OBOE);
   ww({ id: 'bassoon', name: 'Bassoon', chart: 'bassoon', clefs: [{ clef: 'bass', to: 'C#4' }, { clef: 'tenor', from: 'D4' }],
-    range: { beginner: ['E2', 'F4'], full: ['A#1', 'E5'] },
+    range: { beginner: ['E2', 'F4'], full: ['Bb1', 'E5'] },
     source: WFG + ' for bassoon, cross-checked with the IDRS Heckel-System Bassoon Standard Fingerings (Lisa Hoyt)' }, BASSOON);
   ww({ id: 'eb-clarinet', name: 'E♭ Clarinet', chart: 'clarinet', transpose: 3, clefs: [{ clef: 'treble' }],
     range: { beginner: ['E3', 'C6'], full: ['E3', 'G6'] }, source: WFG + ' for clarinet' }, CLARINET);
   ww({ id: 'clarinet', name: 'B♭ Clarinet', chart: 'clarinet', transpose: -2, clefs: [{ clef: 'treble' }],
     range: { beginner: ['E3', 'C6'], full: ['E3', 'C7'] }, source: WFG + ' for clarinet (altissimo above G6 from its Alternate chart)' }, CLARINET);
   ww({ id: 'bass-clarinet', name: 'Bass Clarinet', chart: 'clarinet', transpose: -14, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['E3', 'G5'], full: ['D#3', 'C6'] },
+    range: { beginner: ['E3', 'G5'], full: ['Eb3', 'C6'] },
     source: WFG + ' for clarinet (bass clarinet with low E♭ key, treble-clef written pitch; low E♭ by the builder)' }, CLARINET);
   ww({ id: 'soprano-sax', name: 'Soprano Saxophone', chart: 'sax', transpose: -2, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['A#3', 'C6'], full: ['A#3', 'F6'] }, source: WFG + ' for saxophone' }, SAX);
+    range: { beginner: ['Bb3', 'C6'], full: ['Bb3', 'F6'] }, source: WFG + ' for saxophone' }, SAX);
   ww({ id: 'alto-sax', name: 'Alto Saxophone', chart: 'sax', transpose: -9, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['A#3', 'C6'], full: ['A#3', 'F#6'] }, source: WFG + ' for saxophone (high F♯ key)' }, SAX);
+    range: { beginner: ['Bb3', 'C6'], full: ['Bb3', 'F#6'] }, source: WFG + ' for saxophone (high F♯ key)' }, SAX);
   ww({ id: 'tenor-sax', name: 'Tenor Saxophone', chart: 'sax', transpose: -14, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['A#3', 'C6'], full: ['A#3', 'F#6'] }, source: WFG + ' for saxophone (high F♯ key)' }, SAX);
+    range: { beginner: ['Bb3', 'C6'], full: ['Bb3', 'F#6'] }, source: WFG + ' for saxophone (high F♯ key)' }, SAX);
   ww({ id: 'bari-sax', name: 'Baritone Saxophone', chart: 'sax', transpose: -21, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['A#3', 'C6'], full: ['A3', 'F#6'] }, source: WFG + ' for saxophone (low A key; high F♯ key)' }, SAX);
+    range: { beginner: ['Bb3', 'C6'], full: ['A3', 'F#6'] }, source: WFG + ' for saxophone (low A key; high F♯ key)' }, SAX);
 
   if (typeof module !== 'undefined' && module.exports) module.exports = MF;
 })(typeof window !== 'undefined' ? window : globalThis);
