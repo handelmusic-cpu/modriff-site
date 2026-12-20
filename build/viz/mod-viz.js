@@ -1,5 +1,5 @@
-/* mod-viz.js: what makes mõdVïz a mõd suite app on modriff.com. Not part of mõdVïz's own
- * repo (pulse-lab): build/sync-apps.sh copies it into viz/ next to the app, and index.html
+/* mod-viz.js: what makes mõdPülsär a mõd suite app on modriff.com, kept apart from the app's own
+ * files. build/viz/mod-viz.js is the canonical copy and viz/mod-viz.js matches it; index.html
  * loads it after app.js.
  *
  * It opens handoffs from the other apps (suite.js, SUITE.md):
@@ -16,7 +16,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var SUITE_ID = 'fromSuite';
   var LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  // Just ratios for each semitone above the root, the 5-limit ones mõdVïz's own sets use.
+  // Just ratios for each semitone above the root, the 5-limit ones mõdPülsär's own sets use.
   var JUST = [[1, 1], [16, 15], [9, 8], [6, 5], [5, 4], [4, 3], [45, 32], [3, 2], [8, 5], [5, 3], [9, 5], [15, 8]];
   // Scale degree (0 = root letter) of each semitone, for spelling: ♭2 2 ♭3 3 4 ♯4 5 ♭6 6 ♭7 7.
   var DEGREE = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];
@@ -25,7 +25,7 @@
   var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
 
   // "C", "F#", "Gb", "B♭", or a pitch class 0–11 -> the matching option of a root <select>
-  // (mõdVïz's roots are C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭).
+  // (mõdPülsär's roots are C D♭ D E♭ E F F♯ G A♭ A B♭ B, so C♯ opens as D♭).
   function rootOption(select, root) {
     var pc;
     if (typeof root === 'number' && isFinite(root)) pc = mod(Math.round(root), 12);
@@ -146,7 +146,7 @@
     laneSettings.splice.apply(laneSettings, [0, lanes.length].concat(lanes));
     laneCount.value = lanes.length;
     updateRhythm(0);
-    // mõdVïz's rate is the pulse of its beat reference lane, lane 2 (lane 1 with one lane):
+    // mõdPülsär's rate is the pulse of its beat reference lane, lane 2 (lane 1 with one lane):
     // one cycle is that many beats. The sender's cycle is `beats` beats at `bpm`, so scale
     // to keep the cycle's length.
     var bpm = Number(d.bpm), shown = '';
@@ -188,14 +188,49 @@
       var d = item.data || {}, what;
       if (item.kind === 'pitchset') what = openPitchSet(d, item.fromName);
       else if (item.kind === 'rhythm') what = openRhythm(d, item.fromName);
-      else { toast('mõdVïz can’t open ' + item.kind + from + '. It takes chords, scales and rhythms.'); return; }
+      else { toast('mõdPülsär can’t open ' + item.kind + from + '. It takes chords, scales and rhythms.'); return; }
       toast('Opened' + from + ': ' + (item.title || what));
     } catch (e) {
-      console.error('mõdVïz handoff', e);
+      console.error('mõdPülsär handoff', e);
       toast('Couldn’t open that link' + from + '.');
     }
   }
 
   openHandoff();
   window.addEventListener('hashchange', openHandoff);
+})();
+
+// No zoom on a tap. The page zoomed in by itself two ways on a phone: a double tap on anything
+// but a button (text, a panel, the page background), and iOS zooming in on any text field under
+// 16px the moment it takes focus. touch-action:manipulation on <html> switches double-tap zoom
+// off everywhere (it applies to every element under it) without taking away scrolling or pinch;
+// while a field has focus the scale is capped where it already is, then let go after blur.
+// Two fingers landing on a control (a chord with two thumbs) are not read as a pinch. Pinch on
+// text and pictures still zooms: on a phone that is the way to bigger type. mõdRïff does the same.
+(function () {
+  var html = document.documentElement;
+  html.style.touchAction = 'manipulation';
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  var base = meta.getAttribute('content') || '', timer = 0;
+  var FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])' +
+    ':not([type=submit]):not([type=reset]):not([type=color]):not([type=file]),select,textarea,[contenteditable]:not([contenteditable=false])';
+  function isField(t) { return !!(t && t.closest && t.closest(FIELD)); }
+  document.addEventListener('focusin', function (e) {
+    if (!isField(e.target)) return;
+    clearTimeout(timer);
+    var s = (window.visualViewport && window.visualViewport.scale) || 1;
+    meta.setAttribute('content', base + ', maximum-scale=' + Math.max(1, s).toFixed(3));
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!isField(document.activeElement)) meta.setAttribute('content', base); }, 250);
+  });
+  var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
+  ['gesturestart', 'gesturechange'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
+    }, { passive: false });
+  });
 })();

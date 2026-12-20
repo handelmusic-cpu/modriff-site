@@ -19,6 +19,8 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* No double-tap zoom: a double tap on text or the background zoomed the page in. Pinch still zooms. */
+html { touch-action: manipulation; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 18px/1.6 Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -138,6 +140,8 @@ th { color: var(--dim); font-weight: 600; }
 .suite a { font-weight: 600; display: inline-flex; min-height: 44px; align-items: center; }
 
 /* Devices page */
+.devices-page section.block { padding-left: 16px; padding-right: 16px; }
+@media (max-width: 480px) { header.top nav { gap: 11px; font-size: 14px; } header.top .brand { flex: none; } header.top .brand img { width: 88px; height: auto; } header.top nav a[href="#features"] { display: none; } }
 .dev-cta { margin-top: 8px; justify-content: flex-start; }
 .dev-note { margin: 12px 0 28px; max-width: 680px; }
 .dev-h { font-size: 22px; margin: 40px 0 10px; }
@@ -145,3 +149,17 @@ th { color: var(--dim); font-weight: 600; }
 .demo[hidden] { display: none; }
 .demo video { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #000; }
 .top nav a[aria-current="page"] { color: var(--text); }
+
+/* The email sign-up (index.html#news). Hidden until assets/site.js has a Kit form to post to. */
+.signup { padding: 48px 16px 8px; }
+.signup form { display: grid; gap: 16px; max-width: 520px; }
+.signup-field { display: grid; gap: 6px; font-weight: 600; }
+.signup-field input { font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: 1px solid #343a5c; border-radius: 12px; padding: 12px 14px; min-height: 48px; }
+.signup-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.signup-who { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.signup-who legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.signup-who label, .signup-age { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--dim); }
+.signup input[type=radio], .signup input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.signup .btn { justify-self: start; font: inherit; font-weight: 700; cursor: pointer; }
+.signup .note { margin-top: 0; }
+.signup[hidden], .signup [hidden] { display: none !important; }

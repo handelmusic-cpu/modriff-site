@@ -1,0 +1,285 @@
+/* Copied from modriff/index.html by build/sync-apps.sh modsinth. Do not edit. */
+/* ── The mõdSïnth front panel (4.6.2) ─────────────────────────────────────
+   The standalone app's own look, ported with modsynth/ui.js: its palette,
+   its knobs, its coloured section dots. Everything is under .msxu and every
+   class is mu-prefixed, because mõdRïff already has a .panel, .row, .btn,
+   .sel and .tab of its own and the two would otherwise style each other. */
+.msx-rack { padding:10px 10px 12px; }
+.msxu { --mu-bg:#06070d; --mu-panel:#0e1120; --mu-surf:#0b0d17; --mu-panel2:#131728; --mu-border:#1d2136; --mu-border2:#2a2f4a;
+  --mu-text:#eef0ff; --mu-muted:#b3bbe0; --mu-dim:#8189b3;
+  --mu-acc:#58e6ff; --mu-acc2:#b98cff; --mu-acc3:#6cf2a8; --mu-acc4:#ffb457; --mu-acc5:#ff6b9d;
+  --mu-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; font-size:12px; color:var(--mu-text);
+  user-select:none; -webkit-user-select:none; }
+.msxu * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+/* Macros (ui.js macroBar): one row of eight, each its own colour, and that colour is the ring it puts on every knob it moves. */
+.msxu { --mc1:#58e6ff; --mc2:#b98cff; --mc3:#6cf2a8; --mc4:#ffb457; --mc5:#ff6b9d; --mc6:#ffe066; --mc7:#7aa2ff; --mc8:#ff8a5c; }
+.msxu .mu-mc1 { --mc:var(--mc1); } .msxu .mu-mc2 { --mc:var(--mc2); } .msxu .mu-mc3 { --mc:var(--mc3); } .msxu .mu-mc4 { --mc:var(--mc4); }
+.msxu .mu-mc5 { --mc:var(--mc5); } .msxu .mu-mc6 { --mc:var(--mc6); } .msxu .mu-mc7 { --mc:var(--mc7); } .msxu .mu-mc8 { --mc:var(--mc8); }
+.msxu .mu-mbar { padding:2px 0 8px; border-bottom:1px solid var(--mu-border); }
+.msxu .mu-mrow { display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:2px; }
+.msxu .mu-mslot { display:flex; flex-direction:column; align-items:center; min-width:0; }
+.msxu .mu-mslot .mu-knob { padding:2px 0 0; }
+.msxu .mu-mslot .mu-knob svg { width:38px; height:38px; }
+.msxu .mu-mslot .mu-klabel { order:-1; font-size:11px; color:var(--mu-text); font-weight:700; }
+.msxu .mu-mslot .mu-kval { font-size:10px; color:var(--mu-dim); }
+.msxu .mu-mslot .ka { stroke:var(--mc); }
+.msxu .mu-mslot.idle { opacity:.5; }
+.msxu .mu-mlink { margin-top:3px; width:100%; max-width:84px; min-height:28px; padding:0 2px; border-radius:14px; cursor:pointer; touch-action:manipulation;
+  border:1px solid color-mix(in srgb, var(--mc) 45%, var(--mu-border)); background:none; color:var(--mu-muted);
+  font:600 10px system-ui, -apple-system, sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.msxu .mu-mlink.on { background:var(--mc); border-color:var(--mc); color:#06070d; }
+.msxu .mu-mdet { margin-top:8px; padding:8px; border-radius:10px; border:1px solid var(--mc); background:color-mix(in srgb, var(--mc) 8%, var(--mu-surf)); }
+.msxu .mu-mdet-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.msxu .mu-mdet-title { flex:1; font-size:12px; font-weight:700; color:var(--mc); letter-spacing:.04em; }
+.msxu .mu-mdet-done { min-height:32px; color:var(--mu-text); }
+.msxu .mu-mdet-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.msxu .mu-mchip { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px; border-radius:16px; cursor:pointer;
+  border:1px solid color-mix(in srgb, var(--mc) 50%, var(--mu-border)); background:var(--mu-panel); color:var(--mu-text); font:inherit; font-size:11.5px; }
+.msxu .mu-mchip-a { font-family:var(--mu-mono); color:var(--mc); }
+.msxu .mu-mchip-x { color:var(--mu-dim); }
+.msxu .mu-mchip-none { font-size:11.5px; color:var(--mu-dim); }
+.msxu .mu-mdet-hint { margin-top:6px; font-size:11px; color:var(--mu-muted); line-height:1.45; }
+/* A knob a macro moves: its ring and the dot where the macro has it now, and the macro's colour beside its name. */
+.msxu .kring { fill:none; stroke:var(--mc); stroke-width:1.6; stroke-linecap:round; opacity:.9; }
+.msxu .kdot { fill:var(--mc); stroke:#06070d; stroke-width:.6; }
+.msxu .mu-knob[data-mc] .mu-klabel::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 4px 1px 0; vertical-align:middle; background:var(--mc1); }
+.msxu .mu-knob[data-mc="2"] .mu-klabel::before { background:var(--mc2); } .msxu .mu-knob[data-mc="3"] .mu-klabel::before { background:var(--mc3); }
+.msxu .mu-knob[data-mc="4"] .mu-klabel::before { background:var(--mc4); } .msxu .mu-knob[data-mc="5"] .mu-klabel::before { background:var(--mc5); }
+.msxu .mu-knob[data-mc="6"] .mu-klabel::before { background:var(--mc6); } .msxu .mu-knob[data-mc="7"] .mu-klabel::before { background:var(--mc7); }
+.msxu .mu-knob[data-mc="8"] .mu-klabel::before { background:var(--mc8); }
+/* Linking: the knobs the macro can move are lit in its colour, the rest step back, and what sits between the macros and the
+   knobs (the pad, the keyboard switch, the gesture line) steps aside so the knobs come up under the macro's panel. */
+.msxu.mu-linking .mu-morph, .msxu.mu-linking .mu-gest, .msxu.mu-linking .mu-kb-toggle, .msxu.mu-linking .mu-keyboard { display:none !important; }
+.msxu.mu-linking .mu-page .mu-knob:not(.mu-dest) { opacity:.3; }
+.msxu.mu-linking .mu-page .mu-knob.mu-dest .kc { stroke:var(--lk); stroke-width:1.6; stroke-dasharray:2 2; }
+.msxu.mu-link1 { --lk:var(--mc1); } .msxu.mu-link2 { --lk:var(--mc2); } .msxu.mu-link3 { --lk:var(--mc3); } .msxu.mu-link4 { --lk:var(--mc4); }
+.msxu.mu-link5 { --lk:var(--mc5); } .msxu.mu-link6 { --lk:var(--mc6); } .msxu.mu-link7 { --lk:var(--mc7); } .msxu.mu-link8 { --lk:var(--mc8); }
+/* A phone keeps all eight on one row: smaller dials, the value only in the readout that floats up while one turns. */
+@media (max-width:520px){
+  .msxu .mu-mslot .mu-knob svg { width:32px; height:32px; }
+  .msxu .mu-mslot .mu-klabel { font-size:10px; }
+  .msxu .mu-mslot .mu-kval { display:none; }
+  .msxu .mu-mlink { font-size:9.5px; min-height:26px; }
+}
+/* The morph pad (2.8.9.9.9.2), as on the web mõdSïnth: Tone across, Texture up, Motion and Space beside it. */
+.msxu .mu-morph { display:grid; grid-template-columns:1fr auto auto; gap:8px; height:170px; padding:10px 0; border-bottom:1px solid var(--mu-border); }
+.msxu .mu-mpad, .msxu .mu-mvs .tr { position:relative; border-radius:10px; background:var(--mu-surf); border:1px solid var(--mu-border2); overflow:hidden; touch-action:none; cursor:crosshair; }
+.msxu .mu-mpad { background-image:linear-gradient(var(--mu-border) 1px, transparent 1px), linear-gradient(90deg, var(--mu-border) 1px, transparent 1px);
+  background-size:25% 25%; background-position:-1px -1px; }
+.msxu .mu-mdot { position:absolute; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, #fff 0 3px, var(--mu-acc) 4px 8px, transparent 9px); box-shadow:0 0 18px var(--mu-acc); }
+.msxu .mu-max { position:absolute; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu-dim); pointer-events:none; }
+.msxu .mu-max.x { left:50%; bottom:5px; transform:translateX(-50%); }
+.msxu .mu-max.y { left:5px; top:50%; transform:translateY(-50%) rotate(180deg); writing-mode:vertical-rl; }
+.msxu .mu-mreset { position:absolute; right:6px; top:6px; padding:4px 9px; border-radius:7px; border:1px solid var(--mu-border2); background:var(--mu-panel2); color:var(--mu-muted); font:inherit; font-size:11px; }
+.msxu .mu-mvs { width:48px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu-dim); text-align:center; line-height:1.15; overflow-wrap:anywhere; }
+.msxu .mu-mvs .tr { flex:1; width:100%; cursor:ns-resize; }
+.msxu .mu-mvs .fl { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top, color-mix(in srgb, var(--mu-acc) 55%, transparent), color-mix(in srgb, var(--mu-acc) 12%, transparent)); }
+.msxu .mu-keyboard { position:relative; height:70px; margin:10px 0 8px; border-radius:5px; overflow:hidden; background:#04050a; touch-action:none; }
+.msxu .mu-key { position:absolute; top:0; bottom:0; cursor:pointer; }
+.msxu .mu-white { background:linear-gradient(180deg,#dfe4f5,#b9c0da); border:1px solid #05060c; border-radius:0 0 3px 3px; }
+.msxu .mu-black { background:linear-gradient(180deg,#23283c,#0d1019); border:1px solid #05060c; height:60%; border-radius:0 0 3px 3px; z-index:2; }
+.msxu .mu-key.on { background:linear-gradient(180deg,var(--mu-acc),#2a9ab5); }
+.msxu .mu-black.on { background:linear-gradient(180deg,var(--mu-acc),#1d7a91); }
+.msxu .mu-key-c { position:absolute; bottom:2px; width:100%; text-align:center; font-size:10.5px; color:#6a7290; pointer-events:none; }
+.msxu .mu-kb-toggle { display:block; margin:8px auto 2px; min-height:30px; padding:0 14px; border-radius:16px; cursor:pointer;
+ border:1px solid var(--mu-border2); background:none; color:var(--mu-muted); touch-action:manipulation;
+ font:600 11px 'Outfit',sans-serif; letter-spacing:.08em; text-transform:uppercase; }
+.msxu .mu-kb-toggle[aria-expanded="true"] { color:var(--mu-text); }
+.msxu .mu-tabs { display:flex; gap:2px; border-bottom:1px solid var(--mu-border); margin:0 -2px 10px; overflow-x:auto; scrollbar-width:none; }
+.msxu .mu-tabs::-webkit-scrollbar { display:none; }
+.msxu .mu-tab { flex:1 0 auto; min-height:44px; font:inherit; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--mu-dim);
+  background:none; border:none; border-bottom:2px solid transparent; padding:11px 12px 9px; cursor:pointer; }
+.msxu .mu-subtabs { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin:0 0 8px; }
+.msxu .mu-subtabs::-webkit-scrollbar { display:none; }
+.msxu .mu-subtab { flex:1 0 auto; min-height:44px; padding:0 14px; border-radius:999px; border:1px solid var(--mu-border2); background:none; color:var(--mu-muted);
+  font:600 12px 'Outfit',sans-serif; cursor:pointer; touch-action:manipulation; }
+.msxu .mu-subtab.on { color:var(--mu-text); border-color:var(--mu-acc); background:color-mix(in srgb, var(--mu-acc) 16%, transparent); }
+.msxu .mu-tab.on { color:var(--mu-acc); border-bottom-color:var(--mu-acc); }
+.msxu .mu-page { display:none; }
+.msxu .mu-page.on { display:block; }
+.msxu .mu-rack { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; }
+.msxu .mu-panel { background:linear-gradient(180deg,var(--mu-panel),var(--mu-surf)); border:1px solid var(--mu-border); border-radius:9px;
+  padding:8px 10px 10px; flex:1 1 auto; min-width:0; scroll-margin-top:70px; }
+.msxu .mu-panel.fold { padding-bottom:4px; }
+.msxu .mu-panel.fold > :not(.mu-panel-head) { display:none; }
+.msxu .mu-panel.fold .mu-panel-head { border-bottom-color:transparent; margin-bottom:0; }
+.msxu .mu-chev { width:9px; height:9px; border-right:2px solid var(--mu-dim); border-bottom:2px solid var(--mu-dim); transform:rotate(45deg); margin:0 4px 4px 6px; transition:transform .15s; flex-shrink:0; }
+.msxu .mu-panel.fold .mu-chev { transform:rotate(-45deg); margin-bottom:0; }
+.msxu .mu-jump { display:flex; gap:6px; overflow-x:auto; padding:0 0 10px; margin-bottom:2px; scrollbar-width:none; }
+.msxu .mu-jump::-webkit-scrollbar { display:none; }
+.msxu .mu-chip { font:inherit; font-size:12px; font-weight:600; white-space:nowrap; color:var(--mu-muted); background:var(--mu-panel); border:1px solid var(--mu-border2);
+  border-radius:999px; padding:7px 12px; cursor:pointer; flex-shrink:0; }
+.msxu .mu-panel-head { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--mu-text); margin-bottom:10px; border-bottom:1px solid var(--mu-border); padding:4px 0 7px; min-height:34px; cursor:pointer; user-select:none; -webkit-user-select:none; }
+.msxu .mu-dot { width:8px; height:8px; border-radius:50%; background:var(--mu-acc); flex-shrink:0; }
+.msxu .mu-spacer { flex:1; }
+.msxu .mu-panel[data-accent="flt"] .mu-dot { background:var(--mu-acc3); }
+.msxu .mu-panel[data-accent="mod"] .mu-dot { background:var(--mu-acc2); }
+.msxu .mu-panel[data-accent="fx"]  .mu-dot { background:var(--mu-acc4); }
+.msxu .mu-panel[data-accent="perf"] .mu-dot { background:var(--mu-acc5); }
+/* Knobs, and the rows that mix knobs with selects and switches, share one
+   four-column grid, so every control in a panel lines up with the one above
+   it. 4.9.0 had knobs at a fixed 56px in a wrapping flex row: a phone panel
+   was three-quarters knobs and a ragged empty strip down the right, and a
+   row's select pushed its knob off the grid. */
+.msxu .mu-knobs, .msxu .mu-row { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px 4px; align-items:center; margin-bottom:10px; }
+.msxu .mu-knobs { align-items:start; }
+.msxu .mu-knobs.mu-k5 { grid-template-columns:repeat(5, minmax(0,1fr)); }
+.msxu .mu-knobs:last-child, .msxu .mu-row:last-child { margin-bottom:0; }
+.msxu .mu-row > .mu-sel, .msxu .mu-row > label.mu-sw:has(select) { grid-column:span 2; width:100%; }
+.msxu .mu-row > .mu-sw-mid { grid-column:span 2; }
+.msxu .mu-row > .mu-sw-long { grid-column:span 4; }
+.msxu .mu-row > .mu-btn { min-height:36px; font-size:12px; }
+.msxu .mu-row:has(> .mu-btn) { grid-template-columns:repeat(5, minmax(0,1fr)); }
+.msxu .mu-sublabel { font-size:11px; font-weight:700; color:var(--mu-muted); text-transform:uppercase; letter-spacing:.1em; margin:2px 0 4px;
+  padding-top:8px; border-top:1px dashed var(--mu-border); }
+.msxu .mu-panel.off > :not(.mu-panel-head) { opacity:.38; }
+.msxu .mu-panel.off .mu-panel-head .mu-title { color:var(--mu-dim); }
+.msxu .mu-row-label { grid-column:1 / -1; font-size:11px; font-weight:700; color:var(--mu-muted); text-transform:uppercase; letter-spacing:.1em; margin:2px 0 -4px; }
+.msxu .mu-knob { width:100%; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:ns-resize; padding:4px 0; border-radius:7px; position:relative; }
+.msxu .mu-knob.active { background:rgba(255,255,255,.07); }
+.msxu .mu-knob svg { width:46px; height:46px; display:block; overflow:visible; }
+.msxu .kt { fill:none; stroke:#272c47; stroke-width:3.5; stroke-linecap:round; }
+.msxu .ka { fill:none; stroke:var(--mu-acc); stroke-width:3.5; stroke-linecap:round; filter:drop-shadow(0 0 3px currentColor); }
+.msxu .kp { stroke:var(--mu-text); stroke-width:1.8; stroke-linecap:round; }
+.msxu .kc { fill:#0a0c16; stroke:#232842; stroke-width:1; }
+/* Knob pages (msxKnobPager) and labels above the knobs: phone only. */
+.msxu .mu-pgdots { display:none; }
+@media (max-width:700px){
+ html:not(.mac-app) .msxu .mu-pg-off { display:none !important; }
+ html:not(.mac-app) .msxu .mu-pgdots { display:flex; justify-content:center; gap:0; margin:2px 0 6px; }
+ html:not(.mac-app) .msxu .mu-pgdot { width:44px; height:44px; padding:0; border:0; background:none; display:flex; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; }
+ html:not(.mac-app) .msxu .mu-pgdot i { width:9px; height:9px; border-radius:50%; background:var(--mu-border); transition:background .15s, transform .15s; }
+ html:not(.mac-app) .msxu .mu-pgdot.on i { background:var(--mu-acc); transform:scale(1.25); }
+ html:not(.mac-app) .msxu .mu-knob .mu-klabel { order:-1; }
+}
+.msxu .mu-klabel { font-size:11.5px; font-weight:600; color:var(--mu-muted); text-align:center; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.msxu .mu-kval { font-family:var(--mu-mono); font-size:11.5px; color:var(--mu-text); line-height:1.2; white-space:nowrap; }
+.msxu .mu-knob.active .mu-kval { color:var(--mu-acc); }
+.msxu .mu-panel[data-accent="flt"] .ka { stroke:var(--mu-acc3); }
+.msxu .mu-panel[data-accent="mod"] .ka { stroke:var(--mu-acc2); }
+.msxu .mu-panel[data-accent="fx"]  .ka { stroke:var(--mu-acc4); }
+.msxu .mu-panel[data-accent="perf"] .ka { stroke:var(--mu-acc5); }
+.msxu .mu-knob.mu-big { width:100%; }
+.msxu .mu-knob.mu-big svg { width:54px; height:54px; }
+.msxu .mu-knob.mu-big .mu-klabel { font-size:12.5px; color:var(--mu-text); font-weight:700; }
+.msxu .mu-sel { font:inherit; font-size:12px; color:var(--mu-text); background:#090b15; border:1px solid var(--mu-border); border-radius:5px;
+  padding:6px 8px; min-height:32px; cursor:pointer; min-width:0; max-width:100%; }
+.msxu .mu-sel.mu-wide { min-width:120px; }
+.msxu .mu-sw { display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:12.5px; color:var(--mu-muted); min-height:36px; min-width:0; }
+.msxu .mu-sw-box { width:30px; height:16px; border-radius:9px; background:#14182a; border:1px solid var(--mu-border); position:relative; flex-shrink:0; transition:background .15s; }
+.msxu .mu-sw-box::after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:var(--mu-dim); transition:transform .15s, background .15s; }
+.msxu .mu-sw.on .mu-sw-box { background:rgba(88,230,255,.3); border-color:var(--mu-acc); }
+.msxu .mu-sw.on .mu-sw-box::after { transform:translateX(14px); background:var(--mu-acc); }
+.msxu .mu-sw.on { color:var(--mu-text); }
+.msxu .mu-btn { font:inherit; font-size:10px; font-weight:600; color:var(--mu-muted); background:var(--mu-panel); border:1px solid var(--mu-border);
+  border-radius:5px; padding:6px 10px; min-height:30px; cursor:pointer; }
+.msxu .mu-btn.on { background:rgba(88,230,255,.14); color:var(--mu-acc); border-color:rgba(88,230,255,.45); }
+.msxu .mu-matrix { display:flex; flex-direction:column; gap:8px; }
+.msxu .mu-mx-row { border:1px solid var(--mu-border); border-radius:8px; padding:8px; background:var(--mu-surf); }
+.msxu .mu-mx-row.live { border-color:rgba(185,140,255,.45); background:rgba(185,140,255,.06); }
+.msxu .mu-mx-top { display:grid; grid-template-columns:18px minmax(0,1fr) 16px minmax(0,1fr); gap:6px; align-items:center; }
+.msxu .mu-mx-arrow { color:var(--mu-acc2); text-align:center; font-weight:700; }
+.msxu .mu-mx-bot { display:flex; gap:6px; align-items:center; margin-top:8px; }
+.msxu .mu-mx-bot .mu-btn { min-width:38px; min-height:36px; font-size:13px; }
+.msxu .mu-mx-del { color:var(--mu-dim); }
+.msxu .mu-mx-via { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; align-items:center; margin-top:8px; }
+.msxu .mu-mx-via-l { font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--mu-dim); padding-left:2px; }
+.msxu .mu-mx-add { width:100%; min-height:40px; margin-top:8px; font-size:13px; border-style:dashed; color:var(--mu-acc2); }
+.msxu .mu-slot-n { font-family:var(--mu-mono); color:var(--mu-dim); font-size:11px; }
+.msxu .mu-matrix .mu-sel { width:100%; font-size:13px; padding:8px 6px; }
+.msxu .mu-mx-amt { flex:1; display:flex; align-items:center; gap:8px; min-width:0; }
+.msxu .mu-mx-amt input[type=range] { flex:1; min-width:30px; width:auto; height:6px; background:#2a3052; border-radius:3px; }
+.msxu .mu-mx-amt input[type=range]::-webkit-slider-thumb { width:22px; height:22px; background:var(--mu-acc2); box-shadow:0 0 5px rgba(185,140,255,.5); }
+.msxu .mu-mx-amt input[type=range]::-moz-range-thumb { width:22px; height:22px; border:none; border-radius:50%; background:var(--mu-acc2); }
+.msxu .mu-mx-amt .mu-v { font-family:var(--mu-mono); font-size:11px; color:var(--mu-text); width:34px; text-align:right; }
+.msxu .mu-steps { display:flex; gap:2px; align-items:flex-end; height:62px; margin-bottom:6px; touch-action:none; }
+.msxu .mu-step { flex:1; min-width:8px; border:1px solid var(--mu-border); border-radius:2px; position:relative; height:100%;
+  background:linear-gradient(#10131f 0 calc(50% - 1px), #333a5c calc(50% - 1px) calc(50% + 1px), #10131f calc(50% + 1px) 100%); }
+.msxu .mu-step-fill { position:absolute; left:1px; right:1px; background:var(--mu-acc2); border-radius:1px; min-height:2px; box-shadow:0 0 4px rgba(185,140,255,.5); }
+.msxu .mu-hint { font-size:11.5px; color:var(--mu-muted); line-height:1.5; margin-top:8px; }
+.msxu .mu-gest { margin:0 0 4px; text-align:center; }
+@media (max-width:480px){
+  .msxu .mu-panel { flex-basis:100% !important; max-width:none !important; }
+  .msxu .mu-knobs.mu-k5 .mu-knob svg { width:42px; height:42px; }
+}
+/* The readout that floats above a knob while it turns. On <body>, so it is
+   not under .msxu and carries its own colours. */
+.mu-hud { position:fixed; z-index:9999; display:none; flex-direction:column; align-items:center; gap:1px; pointer-events:none;
+  background:#0b0e1c; border:1px solid #58e6ff; border-radius:10px; padding:6px 14px; box-shadow:0 6px 24px rgba(0,0,0,.6);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#eef0ff; }
+.mu-hud b { font-size:12px; font-weight:700; color:#b3bbe0; letter-spacing:.04em; }
+.mu-hud span { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:20px; font-weight:600; }
+.msx-link { display:block; width:100%; margin-top:8px; min-height:38px; border-radius:var(--r-sm); border:1px dashed var(--accent); background:none; color:var(--accent);
+ font-family:'Outfit',sans-serif; font-size:.56rem; font-weight:700; cursor:pointer; }
+.msx-link-inline { display:inline-flex; width:auto; margin:0 0 0 6px; min-height:30px; padding:4px 10px; align-items:center; }
+@media (max-width:420px){ .msx-parts { grid-template-columns:repeat(3,1fr); } }
+/* Part dice — Studio only; Live keeps the one global dice. */
+.part-dice { display:inline-flex; flex:none; align-items:center; justify-content:center; width:30px; height:30px; padding:0;
+ border:1px solid var(--border2); border-radius:var(--r-sm); background:var(--surf2); color:var(--muted);
+ cursor:pointer; touch-action:manipulation; vertical-align:middle; }
+.part-dice:hover { color:var(--text); border-color:var(--accent); }
+.part-dice.rolled svg { animation:pdRoll .35s ease-out; }
+@keyframes pdRoll { from { transform:rotate(-200deg) scale(.7); } to { transform:none; } }
+body.mode-basic .part-dice:not(.lv-adv .part-dice) { display:none !important; }
+.snd-pick:has(> .part-dice) { display:inline-flex; align-items:center; gap:5px; }
+.arp-lbl .part-dice { width:24px; height:24px; margin-left:8px; vertical-align:-7px; }
+.key-main .part-dice { margin-left:4px; }
+@media (prefers-reduced-motion: reduce){ .part-dice.rolled svg { animation:none; } }
+/* Rhythm: two rows of four, then More and All chords on their own line. */
+.ci-seg.ci-grid4 { flex-wrap:wrap; row-gap:2px; }
+.ci-seg.ci-grid4 > button { flex:1 1 calc(25% - 4px); }
+.ci-seg.ci-grid4 > .ci-extras { flex:1 1 100%; border-top:1px solid var(--border2); margin-top:2px; padding-top:2px; }
+.ci-seg.ci-grid4 > .ci-extras > .ci-more:first-child { border-left:0 !important; margin-left:0; }
+/* Bass and Rest are two occasional choices, not a half-and-half decision —
+   sized to their words instead of splitting the row between them. */
+.ci-seg.ci-compact {
+ flex:0 0 auto; gap:6px; padding:0; background:none; border:none;
+}
+.ci-seg.ci-compact button {
+ flex:0 0 auto; padding:8px 16px; border:1px solid var(--border2);
+ border-radius:var(--r-sm); background:var(--bg);
+}
+.ci-seg.ci-compact button:hover { border-color:var(--accent); }
+/* The compact buttons set their own background, which outranked .on's fill:
+   a lit Chord in the Plays row was dark text on the dark button. */
+.ci-seg.ci-compact button.on { background:var(--accent); border-color:var(--accent); color:#0a0a12; }
+.ci-headbtns { display:flex; gap:4px; margin-left:auto; }
+.ci-headbtns button {
+ width:28px; height:26px; border-radius:var(--r-sm); cursor:pointer; line-height:1;
+ border:1px solid var(--border2); background:var(--bg); color:var(--muted); font-size:.6rem;
+ touch-action:manipulation;
+}
+.ci-headbtns button:hover { border-color:var(--accent); color:var(--accent); }
+.ci-headbtns .ci-del:hover { border-color:var(--dom); color:var(--dom); }
+/* Folding the chord editor (_ciFoldWire). The caret is the header's first button and turns over when the editor is shut; a
+   row's caret sits in the inspector's own padding, left of its label, so the label column keeps its width. The label's
+   tap area is taller than its text: it is a 10 pt line to hit with a thumb. */
+.ci-headbtns .ci-caret { display:flex; align-items:center; justify-content:center; }
+.ci-headbtns .ci-caret svg { transition:transform .12s; }
+.chart-inspector.ci-shut .ci-caret svg { transform:rotate(-90deg); }
+.chart-inspector.ci-shut .ci-body { display:none; }
+/* These labels toggle whole rows; padding alone left the short labels only 34 pt high. */
+.ci-fold-lbl { position:relative; cursor:pointer; touch-action:manipulation; min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:10px 0; margin:-10px 0; -webkit-tap-highlight-color:transparent; }
+.ci-fold-lbl::before { content:'\203A'; position:absolute; left:-10px; top:50%; transform:translateY(-50%) rotate(90deg); color:var(--muted); font-size:.8rem; transition:transform .12s; }
+.ci-rshut .ci-fold-lbl::before { transform:translateY(-50%) rotate(0deg); }
+.ci-row .ci-sum { display:none; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--accent); font-size:.6rem; }
+.ci-row.ci-rshut .ci-sum { display:block; }
+.ci-row.ci-rshut > :not(.ci-lbl):not(.ci-sum) { display:none !important; }
+/* A shut row is a 44 pt target with nothing round it. At 32 pt apart, each label's 44 pt reach (the -10 pt margin) ran
+   10 pt into the next one, which sat on top: a tap on the lower part of Words opened Rhythm. */
+.ci-body > .ci-row.ci-rshut, .ci-body > .ci-row.ci-quiet.ci-rshut { min-height:44px; box-sizing:border-box; padding-top:0; padding-bottom:0; }
+.ci-row.ci-rshut .ci-fold-lbl { margin:0; }
+/* Shut rows touch, like a list: the body's 2 pt gap between five of them put the editor over its 520 pt budget. */
+.ci-body > .ci-row.ci-rshut + .ci-row.ci-rshut { margin-top:-2px !important; }
+.ci-sfx { font-size:.62em; opacity:.75; margin-left:1px; }
+.ci-fine {
+ flex:0 0 auto; background:none; border:none; cursor:pointer;
+ padding:7px 7px; margin-left:2px; border-left:1px solid var(--border2);
+ color:var(--muted); font-size:max(.45rem,10.5px); letter-spacing:.04em;
+ touch-action:manipulation; white-space:nowrap; opacity:.8;
+}
+.ci-fine:hover { color:var(--accent); opacity:1; }
+

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+// No zoom on a tap. The page zoomed in by itself two ways on a phone: a double tap on anything
+// but a button (text, a panel, the page background), and iOS zooming in on any text field under
+// 16px the moment it takes focus. touch-action:manipulation on <html> switches double-tap zoom
+// off everywhere (it applies to every element under it) without taking away scrolling or pinch;
+// while a field has focus the scale is capped where it already is, then let go after blur.
+// Two fingers landing on a control (a chord with two thumbs) are not read as a pinch. Pinch on
+// text and pictures still zooms: on a phone that is the way to bigger type. mõdRïff does the same.
+(function () {
+  var html = document.documentElement;
+  html.style.touchAction = 'manipulation';
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  var base = meta.getAttribute('content') || '', timer = 0;
+  var FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])' +
+    ':not([type=submit]):not([type=reset]):not([type=color]):not([type=file]),select,textarea,[contenteditable]:not([contenteditable=false])';
+  function isField(t) { return !!(t && t.closest && t.closest(FIELD)); }
+  document.addEventListener('focusin', function (e) {
+    if (!isField(e.target)) return;
+    clearTimeout(timer);
+    var s = (window.visualViewport && window.visualViewport.scale) || 1;
+    meta.setAttribute('content', base + ', maximum-scale=' + Math.max(1, s).toFixed(3));
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!isField(document.activeElement)) meta.setAttribute('content', base); }, 250);
+  });
+  var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
+  ['gesturestart', 'gesturechange'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
+    }, { passive: false });
+  });
+})();
+</script>
+<meta name="theme-color" content="#101115">
+<title>mõdSämpler · Sampler in your browser</title>
+<meta name="description" content="A free sampler in your browser. Play 32 pads and a keyboard, record or load your own sounds, chop loops, sequence patterns into a song, add effects and save WAV.">
+<link rel="canonical" href="https://modriff.com/modsampler/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:title" content="mõdSämpler">
+<meta property="og:description" content="A free sampler in your browser: pads, keyboard, chops, patterns and effects.">
+<meta property="og:image" content="https://modriff.com/modsampler/icon-512.png">
+<link rel="stylesheet" href="sampler.css">
+<script type="module" src="app.js"></script>
+<script defer src="/assets/site.js"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></symbol>
+  <symbol id="i-pads" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 5h3m3 0h3m3 0h3m-15 7h3m9 0h3M3 19h3m3 0h3m6 0h3"/></symbol>
+  <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M5 3v5m0 5v8M12 3v10m0 5v3M19 3v3m0 5v10M3 10h4m3 6h4m3-8h4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1 .8-2 1-2 2.7m0 3v.1"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 0 1-4 4H4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-click" viewBox="0 0 24 24"><path d="M14 4l-1-2h-2L4 21h16l-3-9M9 17L20 4m-2 2 2 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+</svg>
+
+<main>
+  <header>
+    <h1><img src="icon.svg" width="40" height="40" alt="">mõd<i>Sämpler</i></h1>
+    <nav aria-label="View">
+      <button data-view="pads" aria-pressed="true"><svg><use href="#i-pads"/></svg><span>Pads</span></button>
+      <button data-view="sound" aria-pressed="false"><svg><use href="#i-wave"/></svg><span>Sound</span></button>
+      <button data-view="seq" aria-pressed="false"><svg><use href="#i-grid"/></svg><span>Sequence</span></button>
+      <button data-view="mix" aria-pressed="false"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
+    </nav>
+    <div class="tools">
+      <button id="helpBtn" aria-label="How to play" title="How to play"><svg><use href="#i-help"/></svg></button>
+    </div>
+  </header>
+
+  <section class="transport" aria-label="Transport">
+    <button id="play" aria-label="Play" title="Play or stop (Space)"><svg><use href="#i-play"/></svg></button>
+    <label class="tempo"><input id="bpm" type="number" min="40" max="240" step="0.1" inputmode="decimal" aria-label="Tempo in BPM">BPM</label>
+    <label class="field"><span>Pattern</span><select id="patternSel" aria-label="Pattern"></select></label>
+    <div class="seg" role="group" aria-label="Play the pattern or the song">
+      <button id="modePattern" aria-pressed="true">Pattern</button><button id="modeSong" aria-pressed="false">Song</button>
+    </div>
+    <button id="recSeq" class="rec" aria-pressed="false" title="Record pads and keys into the pattern as it plays"><svg><use href="#i-rec"/></svg><span>Rec</span></button>
+    <button id="click" aria-pressed="false" title="Metronome"><svg><use href="#i-click"/></svg><span>Click</span></button>
+    <output id="pos" aria-label="Position">1.1</output>
+  </section>
+
+  <section id="view-pads" class="view">
+    <div class="bankbar">
+      <div class="seg" role="group" aria-label="Bank">
+        <button data-bank="0" aria-pressed="true">Bank A</button><button data-bank="1" aria-pressed="false">Bank B</button>
+      </div>
+      <span id="padInfo" class="info"></span>
+    </div>
+    <div id="grid" aria-label="Pads"></div>
+  </section>
+
+  <section id="view-sound" class="view" hidden>
+    <div class="padhead">
+      <button id="prevPad" aria-label="Previous pad"><svg><use href="#i-left"/></svg></button>
+      <span id="padTag" class="tag"></span>
+      <input id="padName" maxlength="24" autocomplete="off" aria-label="Pad name">
+      <button id="nextPad" aria-label="Next pad"><svg><use href="#i-right"/></svg></button>
+      <button id="audition" aria-label="Play this pad"><svg><use href="#i-play"/></svg></button>
+    </div>
+    <canvas id="wave" aria-label="Waveform. Drag the handles to trim."></canvas>
+    <div class="trimrow"><span id="trimInfo"></span>
+      <button id="trimReset" class="small">Whole sound</button>
+    </div>
+    <div class="actions wrapline">
+      <button id="recordBtn"><svg><use href="#i-mic"/></svg>Record</button>
+      <button id="loadBtn"><svg><use href="#i-open"/></svg>Load file</button>
+      <button id="libBtn"><svg><use href="#i-list"/></svg>Sounds</button>
+      <button id="normBtn">Normalize</button>
+      <button id="clearPad"><svg><use href="#i-trash"/></svg>Clear</button>
+      <input id="fileIn" type="file" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden>
+    </div>
+    <details id="chop" class="panel">
+      <summary><svg><use href="#i-cut"/></svg>Chop</summary>
+      <div class="row">
+        <div class="seg" role="group" aria-label="Chop by">
+          <button id="chopHits" aria-pressed="true">At hits</button><button id="chopEven" aria-pressed="false">Evenly</button>
+        </div>
+        <label class="field" id="chopCountWrap" hidden><span>Slices</span><select id="chopCount"><option>2</option><option>4</option><option selected>8</option><option>16</option></select></label>
+        <label class="slider" id="chopSensWrap"><span>Sensitivity</span><input id="chopSens" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+        <span id="chopInfo" class="info"></span>
+      </div>
+      <label class="check"><input id="chopTempo" type="checkbox" checked><span id="chopTempoLabel">Set the tempo so the sound fills whole bars</span></label>
+      <label class="check"><input id="chopPattern" type="checkbox" checked><span id="chopPatternLabel">Write the slices into the pattern</span></label>
+      <button id="chopGo" class="primary"><svg><use href="#i-cut"/></svg><span>Chop</span></button>
+    </details>
+    <div id="fx" class="panel fx" aria-label="Pad effects"></div>
+  </section>
+
+  <section id="view-seq" class="view" hidden>
+    <div class="row seqbar">
+      <div class="seg" role="group" aria-label="Bank">
+        <button data-bank="0" aria-pressed="true">A</button><button data-bank="1" aria-pressed="false">B</button>
+      </div>
+      <div class="seg" role="group" aria-label="Pattern length" id="barsSeg">
+        <button data-bars="1">1 bar</button><button data-bars="2">2 bars</button><button data-bars="4">4 bars</button>
+      </div>
+      <div class="seg" role="group" aria-label="Page" id="pageSeg"></div>
+      <label class="slider"><span>Swing</span><input id="swing" type="range" min="0" max="0.6" step="0.01"></label>
+      <button id="copyPat" class="small">Copy to next</button>
+      <button id="clearPat" class="small">Clear pattern</button>
+    </div>
+    <div id="steps" aria-label="Steps"></div>
+    <div class="panel song">
+      <h2>Song</h2>
+      <div id="chain"></div>
+      <div class="row"><button id="addChain" class="small">Add pattern <span id="addWhich"></span></button><button id="clearChain" class="small">Clear song</button></div>
+    </div>
+  </section>
+
+  <section id="view-mix" class="view" hidden>
+    <div class="panel"><h2>Master</h2><div id="master" class="fx"></div></div>
+    <div class="panel"><h2>Pads in bank <span id="mixBank">A</span></h2><div id="levels"></div></div>
+    <div class="panel">
+      <h2>Save</h2>
+      <div class="actions wrapline">
+        <button id="wavPad"><svg><use href="#i-save"/></svg>Pad sound WAV</button>
+        <button id="wavPattern"><svg><use href="#i-save"/></svg>Pattern WAV</button>
+        <button id="wavSong"><svg><use href="#i-save"/></svg>Song WAV</button>
+      </div>
+      <div class="actions wrapline">
+        <button id="saveProj"><svg><use href="#i-file"/></svg>Save project</button>
+        <button id="openProj"><svg><use href="#i-open"/></svg>Open project</button>
+        <button id="newProj" class="danger">New project</button>
+        <input id="projIn" type="file" accept=".modsampler" hidden>
+      </div>
+      <p class="note">Your project saves itself in this browser as you work. A project file carries it, recordings included, to another browser or device.</p>
+    </div>
+    <div class="panel">
+      <h2>MIDI</h2>
+      <button id="midiBtn">Connect MIDI</button>
+      <p class="note" id="midiStatus">Channel 10 notes 36 to 51 play pads 1 to 16. Other notes play the keyboard.</p>
+    </div>
+  </section>
+
+  <section id="keyboard" aria-label="Keyboard">
+    <div class="kbhead">
+      <button id="octDown" class="small" aria-label="Octave down">Oct −</button>
+      <span id="kbInfo"></span>
+      <button id="octUp" class="small" aria-label="Octave up">Oct +</button>
+    </div>
+    <div id="keys"></div>
+  </section>
+
+  <footer><span role="status" id="status"></span></footer>
+</main>
+
+<dialog id="recDlg" aria-labelledby="recTitle">
+  <div class="heading"><h2 id="recTitle">Record into <span id="recPad"></span></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="seg" role="group" aria-label="Source">
+    <button id="srcMic" aria-pressed="true"><svg><use href="#i-mic"/></svg>Microphone</button><button id="srcApp" aria-pressed="false"><svg><use href="#i-loop"/></svg>This app</button>
+  </div>
+  <label class="check"><input id="recWait" type="checkbox" checked><span>Start when I play</span></label>
+  <meter id="recMeter" min="0" max="1" value="0" aria-label="Input level"></meter>
+  <p id="recState" class="note" role="status">Use headphones so the mic only hears you. Up to 30 seconds.</p>
+  <div class="actions"><button id="recGo" class="rec big"><svg><use href="#i-rec"/></svg><span>Record</span></button></div>
+</dialog>
+
+<dialog id="libDlg" aria-labelledby="libTitle">
+  <div class="heading"><h2 id="libTitle">Sounds</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="seg tabs" id="libTabs" role="group" aria-label="Category"></div>
+  <div id="libList"></div>
+  <p class="note">Tap a sound to put it on the selected pad.</p>
+</dialog>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <p id="askText"></p>
+  <div class="actions"><button data-close>Cancel</button><button id="askYes" class="danger"></button></div>
+</dialog>
+
+<dialog id="helpDlg" aria-labelledby="helpTitle">
+  <div class="heading"><h2 id="helpTitle">How to play</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p><strong>Play.</strong> Tap a pad to hear it. The keyboard plays the selected pad at every pitch, from the screen, your computer keys (A W S E D F T G Y H U J K, with Z and X for the octave) or a MIDI keyboard. Number keys 1 to 8 play pads, with Shift for 9 to 16. Space starts and stops.</p>
+  <p><strong>Make a sound yours.</strong> In Sound, record from the mic or from this app, load a file, or pick another sound. Drag the handles on the waveform to trim. Silence is cut after a recording, and a pitched sound is tuned so the keyboard plays it in key.</p>
+  <p><strong>Chop.</strong> Cut a loop or a phrase at its hits, or into equal slices. The slices land on the other bank, the tempo can follow the loop, and the pattern can rebuild it, so it plays at any tempo you set.</p>
+  <p><strong>Sequence.</strong> Tap steps on or off. Turn on Rec and play the pads or keys while the pattern runs, and they are written in, pitch included. Chain patterns into a song.</p>
+  <p><strong>Shape.</strong> Each pad has pitch, level, pan, attack, release, a filter, delay and reverb, and plays once or for as long as you hold it. The Mix view has the master delay, reverb and compressor.</p>
+  <p><strong>Keep it.</strong> Work saves itself in this browser. Save WAV for a pad, the pattern or the song, or save a project file to carry everything, recordings too.</p>
+  <p class="note">The starter sounds are the free recordings mõdRïff uses, released to the public domain (CC0) by the Versilian Community Sample Library, VSCO-2 Community Edition, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you.</p>
+  <p class="note"><a href="../">More mõd apps</a> · <a href="../play/">mõdRïff</a> · <a href="../privacy.html">Privacy</a>. Nothing leaves your device: no accounts, no tracking.</p>
+</dialog>
+<noscript>Enable JavaScript to play mõdSämpler.</noscript>
+</body>
+</html>

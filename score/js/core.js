@@ -503,7 +503,15 @@ let pendingChordNotes=[];
 let newInstId=null;
 
 let notePositions=[];
+// {partIdx, noteIdx, pitchIdx?}. pitchIdx names ONE note of a chord (an index into
+// the note's keys/midiVals, which are kept lowest first); left out, the whole
+// chord is selected, which is what tapping a chord on the staff gives you.
 let selectedNote=null;
+// A passage: {anchor:{partIdx,noteIdx}, head:{partIdx,noteIdx}}. Two corner notes,
+// not a list: the staves it covers and the time it spans are worked out from them
+// (getRange), so it can cross staves and cannot go stale when notes are added.
+// Only in force while no single note or caret is (getRange).
+let rangeSel=null;
 // Insertion cursor sitting in a gap (not on a note): {partIdx, index} where
 // index is "insert before notes[index]". Mutually exclusive with selectedNote;
 // both null = append at the end of the active part.
@@ -520,10 +528,10 @@ let selectedNoteSuppressed=false;
 // Repeats are a whole-piece structural property (the ensemble repeats
 // together), not per-part — measure indices where a repeat barline draws.
 let repeatStartMeasures=[], repeatEndMeasures=[];
-// Copy/paste: copyRangeSel tracks the in-progress tap-start/tap-end range
-// pick; clipboard holds the last copied notes (persists across part
-// switches so you can paste into a different staff, and across pastes).
-let copyMode=false, copyRangeSel=null, clipboard=null;
+// Select mode (copyMode): the next two note taps pick the corners of a passage.
+// clipboard holds the last copied notes (persists across part switches so you
+// can paste into a different staff, and across pastes).
+let copyMode=false, clipboard=null;
 
 // ── Duration strings ─────────────────────────────────────
 // A note's `dur` is base + optional 'd' (dot) + optional 't<N>' (tuplet size)

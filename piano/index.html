@@ -2,20 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="canonical" href="https://modriff.com/piano/">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// No zoom on a tap. The page zoomed in by itself two ways on a phone: a double tap on anything
+// but a button (text, a panel, the page background), and iOS zooming in on any text field under
+// 16px the moment it takes focus. touch-action:manipulation on <html> switches double-tap zoom
+// off everywhere (it applies to every element under it) without taking away scrolling or pinch;
+// while a field has focus the scale is capped where it already is, then let go after blur.
+// Two fingers landing on a control (a chord with two thumbs) are not read as a pinch. Pinch on
+// text and pictures still zooms: on a phone that is the way to bigger type. mõdRïff does the same.
+(function () {
+  var html = document.documentElement;
+  html.style.touchAction = 'manipulation';
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  var base = meta.getAttribute('content') || '', timer = 0;
+  var FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])' +
+    ':not([type=submit]):not([type=reset]):not([type=color]):not([type=file]),select,textarea,[contenteditable]:not([contenteditable=false])';
+  function isField(t) { return !!(t && t.closest && t.closest(FIELD)); }
+  document.addEventListener('focusin', function (e) {
+    if (!isField(e.target)) return;
+    clearTimeout(timer);
+    var s = (window.visualViewport && window.visualViewport.scale) || 1;
+    meta.setAttribute('content', base + ', maximum-scale=' + Math.max(1, s).toFixed(3));
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!isField(document.activeElement)) meta.setAttribute('content', base); }, 250);
+  });
+  var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
+  ['gesturestart', 'gesturechange'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
+    }, { passive: false });
+  });
+})();
+</script>
 <title>mõdKeys: play piano along with famous tunes</title>
 <meta name="description" content="Watch a tune played, then play it yourself on your own piano. mõdKeys listens, waits for each note, and gives stars. Free, no account.">
 <meta name="theme-color" content="#05060c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="mõdKeys">
 <link rel="icon" type="image/png" href="../assets/favicon-32.png">
-<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="piano.css">
 <!-- mõdKeys, the mõd suite's piano teacher. Design: General-Music repo,
      docs/superpowers/specs/2026-11-29-modkeys-piano-teacher-design.md. Plain scripts, no
      build step. The piano sound and the notation library are mõdScore's copies on this
      same site (../score/), so nothing is loaded from anywhere else and nothing is sent
      anywhere: progress stays in this browser. Tests: node --test piano/test/*.test.js -->
+<script defer src="/assets/site.js"></script>
 </head>
 <body>
 
@@ -33,6 +71,15 @@
   </div>
   <p class="lede small">Start with the tune and work up to both hands. Level 4 uses a published score where available.</p>
   <div id="tunes"></div>
+  <section class="charts" aria-labelledby="mine-h">
+    <h2 class="shelf-h" id="mine-h">Your songs</h2>
+    <p class="hint">Open a MIDI or MusicXML file and practise one part of it, with falling notes and stars. Guitar Pro, MuseScore and most music apps can export one of these; MuseScore's site has thousands.</p>
+    <ol id="mine" class="tunes"></ol>
+    <div class="row">
+      <label class="mode main file"><span class="ic" aria-hidden="true">+</span><span class="lbl">Add a song from a file…</span><input id="song-file" type="file" accept=".mid,.midi,.xml,.musicxml,.mxl,audio/midi,audio/x-midi"></label>
+    </div>
+    <p id="song-msg" class="say" aria-live="polite"></p>
+  </section>
   <section class="charts" aria-labelledby="charts-h">
     <h2 class="shelf-h" id="charts-h">iReal Pro charts</h2>
     <p class="hint">Chord charts play as chords in the right hand, with the same four levels. Charts you have added to mõdRïff on this device show up here too.</p>
@@ -49,7 +96,7 @@
     </details>
   </section>
   <footer class="foot">Tunes include public-domain scores and mõdKeys arrangements. Piano: Salamander Grand (CC-BY). Your stars stay on this device.
-    <br>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdScore</a> · <a href="../playground/">Music Playground</a> · <a href="../viz/">mõdVïz</a></footer>
+    <br>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdScore</a> · <a href="../playground/">Music Playground</a> · <a href="../viz/">mõdPülsär</a></footer>
 </main>
 
 <!-- ───────── free play ───────── -->
@@ -88,7 +135,7 @@
     <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
   </div>
   <p id="edition-credit" class="hint" hidden><a id="edition-source" target="_blank" rel="noopener"></a></p>
-  <div class="paper"><div id="staff" class="staff"></div></div>
+  <div class="paper" id="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
     <div class="modes">
@@ -98,12 +145,16 @@
       <span id="beatdot" class="beatdot" aria-hidden="true"></span>
     </div>
     <div class="opts">
+      <div id="views" class="segs" role="group" aria-label="What to read">
+        <button class="seg" data-view="fall">Falling notes</button><button class="seg" data-view="sheet">Sheet music</button>
+      </div>
       <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
       <button id="speed" class="seg"></button>
       <button id="names" class="seg" aria-pressed="false">Note names</button>
     </div>
   </div>
   <p id="say" class="say" aria-live="polite"></p>
+  <div id="fall" class="fall"></div>
   <div id="kb" class="kb"></div>
 </main>
 
@@ -121,16 +172,28 @@
   </div>
 </div>
 
+<div id="parts" class="cheer" hidden role="dialog" aria-modal="true" aria-labelledby="parts-title">
+  <div class="cheer-box parts-box">
+    <h2 id="parts-title">Which part will you play?</h2>
+    <p id="parts-sub"></p>
+    <ol id="parts-list" class="parts-list"></ol>
+    <div class="row center"><button id="parts-cancel" class="seg">Cancel</button></div>
+  </div>
+</div>
+
 <noscript><p class="lede">mõdKeys needs JavaScript.</p></noscript>
 <script src="../score/lib/vexflow.js"></script>
 <script src="js/editions.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/music.js"></script>
 <script src="js/ireal.js"></script>
+<script src="js/import.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/keyboard.js"></script>
+<script src="js/fall.js"></script>
 <script src="js/staff.js"></script>
+<script src="js/native.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

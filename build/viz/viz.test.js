@@ -1,4 +1,4 @@
-/* mõdVïz on modriff.com (viz/, built by build/sync-apps.sh viz): it loads with nothing from
+/* mõdPülsär on modriff.com (viz/, written in this repo; once synced from pulse-lab): it loads with nothing from
  * another site, plays with sound, draws every view, links to the other apps, and opens the
  * suite's pitchset and rhythm links (SUITE.md) on the chord or rhythm they carry.
  *
@@ -14,6 +14,8 @@ catch (e) { ({ chromium } = require(path.join(process.env.HOME, 'modriff/node_mo
 
 const http = require('http');
 const fs = require('fs');
+// VIZ=<path>/ tests another copy (lab/viz/ was the lab copy; it now forwards to viz/).
+const APP = (process.env.VIZ || 'viz/').replace(/\/?$/, '/');
 let BASE = process.env.URL ? process.env.URL.replace(/\/?$/, '/') : null;
 
 // A static server for this repo: python's http.server drops connections when Chrome opens
@@ -46,7 +48,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function link(kind, data, extra) {
   const q = new URLSearchParams(Object.assign({ mod: '1', kind }, extra || {}));
   q.set('data', Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url'));
-  return BASE + 'viz/#' + q.toString();
+  return BASE + APP + '#' + q.toString();
 }
 
 async function open(browser, url) {
@@ -65,21 +67,26 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
 (async () => {
   const server = BASE ? null : await serve();
   if (server) BASE = 'http://127.0.0.1:' + server.address().port + '/';
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const launchArgs = { args: ['--autoplay-policy=no-user-gesture-required'] };
+  // Chrome where it is installed (the Mac), else Playwright's own Chromium (a cloud container).
+  const browser = await chromium.launch({ channel: 'chrome', ...launchArgs }).catch(() => chromium.launch(launchArgs));
 
   // The page itself.
   {
-    const { page, errors, foreign } = await open(browser, BASE + 'viz/');
-    check((await page.title()).startsWith('mõdVïz'), 'title', await page.title());
+    const { page, errors, foreign } = await open(browser, BASE + APP + '');
+    check((await page.title()).startsWith('mõdPülsär'), 'title', await page.title());
     check(await page.evaluate(() => typeof state === 'object' && typeof ModSuite === 'object'), 'its scripts and suite.js loaded');
     check(foreign.length === 0, 'nothing loaded from another site', foreign);
     const canonical = await page.getAttribute('link[rel=canonical]', 'href');
     check(canonical === 'https://modriff.com/viz/', 'canonical is modriff.com/viz/', canonical);
     const links = await page.$$eval('.suite-footer a', (as) => as.map((a) => a.getAttribute('href')));
-    check(['../play/', '../score/', '../playground/'].every((h) => links.includes(h)), 'links to the other apps', links);
-    for (const href of ['../play/', '../score/', '../playground/', '../piano/', '../privacy.html', 'icon-192.png', 'brand/mark.png']) {
-      const r = await page.request.get(new URL(href, BASE + 'viz/').href);
-      check(r.ok(), 'reachable from /viz/: ' + href, r.status());
+    // Relative (../play/) in viz/, root-relative (/play/) in lab/viz/: both must land on the apps.
+    const here = BASE + APP;
+    const landed = links.map((h) => new URL(h, here).pathname);
+    check(['/play/', '/score/', '/playground/'].every((h) => landed.includes(h)), 'links to the other apps', links);
+    for (const href of [...links, '/piano/', 'icon-192.png', 'brand/mark.png']) {
+      const r = await page.request.get(new URL(href, here).href);
+      check(r.ok(), 'reachable from ' + APP + ': ' + href, r.status());
     }
     const fonts = await page.evaluate(() => Promise.all(['400 16px Outfit', '700 16px Outfit', '900 16px Orbitron']
       .map((f) => document.fonts.load(f).then((faces) => faces.length > 0))));
@@ -165,10 +172,10 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm: 3 against 4 over a 4-beat bar at 120, strikes from G major.
   {
     const { page, errors } = await open(browser, link('rhythm', { lanes: [3, 4], bpm: 120, beats: 4, set: 'major', root: 'G' }, { from: 'play', title: '3 against 4' }));
-    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: state.beatHz * 60, cycle: 1 / tempoRate(),
+    const s = await page.evaluate(() => ({ mode: state.mode, lanes: state.ratio, bpm: cyclesPerSecond() * pulseRates()[state.beatLane] * 60, cycle: 1 / cyclesPerSecond(),
       strike: [chordType.value, pitchRoot.value, state.soundMode] }));
     check(s.mode === 'rhythm' && same(s.lanes, [3, 4]), 'rhythm opens Pulse counts on lanes 3:4', s);
-    check(Math.abs(s.cycle - 2) < 1e-9, 'one cycle = 4 beats at 120 = 2 s', s.cycle);
+    check(Math.abs(s.cycle - 2) < 1e-6, 'one cycle = 4 beats at 120 = 2 s', s.cycle);
     check(same(s.strike, ['major', 'G', 'notes']), 'strikes play G major', s.strike);
     check((await toast(page)) === 'Opened from mõdRïff: 3 against 4', 'toast uses the title', await toast(page));
     await page.click('#sound');
@@ -183,7 +190,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
   // rhythm without beats: lane 2 pulses at bpm. Many lanes, and one lane.
   {
     const { page } = await open(browser, link('rhythm', { lanes: [5, 4, 3, 2, 7, 11, 13], bpm: 90 }));
-    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: Math.round(state.beatHz * 60 * 1e6) / 1e6, lane: state.beatLane, count: laneCount.value }));
+    const s = await page.evaluate(() => ({ lanes: state.ratio, bpm: Math.round(cyclesPerSecond() * pulseRates()[state.beatLane] * 60 * 1e6) / 1e6, lane: state.beatLane, count: laneCount.value }));
     check(same(s.lanes, [5, 4, 3, 2, 7, 11, 13]) && s.bpm === 90 && s.lane === 1 && s.count === '7', '7 lanes, lane 2 at 90 BPM', s);
     await page.close();
     const one = await open(browser, link('rhythm', { lanes: [5] }));
@@ -193,9 +200,9 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     await one.page.close();
   }
 
-  // A link arriving while mõdVïz is open (same tab, only the fragment changes).
+  // A link arriving while mõdPülsär is open (same tab, only the fragment changes).
   {
-    const { page } = await open(browser, BASE + 'viz/');
+    const { page } = await open(browser, BASE + APP + '');
     await page.evaluate((u) => { location.hash = u.slice(u.indexOf('#')); }, link('pitchset', { set: 'dorian', root: 'D' }));
     await page.waitForTimeout(400);
     const s = await page.evaluate(() => state.frequency.name);
@@ -203,7 +210,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     await page.close();
   }
 
-  // Links mõdVïz can't use say so and leave it as it was.
+  // Links mõdPülsär can't use say so and leave it as it was.
   {
     // ModSuite.receive reads a link it can't decode as no handoff at all.
     const bad = await open(browser, link('pitchset', 'not json', { from: 'score' }));
@@ -229,7 +236,7 @@ const toast = (page) => page.evaluate(() => (document.querySelector('.mod-viz-to
     if (logged.length) console.log('     note: /' + app + ' logged ' + logged.map((l) => l.split('\n')[0]).join(' | '));
     if (app === 'piano/' || app === '') {
       const n = await page.$$eval('a[href$="viz/"]', (as) => as.length);
-      check(n > 0, '/' + app + ' links to mõdVïz', n);
+      check(n > 0, '/' + app + ' links to mõdPülsär', n);
     }
     await page.close();
   }

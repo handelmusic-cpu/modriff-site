@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<!-- mõdSïnth for the web. index.html, studio.js and mega.js are hand-written here; engine/ is mõdRïff's
+     own synth engine, banks and knob panel, copied from the modriff repo by build/sync-apps.sh modsinth
+     (never edit engine/ by hand). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<script>
+// No zoom on a tap. The page zoomed in by itself two ways on a phone: a double tap on anything
+// but a button (text, a panel, the page background), and iOS zooming in on any text field under
+// 16px the moment it takes focus. touch-action:manipulation on <html> switches double-tap zoom
+// off everywhere (it applies to every element under it) without taking away scrolling or pinch;
+// while a field has focus the scale is capped where it already is, then let go after blur.
+// Two fingers landing on a control (a chord with two thumbs) are not read as a pinch. Pinch on
+// text and pictures still zooms: on a phone that is the way to bigger type. mõdRïff does the same.
+(function () {
+  var html = document.documentElement;
+  html.style.touchAction = 'manipulation';
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  var base = meta.getAttribute('content') || '', timer = 0;
+  var FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])' +
+    ':not([type=submit]):not([type=reset]):not([type=color]):not([type=file]),select,textarea,[contenteditable]:not([contenteditable=false])';
+  function isField(t) { return !!(t && t.closest && t.closest(FIELD)); }
+  document.addEventListener('focusin', function (e) {
+    if (!isField(e.target)) return;
+    clearTimeout(timer);
+    var s = (window.visualViewport && window.visualViewport.scale) || 1;
+    meta.setAttribute('content', base + ', maximum-scale=' + Math.max(1, s).toFixed(3));
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!isField(document.activeElement)) meta.setAttribute('content', base); }, 250);
+  });
+  var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
+  ['gesturestart', 'gesturechange'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
+    }, { passive: false });
+  });
+})();
+</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="mõdSïnth">
+<meta name="theme-color" content="#161b34">
+<title>mõdSïnth</title>
+<meta name="description" content="A synth studio in your browser: mõdRïff's wavetable engine and its first big synth voice, up to six at once, over 350 sounds, a morph pad, every knob, a step sequencer, a mixer and MIDI. Free, no account.">
+<link rel="canonical" href="https://modriff.com/modsinth/">
+<link rel="icon" type="image/png" href="../assets/favicon-32.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="mõdRïff">
+<meta property="og:title" content="mõdSïnth: a synth studio for your browser">
+<meta property="og:description" content="Six synths, over 350 sounds, a morph pad, every knob and a step sequencer.">
+<meta property="og:url" content="https://modriff.com/modsinth/">
+<meta property="og:image" content="https://modriff.com/assets/og-card.png">
+<link rel="stylesheet" href="engine/ui.css">
+<style>
+@font-face{font-family:'Outfit';font-weight:400;font-display:swap;src:url(../assets/fonts/outfit-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Outfit';font-weight:600;font-display:swap;src:url(../assets/fonts/outfit-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Outfit';font-weight:700;font-display:swap;src:url(../assets/fonts/outfit-latin-700-normal.woff2) format('woff2')}
+:root{
+  color-scheme:dark;
+  /* mõdRïff's own tokens, as in mõdHärp, so the suite reads as one family */
+  --body:#161b34; --body2:#1e2442; --key:#2c345c; --edge:#465088; --ink:#eef0ff; --ink2:#aab3d8;
+  --lit:#2ad4c8; --glass:#0e1226;
+  --ui:'Outfit', ui-rounded, system-ui, -apple-system, sans-serif;
+  /* what engine/ui.css borrows from the app's own sheet */
+  --accent:#2ad4c8; --bg:#0e1226; --border2:#465088; --dom:#3a9bff; --muted:#aab3d8; --r-sm:8px; --surf:#1e2442; --surf2:#1e2442; --text:#eef0ff;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{margin:0; height:100%; background:var(--body); color:var(--ink); font-family:var(--ui)}
+body{display:flex; flex-direction:column; gap:10px; overflow:hidden; -webkit-user-select:none; user-select:none;
+  padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+button,select,input{font:inherit; color:inherit}
+.btn{min-height:38px; padding:6px 12px; border-radius:10px; border:1px solid var(--edge); background:var(--body2); cursor:pointer}
+.btn.on{border-color:var(--lit); box-shadow:0 0 0 1px var(--lit) inset}
+.btn.arm, .del.arm, .mx-x.arm{border-color:#ff5a5f; color:#ff8a8d}
+
+header{display:flex; align-items:center; gap:12px; flex:none; flex-wrap:wrap}
+header img{width:34px; height:34px; border-radius:8px}
+h1{margin:0; font-size:22px; font-weight:700; letter-spacing:.01em}
+h1 i{font-style:italic; color:#2ad4c8}
+.transport{display:flex; align-items:center; gap:6px}
+#play{width:44px; height:38px; display:grid; place-items:center; padding:0}
+#play::before{content:''; width:0; height:0; border-style:solid; border-width:8px 0 8px 13px; border-color:transparent transparent transparent var(--ink); margin-left:3px}
+#play.on::before{width:13px; height:13px; border:0; background:var(--ink); margin:0}
+#play.on{border-color:var(--lit)}
+#rec{width:44px; height:38px; display:grid; place-items:center; padding:0}
+#rec::before{content:''; width:13px; height:13px; border-radius:50%; background:#8a5560}
+#rec.on::before{background:#ff5a5f; box-shadow:0 0 10px #ff5a5f}
+.bpm{display:flex; align-items:center; gap:2px; font-size:13px; color:var(--ink2)}
+.bpm input{width:52px; height:38px; text-align:center; border-radius:10px; border:1px solid var(--edge); background:var(--glass); font-size:15px}
+.bpm .btn{min-width:30px; padding:4px 6px}
+header nav{margin-left:auto; display:flex; gap:14px; font-size:14px; align-items:center}
+header nav a{color:var(--ink2); text-decoration:none}
+header nav a:hover{color:var(--ink)}
+@media (max-width:720px){ header nav a{display:none} .bpm span{display:none} }
+
+/* Synths: one chip each, and + to add. */
+#tracks, #sounds, .tabs{display:flex; gap:8px; overflow-x:auto; flex:none; padding-bottom:2px; scrollbar-width:none}
+#tracks::-webkit-scrollbar, #sounds::-webkit-scrollbar, .tabs::-webkit-scrollbar{display:none}
+.trk{flex:none; display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border-radius:12px; cursor:pointer;
+  background:var(--glass); border:1px solid var(--edge); font-size:14px; white-space:nowrap; max-width:220px}
+.trk b{width:24px; height:24px; border-radius:7px; display:grid; place-items:center; background:var(--c); color:#0b0d18; font-size:13px}
+.trk span{overflow:hidden; text-overflow:ellipsis}
+.trk[aria-pressed=true]{border-color:var(--c); background:var(--key)}
+.trk.muted{opacity:.45}
+.trk.add{padding:6px 12px; color:var(--ink2)}
+.tabs{gap:4px; border-bottom:1px solid var(--edge)}
+.tab{flex:none; min-height:38px; padding:0 16px; border:0; border-bottom:2px solid transparent; background:none; color:var(--ink2);
+  font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; cursor:pointer}
+.tab[aria-selected=true]{color:var(--ink); border-bottom-color:var(--lit)}
+
+.snd{flex:none; display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; cursor:pointer;
+  background:var(--body2); border:1px solid var(--edge); font-size:15px; white-space:nowrap}
+.snd::before{content:''; width:9px; height:9px; border-radius:50%; background:var(--c)}
+.snd.lib::before{display:none}
+.snd.lib{color:var(--ink2)}
+.snd small{color:var(--ink2); font-size:12px}
+.snd[aria-pressed=true]{background:var(--key); border-color:var(--c); box-shadow:0 0 0 1px var(--c) inset}
+
+/* Views share the middle of the page; the one on show scrolls if it must. */
+main{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
+.view{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px}
+#v-play{gap:10px}
+#morph{flex:1 1 auto; min-height:130px; display:grid; grid-template-columns:1fr auto; gap:12px}
+#pad{position:relative; border-radius:16px; background:var(--glass); border:1px solid var(--edge); overflow:hidden; touch-action:none; cursor:crosshair}
+#pad canvas{position:absolute; inset:0; width:100%; height:100%}
+.ax{position:absolute; font-size:12px; color:var(--ink2); letter-spacing:.08em; text-transform:uppercase; pointer-events:none}
+.ax.x{left:50%; bottom:8px; transform:translateX(-50%)}
+.ax.y{left:8px; top:50%; transform:translateY(-50%) rotate(180deg); writing-mode:vertical-rl}
+#dot{position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, #fff 0 4px, var(--lit) 5px 9px, transparent 10px); box-shadow:0 0 22px var(--lit)}
+#home{position:absolute; right:10px; top:10px; min-height:0; padding:6px 10px; font-size:13px}
+#hint{position:absolute; left:0; right:0; top:42%; text-align:center; color:var(--ink2); font-size:15px; pointer-events:none; transition:opacity .4s}
+.sliders{display:flex; gap:12px}
+.vs{width:58px; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--ink2); text-transform:uppercase; letter-spacing:.08em}
+.vs .track{flex:1; width:100%; position:relative; border-radius:14px; background:var(--glass); border:1px solid var(--edge); overflow:hidden; touch-action:none; cursor:ns-resize}
+.vs .fill{position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top, color-mix(in srgb, var(--lit) 55%, transparent), color-mix(in srgb, var(--lit) 15%, transparent))}
+@media (max-width:420px){ .vs{width:46px} }
+
+/* Edit: the app's knob panel (engine/ui.css) for a mõdSïnth, plain sliders for Mega. */
+#v-edit{overflow-y:auto; -webkit-overflow-scrolling:touch; display:block}
+.ed-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px}
+.ed-bar h2{margin:0 auto 0 0; font-size:17px; font-weight:600}
+#ed-ms{background:#0e1120; border-radius:14px; padding:10px}
+#ed-mega-rack{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px}
+.mg-panel{background:var(--glass); border:1px solid var(--edge); border-radius:14px; padding:10px 12px}
+.mg-panel h3{margin:0 0 6px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink2)}
+.mg-row{display:grid; grid-template-columns:78px 1fr 64px; align-items:center; gap:8px; min-height:36px; font-size:14px}
+.mg-row select{grid-column:2 / 4; height:34px; border-radius:8px; border:1px solid var(--edge); background:var(--body2)}
+.mg-row output{font-size:12px; color:var(--ink2); text-align:right; font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--lit); width:100%}
+
+/* Sequence */
+#v-seq{gap:8px}
+.seq-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--ink2)}
+.seq-bar label{display:flex; align-items:center; gap:6px}
+.seq-bar input{width:90px}
+#seq-info{margin-left:auto}
+#moves{flex:none; display:block; width:100%; height:clamp(44px, 8vh, 76px); border-radius:12px; background:var(--glass); touch-action:none; cursor:ns-resize}
+#grid{flex:1 1 auto; min-height:64px; width:100%; border-radius:12px; background:var(--glass); touch-action:none; cursor:pointer; display:block}
+
+/* Mix */
+#v-mix{overflow-y:auto; display:block}
+.mx{display:grid; grid-template-columns:minmax(120px, 1.2fr) 1fr 1fr 44px 44px 44px; gap:10px; align-items:center;
+  padding:8px 10px; border-radius:12px; background:var(--glass); border:1px solid var(--edge); border-left:4px solid var(--c); margin:0 0 8px}
+.mx-name{text-align:left; background:none; border:0; font-size:15px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mx-f{display:flex; flex-direction:column; font-size:11px; color:var(--ink2); text-transform:uppercase; letter-spacing:.08em}
+.mx-b{height:38px; border-radius:9px; border:1px solid var(--edge); background:var(--body2); cursor:pointer; font-weight:700; font-size:13px}
+.mx-b[aria-pressed=true]{background:var(--c); color:#0b0d18; border-color:var(--c)}
+.mx-x{font-weight:400}
+.mx-x.arm{grid-column:auto; font-size:11px}
+@media (max-width:600px){ .mx{grid-template-columns:1fr 44px 44px 44px} .mx-f{grid-column:1 / -1} .mx-name{grid-column:1 / 2; grid-row:1} }
+.mix-foot{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; font-size:14px; color:var(--ink2)}
+.mix-foot label.m{display:flex; align-items:center; gap:8px; min-width:220px}
+.file{position:relative; overflow:hidden}
+.file input{position:absolute; inset:0; opacity:0; cursor:pointer}
+
+/* Library sheet */
+#lib{position:fixed; inset:0; z-index:20; background:rgba(5,7,16,.7); display:flex; align-items:center; justify-content:center; padding:16px}
+#lib .sheet{width:min(900px, 100%); height:min(640px, 100%); display:flex; flex-direction:column; gap:10px; padding:14px;
+  background:var(--body); border:1px solid var(--edge); border-radius:18px}
+.sheet-top{display:flex; gap:8px; align-items:center}
+.sheet-top input{flex:1; min-width:0; height:40px; padding:0 12px; border-radius:10px; border:1px solid var(--edge); background:var(--glass); font-size:15px}
+#lib-cats{display:flex; gap:6px; overflow-x:auto; flex:none; scrollbar-width:none}
+.cat{flex:none; padding:7px 12px; border-radius:999px; border:1px solid var(--edge); background:var(--glass); cursor:pointer; font-size:14px}
+.cat[aria-pressed=true]{border-color:var(--c); background:var(--key)}
+#lib-list{flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; align-content:start}
+.lib-item{display:flex; gap:6px; min-width:0}
+.lib-item .snd{flex:1; min-width:0; overflow:hidden; border-radius:12px}
+.lib-item .snd span{overflow:hidden; text-overflow:ellipsis}
+.lib-item .snd small{margin-left:auto}
+.del{flex:none; min-width:40px; border-radius:10px; border:1px solid var(--edge); background:none; color:var(--ink2); cursor:pointer; font-size:12px}
+#lib-count{font-size:12px; color:var(--ink2)}
+
+/* Keyboard */
+#bar{display:flex; align-items:center; gap:8px; flex:none; font-size:14px; color:var(--ink2)}
+#bar .btn{min-width:40px; padding:4px 10px}
+#bar .oct{min-width:44px; text-align:center; color:var(--ink)}
+#status{margin-left:auto; text-align:right}
+#kb{position:relative; flex:none; height:clamp(110px, 24vh, 200px); touch-action:none}
+.k{position:absolute; top:0; border-radius:0 0 8px 8px}
+.k.w{height:100%; background:linear-gradient(#f4f5fb, #dfe2f0); border:1px solid #9aa0bd; color:#596080;
+  display:flex; align-items:flex-end; justify-content:center; padding-bottom:6px; font-size:11px}
+.k.b{height:60%; background:linear-gradient(#2c345c, #10142c); border:1px solid #0b0d18; z-index:2}
+.k.w.on{background:linear-gradient(#fff, var(--lit))}
+.k.b.on{background:linear-gradient(color-mix(in srgb, var(--lit) 70%, #fff), var(--lit))}
+body:not([data-view=play]) #kb{height:clamp(80px, 15vh, 130px)}
+footer{flex:none; font-size:12px; color:var(--ink2); text-align:center}
+footer a{color:var(--ink2)}
+#strip{display:flex; flex-direction:column; gap:10px; flex:none}
+/* A phone on its side: the keys and the pad matter, the title doesn't. */
+@media (max-height:560px){
+  body{gap:6px} header h1, header img, footer, #tracks .trk span{display:none}
+  /* The synths and the tabs share one row, and nothing in the middle insists on a height,
+     or the grid (140px) pushed the octave row down over the keys. */
+  #strip{flex-direction:row; gap:12px; align-items:flex-end} #strip #tracks{flex:0 1 auto; min-width:0} #strip .tabs{flex:1 1 auto; min-width:0}
+  #morph{min-height:0} #grid{min-height:48px} #moves{height:36px} .snd{padding:5px 12px} .tab{min-height:32px} #kb{height:27vh}
+  body:not([data-view=play]) #kb{height:24vh}
+  /* Sequence on its side: grid and moves need the room more than the keys do. */
+  body[data-view=seq] #kb{height:18vh} body[data-view=seq] #bar{display:none}
+  #hint{display:none}   /* on a pad this short it sat on top of the Tone label */
+}
+</style>
+<script defer src="/assets/site.js"></script>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="" width="34" height="34">
+  <h1>mõd<i>Sïnth</i></h1>
+  <div class="transport">
+    <button id="play" class="btn" type="button" aria-label="Play" title="Play or stop the sequence (space bar)"></button>
+    <button id="rec" class="btn" type="button" aria-label="Record" aria-pressed="false" title="Record what you play into the sequence of the synth you are on"></button>
+    <div class="bpm"><button id="bpm-down" class="btn" type="button" aria-label="Slower">&minus;</button><input id="bpm" type="number" min="40" max="240" inputmode="numeric" aria-label="Tempo"><button id="bpm-up" class="btn" type="button" aria-label="Faster">+</button><span>BPM</span></div>
+  </div>
+  <nav><button id="midi" class="btn" type="button" title="Play from a MIDI keyboard or controller">MIDI</button><a href="../">mõdRïff</a><a href="../play/">Groovebox</a></nav>
+</header>
+
+<div id="strip">
+<div id="tracks" role="toolbar" aria-label="Synths"></div>
+<div class="tabs" role="tablist">
+  <button class="tab" type="button" role="tab" data-view="play">Play</button>
+  <button class="tab" type="button" role="tab" data-view="edit">Edit</button>
+  <button class="tab" type="button" role="tab" data-view="seq">Sequence</button>
+  <button class="tab" type="button" role="tab" data-view="mix">Mix</button>
+</div>
+</div>
+
+<main>
+  <section class="view" id="v-play" role="tabpanel" aria-label="Play">
+    <div id="sounds" role="toolbar" aria-label="Sounds"></div>
+    <div id="morph">
+      <div id="pad" role="slider" aria-label="Morph pad: left and right for tone, up and down for texture" tabindex="0">
+        <canvas id="scope"></canvas>
+        <span class="ax x">Tone</span><span class="ax y">Texture</span>
+        <div id="dot"></div>
+        <div id="hint">Drag here while you play</div>
+        <button id="home" class="btn" type="button" title="Put the sound back as it was made">Reset</button>
+      </div>
+      <div class="sliders">
+        <div class="vs"><div class="track" id="s-motion" role="slider" aria-label="Motion" tabindex="0"><div class="fill"></div></div>Motion</div>
+        <div class="vs"><div class="track" id="s-space" role="slider" aria-label="Space" tabindex="0"><div class="fill"></div></div>Space</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-edit" role="tabpanel" aria-label="Edit" hidden>
+    <div class="ed-bar"><h2 id="ed-name"></h2><button id="ed-revert" class="btn" type="button" title="Back to the sound as it was made">Revert</button><button id="ed-save" class="btn" type="button">Save sound</button></div>
+    <div id="ed-ms" class="msxu"></div>
+    <div id="ed-mega" hidden><div id="ed-mega-rack"></div></div>
+  </section>
+
+  <section class="view" id="v-seq" role="tabpanel" aria-label="Sequence" hidden>
+    <div class="seq-bar">
+      <button id="seq-len" class="btn" type="button" title="One bar or two">1 bar</button>
+      <button id="seq-down" class="btn" type="button" aria-label="Show lower notes">Lower</button>
+      <button id="seq-up" class="btn" type="button" aria-label="Show higher notes">Higher</button>
+      <label>Swing <input id="swing" type="range" min="0" max="0.6" step="0.01"><span id="swing-v">0%</span></label>
+      <button id="seq-clear" class="btn" type="button">Clear</button>
+      <button id="moves-clear" class="btn" type="button" title="Take the recorded pad moves out of this pattern, keep the notes" hidden>Clear moves</button>
+      <span id="seq-info"></span>
+    </div>
+    <canvas id="grid" aria-label="Step sequencer for the synth you are on"></canvas>
+    <canvas id="moves" aria-label="Moves: Tone, Motion, Texture and Space on each step. Record them from the pad with Rec on, or draw them here"></canvas>
+  </section>
+
+  <section class="view" id="v-mix" role="tabpanel" aria-label="Mix" hidden>
+    <div id="mix-list"></div>
+    <div class="mix-foot">
+      <label class="m">Master <input id="master" type="range" min="0" max="1.5" step="0.01"></label>
+      <button id="proj-save" class="btn" type="button" title="Download everything here as a file">Save project file</button>
+      <span class="btn file">Open project file<input id="proj-open" type="file" accept=".json,application/json" aria-label="Open project file"></span>
+    </div>
+  </section>
+</main>
+
+<div id="bar">
+  <button id="down" class="btn" type="button" aria-label="Octave down">&minus;</button>
+  <span class="oct" id="octv">C3</span>
+  <button id="up" class="btn" type="button" aria-label="Octave up">+</button>
+  <span id="status">Tap a key to start</span>
+</div>
+<div id="kb" aria-label="Keyboard"></div>
+<footer>Keys: A W S E D F T G Y H U J K, Z and X for the octave, 1–6 picks a synth, space plays. Everything stays in this browser. <a href="../privacy.html">Privacy</a></footer>
+
+<div id="lib" hidden>
+  <div class="sheet" role="dialog" aria-label="All sounds">
+    <div class="sheet-top"><input id="lib-q" type="search" placeholder="Search every sound" aria-label="Search sounds"><span id="lib-count"></span><button id="lib-close" class="btn" type="button">Done</button></div>
+    <div id="lib-cats"></div>
+    <div id="lib-list"></div>
+  </div>
+</div>
+
+<script src="engine/params.js"></script>
+<script src="engine/fx.js"></script>
+<script src="engine/engine.js"></script>
+<script src="engine/patches.js"></script>
+<script src="engine/patches-extra.js"></script>
+<script src="engine/patches-modern.js"></script>
+<script src="engine/patches-levels.js"></script>
+<script src="levels.js"></script>
+<script src="engine/random.js"></script>
+<script src="engine/ui.js"></script>
+<script src="mega.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>
