@@ -78,8 +78,8 @@ Served by GitHub Pages from `main` / root. DNS (Namecheap): four `A` records for
 (185.199.108.153, .109.153, .110.153, .111.153) and `CNAME www` to `handelmusic-cpu.github.io`.
 
 The app itself lives in the `modriff` repo; the App Store listing text and
-screenshots are in its `docs/app-store.md`. When the app is live, put its App Store
-URL on the button with `id="get-app"` in `index.html`.
+screenshots are in its `docs/app-store.md`. The iOS App Store page is
+https://apps.apple.com/app/id6828620379, on the button with `id="get-app"` in `index.html`.
 
 ## The mõd suite
 
