@@ -38,7 +38,7 @@ const NUM_MIPS = 11;          // 1024 harmonics down to 1
 const FRAMES = 4;             // morph frames per wavetable set
 const CTRL = 32;
 // How long a choke takes (see chokeId): about the app's own FADE_OUT, so a
-// mõdSynth chord is cut by the next one exactly as fast as any other voice.
+// mõdSïnth chord is cut by the next one exactly as fast as any other voice.
 const CHOKE_SEC = 0.012;              // samples per control-rate update (~0.7 ms)
 const MAX_VOICES = 16;
 const MAX_UNI = 8;

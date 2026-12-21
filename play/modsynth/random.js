@@ -212,7 +212,7 @@
      Each one is a coherent instrument, not a region of parameter space: the
      bands below are what that instrument's knobs look like when somebody has
      built it on purpose. `parts` is how often the character comes up for each
-     mõdSynth part — the bass part should not often roll a pad, and the chord
+     mõdSïnth part — the bass part should not often roll a pad, and the chord
      part should not often roll a mono bass — and 0 means never.
 
      Band conventions:

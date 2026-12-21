@@ -15,7 +15,7 @@
 
    Why not flat RMS (this table's first measurement): a pluck, a bell or a stab
    matched on RMS reads as loud as a pad and is heard as much louder, and it peaks
-   3 to 5 dB higher. Heard on the phone with every part on mõdSynth: the Pluck
+   3 to 5 dB higher. Heard on the phone with every part on mõdSïnth: the Pluck
    category, Stab Keys, Metal Bell and DX Bell Stack peaked too loud and the mellow
    patches sat fine. Across the library the spread between patches went from 3.0
    dB (standard deviation, worst 21 dB) to 0.65 dB (worst 6 dB, all of them held
@@ -33,7 +33,7 @@
    changes.
 
    The part offsets (MSX_BUS_CAL in index.html, and the Bass and Melody Seq bus
-   gains) are not in this table: a part's mõdSynth sits at the level of that
+   gains) are not in this table: a part's mõdSïnth sits at the level of that
    part's own built-in voices. The same patch is about 8 dB hotter on Melody Seq
    and bass than on chord and arp for that reason.
 
