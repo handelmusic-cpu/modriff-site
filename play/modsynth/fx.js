@@ -354,18 +354,30 @@
        measured: the rack alone cost 0.10 of real time with every effect off,
        against 0.009 for the whole synth idle, and mõdRïff can run one rack per
        part. The edge INTO the stage is cut once its tail has had time to ring
-       out; with no input, the browser stops rendering the nodes behind it. */
-    _gate(key, want, from, to, tailSec) {
+       out, and with it the edge OUT of the stage (outFrom -> outTo): cutting
+       only the input was not enough, because a node that is still pulled from
+       the output keeps running with nothing coming in (measured offline in
+       Chrome: six racks with every effect off took 1.0 of a core with only the
+       inputs cut, 0.06 with the outputs cut too; the reverb's convolver, the
+       delay's feedback loop and the OTT's compressors were the bulk of it). */
+    _gate(key, want, from, to, tailSec, outFrom, outTo) {
       const G = this._gates || (this._gates = Object.create(null));
       const st = G[key] || (G[key] = { on: true, t: null });
       clearTimeout(st.t);
       if (want) {
-        if (!st.on) { try { from.connect(to); } catch (e) {} st.on = true; }
+        if (!st.on) {
+          try { from.connect(to); } catch (e) {}
+          if (outFrom) try { outFrom.connect(outTo); } catch (e) {}
+          st.on = true;
+        }
         return;
       }
       if (!st.on) return;
       st.t = setTimeout(() => {
-        if (st.on) { try { from.disconnect(to); } catch (e) {} st.on = false; }
+        if (!st.on) return;
+        try { from.disconnect(to); } catch (e) {}
+        if (outFrom) try { outFrom.disconnect(outTo); } catch (e) {}
+        st.on = false;
       }, Math.max(50, (tailSec || 0) * 1000));
     }
     disconnect() { try { this.output.disconnect(); } catch (e) {} return this; }
@@ -427,7 +439,7 @@
           ramp(this.driveIn.gain, 1, ctx);
           ramp(this.driveWet.gain, active ? dMix / (1 + dAmt * 1.4) : 0, ctx);
           ramp(this.driveDry.gain, active ? 1 - dMix : 1, ctx);
-          this._gate('drive', active && dAmt > 0, this.driveIn, this.shaper, 0.1);
+          this._gate('drive', active && dAmt > 0, this.driveIn, this.shaper, 0.1, this.driveWet, this.driveOut);
           break;
         }
         case 'fx.drive.tone':
@@ -446,7 +458,7 @@
           const mix = amt('fx.chorus.on', 'fx.chorus.mix');
           this.chorusVoices.forEach((cv, i) => {
             ramp(cv.lvl.gain, i < nv ? mix / Math.sqrt(nv) : 0, ctx);
-            this._gate('chorus' + i, active && mix > 0.001 && i < nv, this.chorusIn, cv.d, 0.1);
+            this._gate('chorus' + i, active && mix > 0.001 && i < nv, this.chorusIn, cv.d, 0.1, cv.pan || cv.lvl, this.chorusWet);
           });
           ramp(this.chorusIn.gain, 1, ctx);
           break;
@@ -472,7 +484,7 @@
           ramp(this.phaserWet.gain, mix, ctx);
           ramp(this.phaserOut.gain, 1, ctx);
           ramp(this.phaserIn.gain, 1, ctx);
-          this._gate('phaser', active && mix > 0.001, this.phaserIn, this.phaserHead, 1.5);
+          this._gate('phaser', active && mix > 0.001, this.phaserIn, this.phaserHead, 1.5, this.phaserWet, this.phaserOut);
           break;
         }
         case 'fx.phaser.rate':
@@ -499,7 +511,7 @@
           const dmix = amt('fx.delay.on', 'fx.delay.mix');
           ramp(this.delayWet.gain, active ? dmix : 0, ctx);
           ramp(this.delayIn.gain, active ? 1 : 0, ctx);
-          this._gate('delay', active && dmix > 0.001, this.delayIn, this.splitD, 6);
+          this._gate('delay', active && dmix > 0.001, this.delayIn, this.splitD, 6, this.delayWet, this.delayOut);
           break;
         }
         case 'fx.delay.sync':
@@ -532,7 +544,7 @@
           const rmix = amt('fx.reverb.on', 'fx.reverb.mix');
           const wantRev = rmix > 0.001;
           ramp(this.revWet.gain, wantRev ? rmix * 1.4 : 0, ctx);
-          this._gate('reverb', wantRev, this.revPre, this.conv, (this._val('fx.reverb.decay') || 2) + 0.5);
+          this._gate('reverb', wantRev, this.revPre, this.conv, (this._val('fx.reverb.decay') || 2) + 0.5, this.revWet, this.reverbOut);
           break;
         }
         case 'fx.reverb.pre':
@@ -549,7 +561,7 @@
         case 'fx.comp.on':
           ramp(this.compIn.gain, v ? 1 : 0, ctx);
           ramp(this.compBypass.gain, v ? 0 : 1, ctx);
-          this._gate('comp', !!v, this.compIn, this.comp, 0.3);
+          this._gate('comp', !!v, this.compIn, this.comp, 0.3, this.makeup, this.compOut);
           break;
         case 'fx.comp.thresh': ramp(this.comp.threshold, MS.clamp(v, -100, 0), ctx); break;
         case 'fx.comp.ratio': ramp(this.comp.ratio, MS.clamp(v, 1, 20), ctx); break;
@@ -574,7 +586,7 @@
           const q = a * 4, i0 = Math.min(3, q | 0), fr = q - i0;
           ramp(this.gritWet.gain, mx * (T[i0] + (T[i0 + 1] - T[i0]) * fr), ctx);
           ramp(this.gritDry.gain, 1 - mx, ctx);
-          this._gate('grit', active && mx > 0.001, this.ottOut, this.gritIn, 0.1);
+          this._gate('grit', active && mx > 0.001, this.ottOut, this.gritIn, 0.1, this.gritWet, this.gritOut);
           break;
         }
         case 'fx.grit.tone':
@@ -602,7 +614,7 @@
           });
           ramp(this.ottWet.gain, d, ctx);
           ramp(this.ottDry.gain, 1 - d * 0.85, ctx);
-          this._gate('ott', active && d > 0.001, this.compOut, this.ottIn, 0.5);
+          this._gate('ott', active && d > 0.001, this.compOut, this.ottIn, 0.5, this.ottWet, this.ottOut);
           break;
         }
 
