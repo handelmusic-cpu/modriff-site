@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════
-// mõdScore — Keyboard entry, the guided tour, and starting the app
+// mõdStäff — Keyboard entry, the guided tour, and starting the app
 // ═══════════════════════════════════════════════════════════════════════
 // Part of a single shared script, split across files so a change to one
 // concern is not a change inside a five-thousand-line file. These load as
@@ -69,7 +69,7 @@ document.addEventListener('keydown', e=>{
 // Guided tour (hybrid walkthrough + spotlight on the real controls)
 // ═══════════════════════════════════════════════════════
 const TOUR=[
-  {title:'Welcome to mõdScore 🎵', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
+  {title:'Welcome to mõdStäff 🎵', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
   {tab:'notes', sel:'#note-grid', title:'Write notes', text:'Tap a letter (C–B) to add that note. Each one lands in the octave closest to the note before it, so melodies flow naturally. The last button adds a rest.'},
   {tab:'notes', sel:'#score-wrap', title:'The cursor', text:'Tap a note on the staff to select it (it turns blue). New notes insert right after it — so you can add music in the middle, not just the end. Tap an empty spot to drop the blue cursor where the next note will go.'},
   {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Select a note and this bar appears with everything for it: lengths, ↑½ ↓½ and ♯ ♭ ♮ for pitch (on a chord, pick one note and only it moves), ↻ Repeat, ⇢Rest and 🗑. Press 2–9 to add an interval above it (Shift for below).'},
@@ -236,12 +236,12 @@ if(_handoff){
     const name=_handoff.title||('From '+(_handoff.fromName||'another mõd app'));
     if(_handoff.kind==='midi') importToProject(name, midiToData(parseMIDI(_handoff.data.buffer.slice(_handoff.data.byteOffset,_handoff.data.byteOffset+_handoff.data.byteLength))));
     else if(_handoff.kind==='musicxml') importToProject(name, parseMusicXML(_handoff.data));
-    else throw new Error('This version of mõdScore can\'t open "'+_handoff.kind+'" yet.');
+    else throw new Error('This version of mõdStäff can\'t open "'+_handoff.kind+'" yet.');
     // mõdRïff titles its charts "mõdRïff: A♭ - D♭ - …"; don't say the app's name twice.
     const from=_handoff.fromName||'another mõd app';
     toast(name.startsWith(from)?'Opened '+name:'Opened from '+from+': '+name);
   }catch(e){ sheetTell('Could not open the song', e.message); console.error(e); }
-} else if(!safeStore.get('mn_tutorial_seen')) setTimeout(startTour, 500);
+} else if(!safeStore.get('mn_tutorial_seen')) setTimeout(()=>{ if(!window.__openedFile) startTour(); }, 500);   // nor over a file the app was opened with (js/native.js)
 
 // Register the worker last, so a failure here can never hold up the app.
 // Opened straight off disk there is no worker (and no origin to scope one

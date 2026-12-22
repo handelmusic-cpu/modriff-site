@@ -28,6 +28,9 @@
     Brass: '#ff9a3c', Analog: '#ff9a3c', Vintage: '#ff9a3c', Strings: '#5fdc6a', World: '#5fdc6a', Chord: '#5fdc6a',
     Modern: '#ff5a5f', FX: '#ff5a5f', Mega: '#ff5a5f', Yours: '#eef0ff' };
   function shown(n) { return SHOWN[n] || n; }
+  // The app's free tier (app.js sets window.modSinthGate, which says no and shows the unlock sheet); on the web page
+  // there is no gate and everything is open. quiet: only ask, show nothing (painting a lock, a saved view at load).
+  function may(what, arg, quiet) { var g = window.modSinthGate; return !g || g(what, arg, quiet) !== false; }
 
   /* ── The library ────────────────────────────────────────────────────── */
 
@@ -287,6 +290,7 @@
 
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
+    if (!may('sound', spec)) return;
     govHush();
     var kind = spec.kind === 'mega' ? 'mega' : (spec.kind === 'user' && user[spec.i] && user[spec.i].kind === 'mega') ? 'mega' : 'ms';
     if (tr.held) Array.from(tr.held).forEach(function (n) { noteOff(tr, n); });
@@ -336,6 +340,7 @@
   function stepDur() { return 60 / bpm / 4; }
 
   function play() {
+    if (!may('seq')) return;
     govHush();
     start().then(function () {
       if (seq.playing) return;
@@ -414,13 +419,16 @@
 
   var view = proj && proj.view || 'play';
   var VIEWS = ['play', 'edit', 'seq', 'mix'];
-  function setView(v) {
-    view = VIEWS.indexOf(v) >= 0 ? v : 'play';
+  function setView(v, quiet) {
+    v = VIEWS.indexOf(v) >= 0 ? v : 'play';
+    if (!may('view', v, quiet)) { if (!quiet) return; v = 'play'; }
+    view = v;
     document.body.dataset.view = view;
     setTimeout(buildKeys, 0);   // the keyboard is shorter outside Play
+    // .tab: <body> carries data-view too, and would match first.
     VIEWS.forEach(function (k) {
       $('v-' + k).hidden = k !== view;
-      var t = document.querySelector('[data-view="' + k + '"]');
+      var t = document.querySelector('.tab[data-view="' + k + '"]');
       t.setAttribute('aria-selected', k === view ? 'true' : 'false');
     });
     if (view === 'edit') buildEditor();
@@ -428,7 +436,7 @@
     if (view === 'mix') paintMix();
     save();
   }
-  [].forEach.call(document.querySelectorAll('[data-view]'), function (b) {
+  [].forEach.call(document.querySelectorAll('.tab[data-view]'), function (b) {
     b.addEventListener('click', function () { setView(b.dataset.view); });
   });
 
@@ -468,7 +476,7 @@
   }
   var NEXT_SOUNDS = [['ms', 'Saw Bass', 36], ['ms', 'Glacier', 48], ['ms', 'Soft Lead', 60], ['mega', 'Mega', 48], ['ms', 'Bell Pluck', 60], ['ms', 'Warm Keys', 48]];
   function addTrack() {
-    if (tracks.length >= MAX_TRACKS) return;
+    if (tracks.length >= MAX_TRACKS || !may('slot', tracks.length + 1)) return;
     var d = NEXT_SOUNDS[tracks.length % NEXT_SOUNDS.length];
     var tr = newTrack({ kind: d[0], name: d[1], patchName: d[0] === 'ms' ? d[1] : null, kb: d[2], mega: d[0] === 'mega' ? megaBy[d[1]] : null });
     tracks.push(tr);
@@ -542,6 +550,7 @@
     var cb = $('lib-cats'); cb.innerHTML = '';
     cats.forEach(function (c) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'cat'; b.textContent = c;
+      if (!may('cat', c, true)) { b.classList.add('locked'); b.textContent = c + ' \uD83D\uDD12'; }
       b.style.setProperty('--c', CAT_COLOUR[c] || '#9aa0bd');
       b.setAttribute('aria-pressed', c === libCat ? 'true' : 'false');
       b.addEventListener('click', function () { libCat = c; $('lib-q').value = ''; paintLibrary(); save(); });
@@ -577,6 +586,7 @@
   }
 
   function saveSound() {
+    if (!may('save')) return;
     var tr = cur(); collect(tr);
     var name = prompt('Name this sound', shown(tr.name) + (tr.name === 'Mine' ? '' : ' (mine)'));
     if (!name) return;
@@ -625,6 +635,7 @@
     function at(e) { var r = el.getBoundingClientRect(); onMove(clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)); }
     el.addEventListener('pointerdown', function (e) {
       if (e.target.closest && e.target.closest('button')) return;
+      if (!may('pad')) return;
       start(); id = e.pointerId; el.setPointerCapture(id); at(e); e.preventDefault();
       lanes.forEach(function (i) { touching[i] = true; });
       recordMove(lanes);
@@ -1014,14 +1025,18 @@
   }
   $('master').addEventListener('input', function () { var v = +$('master').value; saved.master = v; if (master) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); save(); });
   $('proj-save').addEventListener('click', function () {
+    if (!may('save')) return;
     tracks.forEach(collect);
     clearTimeout(saveT); save();
     setTimeout(function () {
+      // In the app there is no download: app.js hands the file to the share sheet.
+      if (window.modSinthShareText) { window.modSinthShareText('modsinth-project.json', localStorage.getItem(STORE) || '{}'); return; }
       var blob = new Blob([localStorage.getItem(STORE) || '{}'], { type: 'application/json' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'modsinth-project.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     }, 450);
   });
+  $('proj-open').addEventListener('click', function (e) { if (!may('save')) e.preventDefault(); });
   $('proj-open').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
     f.text().then(function (t) {
@@ -1156,7 +1171,8 @@
 
   function loadProject(p) {
     tracks = [];
-    (p.tracks || []).slice(0, MAX_TRACKS).forEach(function (t) {
+    var most = MAX_TRACKS; while (most > 1 && !may('slot', most, true)) most--;
+    (p.tracks || []).slice(0, most).forEach(function (t) {
       if (t.kind === 'ms' && t.patchName && !byName[t.patchName]) t.patchName = null;
       if (t.kind === 'mega' && !t.mega) t.mega = megaBy.Mega;
       tracks.push(newTrack(t));
@@ -1178,15 +1194,25 @@
     }
   }
   $('bpm').value = bpm; $('swing').value = swing; $('swing-v').textContent = Math.round(swing * 100) + '%';
-  buildKeys(); paintSeqBar(); paintTransport(); refreshAll(); setView(view);
+  buildKeys(); paintSeqBar(); paintTransport(); refreshAll(); setView(view, true);
   var rt = 0;
   window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { buildKeys(); drawGrid(); }, 120); });
   requestAnimationFrame(drawScope);
   // Ask for MIDI again only where it was allowed before: the browser remembers, so no prompt.
-  if (saved.midi && navigator.permissions && navigator.permissions.query) {
+  // In the app MIDI is CoreMIDI (app.js), which has no permission to ask for.
+  if (saved.midi && window.__modApp) midi();
+  else if (saved.midi && navigator.permissions && navigator.permissions.query) {
     navigator.permissions.query({ name: 'midi' }).then(function (r) { if (r.state === 'granted') midi(); }, function () {});
   }
 
   window.modSinth = { tracks: function () { return tracks; }, cur: cur, setFocus: setFocus, setSound: setSound, addTrack: addTrack,
-    play: play, stop: stop, seq: seq, light: function () { return LIGHT; }, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips };
+    play: play, stop: stop, seq: seq, light: function () { return LIGHT; }, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips,
+    // For the app layer (app.js): the free tier's sound set, a repaint after an unlock, the tempo Link follows,
+    // the sound on the focused synth as a file, starting the audio, and the status line.
+    featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, setBpm: setBpm, start: start, status: status,
+    refresh: function () { refreshAll(); if (!$('lib').hidden) paintLibrary(); },
+    soundFile: function () { var tr = cur(); collect(tr); return tr.kind === 'mega' ? { v: 1, name: shown(tr.name), kind: 'mega', mega: tr.mega, macros: tr.macros }
+      : { v: 1, name: shown(tr.name), kind: 'ms', patchName: tr.patchName, edits: tr.edits, motion: tr.motion }; },
+    addSound: function (u) { if (!u || !u.name || (u.kind !== 'ms' && u.kind !== 'mega')) return false; var at = user.findIndex(function (x) { return x.name === u.name; }); if (at >= 0) user[at] = u; else user.push(u); libCat = 'Yours'; save(); refreshAll(); return true; } };
+  if (window.modSinthApp) window.modSinthApp(window.modSinth);
 })();

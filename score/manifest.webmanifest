@@ -1,6 +1,6 @@
 {
-  "name": "mõdScore",
-  "short_name": "mõdScore",
+  "name": "mõdStäff",
+  "short_name": "mõdStäff",
   "description": "Mobile music notation",
   "start_url": "./",
   "scope": "./",
