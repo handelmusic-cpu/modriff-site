@@ -4,7 +4,7 @@ This project includes material from the following third-party sources.
 
 ## VexFlow (apps/modscore/lib/vexflow.js)
 
-Vendored music engraving library used by the mõdScore notation app. VexFlow
+Vendored music engraving library used by the mõdStäff notation app. VexFlow
 is © its contributors and licensed under the MIT License.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -27,7 +27,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## Tone.js (apps/modscore/lib/Tone.js)
 
-Vendored Web Audio framework used by the mõdScore notation app for
+Vendored Web Audio framework used by the mõdStäff notation app for
 playback. Tone.js is © Yotam Mann and contributors, licensed under the MIT
 License (same terms as above).
 

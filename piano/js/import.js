@@ -156,7 +156,7 @@
   }
 
   // A .mxl is a ZIP holding the MusicXML (what MuseScore saves by default). Read with the
-  // browser's own DecompressionStream; the same way mõdScore opens them.
+  // browser's own DecompressionStream; the same way mõdStäff opens them.
   function unzip(buf) {
     var dv = new DataView(buf), u8 = new Uint8Array(buf), eocd = -1;
     for (var i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
