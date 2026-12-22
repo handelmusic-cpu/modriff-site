@@ -1,4 +1,4 @@
-/* mõdKeys sound: the Salamander grand (CC-BY 3.0) that mõdScore ships, played
+/* mõdKeys sound: the Salamander grand (CC-BY 3.0) that mõdStäff ships, played
    from ../score/samples/salamander/ with plain Web Audio. No Tone.js: four
    samples an octave (C, D#, F#, A), each note pitched from the nearest one, and
    only the octaves a song uses are fetched, to go easy on an old iPad. */

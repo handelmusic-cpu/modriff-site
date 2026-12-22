@@ -1,7 +1,7 @@
 /* mod-suite.js — how the mõd apps hand work to each other. v1.
  *
  * The canonical copy lives in modriff-site/suite/mod-suite.js; each app carries an identical
- * copy (mõdScore js/suite.js, Music Playground js/suite.js, mõdPülsär suite.js; mõdRïff inlines
+ * copy (mõdStäff js/suite.js, Music Playground js/suite.js, mõdRatio suite.js; mõdRïff inlines
  * the send half). Change it here, then copy it (build/sync-apps.sh puts this copy into every
  * app it syncs). SUITE.md describes the format.
  *
@@ -23,7 +23,7 @@
 (function (root) {
   'use strict';
   var VERSION = '1';
-  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground', viz: 'mõdPülsär' };
+  var APPS = { play: 'mõdRïff', score: 'mõdStäff', playground: 'Music Playground', viz: 'mõdRatio' };
   var JSON_KINDS = { pitchset: true, rhythm: true };
   // Fragments beyond a couple of megabytes are cut by some browsers; refuse well before that.
   var MAX_URL = 1500000;
@@ -82,7 +82,7 @@
     if (h.indexOf('mod=') < 0) return null;
     var q = new URLSearchParams(h.slice(1));
     if (q.get('mod') !== VERSION || !q.get('data')) return null;
-    // root.history, not history: an app may have a global of its own by that name (mõdScore's
+    // root.history, not history: an app may have a global of its own by that name (mõdStäff's
     // undo history is one), and the bare name would find that instead.
     try { root.history.replaceState(null, '', root.location.pathname + root.location.search); } catch (e) {}
     try {

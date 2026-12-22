@@ -1,4 +1,4 @@
-/* mõdKeys sheet music: draws a few bars at a time with VexFlow (mõdScore's copy,
+/* mõdKeys sheet music: draws a few bars at a time with VexFlow (mõdStäff's copy,
    ../score/lib/vexflow.js), treble for the right hand, bass for the left, both
    joined by a brace. Notes can be marked (now, done, on, early, late, miss) by
    their place in the song: hand + index. */

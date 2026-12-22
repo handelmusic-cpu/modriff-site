@@ -1,4 +1,4 @@
-/* native.js: what mõdPülsär does only inside the iPhone, iPad and Mac app (modriff repo,
+/* native.js: what mõdRatio does only inside the iPhone, iPad and Mac app (modriff repo,
  * ios/apps/modpulsar). On the web it returns at once. Native plugins are called by name
  * (ModShell). It adds: saving a clip through the share sheet (a web view ignores a blob
  * download link), Ableton Link tempo, and haptics on the strikes. */
@@ -8,7 +8,7 @@
   if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
   var $ = function (s) { return document.querySelector(s); };
   var call = function (plugin, method, args) { return cap.nativePromise(plugin, method, args || {}); };
-  var warn = function (e) { console.warn('mõdPülsär native', e && e.message || e); };
+  var warn = function (e) { console.warn('mõdRatio native', e && e.message || e); };
 
   // Full screen in the app, so the page's own safe-area padding keeps it clear of the notch.
   var viewport = $('meta[name="viewport"]');
@@ -19,7 +19,7 @@
   if (home) { home.removeAttribute('href'); }
   var footer = $('.suite-footer');
   if (footer) {
-    footer.innerHTML = 'mõd<i>Pülsär</i>. No accounts and no analytics; your clips are made on this device. ' +
+    footer.innerHTML = 'mõd<i>Ratio</i>. No accounts and no analytics; your clips are made on this device. ' +
       '<button type="button" class="camera-button" id="native-privacy">Privacy</button>';
     $('#native-privacy').addEventListener('click', function () { window.open('https://modriff.com/privacy.html'); });
   }
