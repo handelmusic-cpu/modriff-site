@@ -11,6 +11,7 @@
 | mõd*Sïnth* | shape it: up to six of mõdRïff's synths (or Mega) with the full panel, a morph pad, a step sequencer and a mixer | `/modsinth/` | page: `modriff-site` repo, `modsinth/` (`studio.js`, `mega.js`); engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
 | mõd*Sämpler* | sample it: pads and a keyboard, record, chop, sequence, effects | `/modsampler/` | `modriff-site` repo, `modsampler/`; design in `docs/superpowers/specs/2026-12-15-modsampler-design.md` |
+| mõd*FXY* | play effects: mõdRïff's X/Y effects pad on your own songs and the microphone | `/modfxy/` (unlisted preview) | `modriff-site` repo, `modfxy/`; effects: `modriff` repo `index.html`, cut out by `build/sync-apps.sh modfxy` |
 | mõd*Vision* | Turn audio into music videos with timed lyrics | `/modvision/` | `audio-visualizer` repo with self-hosted lyric recognition here |
 
 ## What makes them one suite today

@@ -88,6 +88,10 @@
   };
 
   // ── Wording ──
+  // The Songs panel talks about a browser on the web.
+  const saved=document.querySelector('#panel-proj .sec'); if(saved) saved.textContent='Saved on this device';
+  const backup=document.querySelector('#panel-proj [onclick="saveProjectToFile()"] small');
+  if(backup) backup.textContent='The safe backup: it survives deleting the app or changing phones.';
   // Every sound is inside the app, so there is nothing to save for offline.
   const off=document.getElementById('offline-sec'); if(off) off.remove();
   const rec=document.getElementById('midi-pill');

@@ -6,6 +6,8 @@
 #   modsinth/engine/  mõdSïnth's synth engine, patch banks and knob panel (modriff, its modsynth/
 #                     folder, and the panel's CSS out of its index.html). The page itself
 #                     (modsinth/index.html, studio.js, mega.js) is hand-written here.
+#   modfxy/engine/    mõdFXY's effects: mõdRïff's effects pad, cut out of its index.html
+#                     (build/modfxy/make-engine.py). The page around it is hand-written here.
 # play/ (mõdRïff) is made by `npm run publish:web` in the modriff repo, not here.
 #
 # All three share this origin on purpose: that is what lets them hand songs to each other
@@ -27,7 +29,7 @@
 #                Only with `lab-score`, never with `all`. See lab/index.html.
 # viz/ (mõdRatio) is no longer copied: it is written in this repo (it was synced from the pulse-lab
 # repo until December 2026). Only its copy of the handoff code is still refreshed here.
-# Run: build/sync-apps.sh [score|playground|modsinth|lab-score], then commit. Never edit score/ or
+# Run: build/sync-apps.sh [score|playground|modsinth|modfxy|lab-score], then commit. Never edit score/ or
 # playground/: change their repos and sync again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -162,6 +164,14 @@ pathlib.Path(sys.argv[2]).write_text('/* Copied from modriff/index.html by build
 PYCSS
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
+fi
+if [ "$want" = all ] || [ "$want" = modfxy ]; then
+  # mõdFXY plays mõdRïff's own effects pad: its code is cut out of the app's page, unchanged.
+  [ -f "$src_root/modriff/index.html" ] || { echo "missing $src_root/modriff (clone modriff next to this repo, or set APPS_SRC)" >&2; exit 1; }
+  mkdir -p "$here/modfxy/engine"
+  rev="$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  python3 "$here/build/modfxy/make-engine.py" "$src_root/modriff/index.html" "$here/modfxy/engine/fx.js" "$rev"
+  echo "modfxy/engine/fx.js <- modriff/index.html@$rev"
 fi
 # mõdRatio is hand-written in viz/, but its handoff code stays the canonical copy.
 install_suite viz/suite.js

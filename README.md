@@ -64,6 +64,9 @@ modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from s
                 and modsampler/test/browser.cjs (see its header). Design: docs/superpowers/specs/.
 modvision/      mõdVision music video studio. Static files from audio-visualizer with
                 local lyric recognition. See modvision/README.md before syncing.
+modfxy/         mõdFXY: mõdRïff's X/Y effects pad for your own songs and the microphone. Direct-link
+                preview, kept off the home page and sitemap. Hand-written here, except engine/
+                (build/sync-apps.sh modfxy). Test: node modfxy/test/play.test.cjs (see its header).
 modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
                 home page and sitemap. Hand-written here. See modloop/README.md for tests.
 modriff/ modstaff/ modkeys/ modratio/, and the old names modscore/ modpulsar/ pulsar/ modviz/
@@ -84,6 +87,6 @@ https://apps.apple.com/app/id6828620379, on the button with `id="get-app"` in `i
 ## The mõd suite
 
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
-`viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`, `modvision/`), on one origin on purpose: that is what lets them pass songs to each other in the
+`viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`, `modfxy/`, `modvision/`), on one origin on purpose: that is what lets them pass songs to each other in the
 browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
 details; run it after a change to mõdStäff, Music Playground or mõdRatio.
