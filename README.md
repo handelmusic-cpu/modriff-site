@@ -15,9 +15,9 @@ devices/        the mõd devices for Live 12. mõdChörds links to the Gumroad s
                 its demo is assets/video/modchords-demo.mp4.
 play/           the free browser version of the app. Generated: do not edit by hand.
                 Made by `npm run publish:web -- ../modriff-site` in the modriff repo.
-score/          mõdScore, copied from the Mobile-Notation repo by build/sync-apps.sh.
+score/          mõdStäff, copied from the Mobile-Notation repo by build/sync-apps.sh.
 archive/        earlier versions kept as they were (noindex, own cache names): archive/score-2026-12/ is
-                the mõdScore from before the tabs redesign.
+                the mõdStäff from before the tabs redesign.
 piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real piano;
                 it listens through the mic (or a MIDI cable, the screen or computer keys) and
                 gives stars. Four levels per tune, every mõdRïff scale, iReal Pro charts.
@@ -32,15 +32,15 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.
-viz/            mõdPülsär, a music visualization studio: chord frequencies slowed into
+viz/            mõdRatio, a music visualization studio: chord frequencies slowed into
                 rhythms you can see and hear. Written in this repo (it was synced from the
                 pulse-lab repo until December 2026; build/viz/ still holds its suite icons and
                 the handoff receiver it was given then). lab/viz/ now forwards here.
                 Tests: node build/viz/viz.test.js; node build/viz/lab.test.js.
 lab/            test versions of the apps, to try on a phone before they go live. noindex,
-                kept out of robots.txt and the sitemap. lab/score/ is mõdScore from whatever
+                kept out of robots.txt and the sitemap. lab/score/ is mõdStäff from whatever
                 branch the Mobile-Notation checkout is on: `build/sync-apps.sh lab-score`.
-                It shares the real mõdScore's songs (same origin, same storage), so a lab
+                It shares the real mõdStäff's songs (same origin, same storage), so a lab
                 build must not change the song format. Its service worker uses its own
                 cache names, or it and score/ would delete each other's offline copy.
 suite/          mod-suite.js, the canonical handoff code every app carries a copy of.
@@ -66,10 +66,10 @@ modvision/      mõdVision music video studio. Static files from audio-visualize
                 local lyric recognition. See modvision/README.md before syncing.
 modloop/        mõdLoop, a live eight-pad audio looper. Direct-link preview, kept off the
                 home page and sitemap. Hand-written here. See modloop/README.md for tests.
-modriff/ modscore/ modkeys/ modpulsar/ pulsar/ modviz/
+modriff/ modstaff/ modkeys/ modratio/, and the old names modscore/ modpulsar/ pulsar/ modviz/
                 short addresses: each forwards to its app (play/, score/, piano/, viz/),
                 keeping the #fragment a handoff rides in. 404.html does the same for the
-                names typed with capitals or accents (modriff.com/ModViz, /mõdvïz).
+                names typed with capitals or accents (modriff.com/ModRatio, /mõdstäff).
 assets/         site.css, icons, screenshots, fonts/ (Outfit, the app's typeface, OFL)
 CNAME           the custom domain: leave it in place
 ```
@@ -86,4 +86,4 @@ https://apps.apple.com/app/id6828620379, on the button with `id="get-app"` in `i
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,
 `viz/`, `modharp/`, `modsinth/`, `modloop/`, `modsampler/`, `modvision/`), on one origin on purpose: that is what lets them pass songs to each other in the
 browser. `SUITE.md` describes the suite and its handoffs. `build/sync-apps.sh` has the
-details; run it after a change to mõdScore, Music Playground or mõdPülsär.
+details; run it after a change to mõdStäff, Music Playground or mõdRatio.

@@ -2422,8 +2422,9 @@ window.App = (function () {
 /* mod-suite.js — how the mõd apps hand work to each other. v1.
  *
  * The canonical copy lives in modriff-site/suite/mod-suite.js; each app carries an identical
- * copy (mõdScore js/suite.js, Music Playground js/suite.js; mõdRïff inlines the send half).
- * Change it here, then copy it. SUITE.md describes the format.
+ * copy (mõdStäff js/suite.js, Music Playground js/suite.js, mõdRatio suite.js; mõdRïff inlines
+ * the send half). Change it here, then copy it (build/sync-apps.sh puts this copy into every
+ * app it syncs). SUITE.md describes the format.
  *
  * A handoff travels in the URL fragment of the receiving app:
  *   https://modriff.com/score/#mod=1&kind=midi&from=playground&title=My%20tune&data=<base64url>
@@ -2431,12 +2432,20 @@ window.App = (function () {
  * from anywhere — the iPhone app included, which can't see the browser's storage. Sending is
  * synchronous on purpose: Safari blocks a new tab opened after an await.
  *
- * kinds: "midi" (data = .mid bytes), "musicxml" (data = UTF-8 MusicXML text).
+ * kinds: "midi" (data = .mid bytes), "musicxml" (data = UTF-8 MusicXML text), and two that
+ * carry a small JSON object (send the object; receive gives it back parsed):
+ *   "pitchset"  a chord or scale: { set: "minor7", root: "C", tuning: "pure" }, or for one
+ *               that isn't a named set, { semitones: [0, 3, 7, 10, 20], root: "C", name: "m7♭13" }
+ *               (or ratios: [10, 12, 15, 18] instead of semitones).
+ *   "rhythm"    rhythm lanes: { lanes: [3, 2], bpm: 120, beats: 4 } (lanes in pulses per
+ *               cycle, the cycle lasting `beats` beats at `bpm`), optionally with a pitch set
+ *               for the strikes: set/semitones/ratios, root, as above.
  */
 (function (root) {
   'use strict';
   var VERSION = '1';
-  var APPS = { play: 'mõdRïff', score: 'mõdScore', playground: 'Music Playground' };
+  var APPS = { play: 'mõdRïff', score: 'mõdStäff', playground: 'Music Playground', viz: 'mõdRatio' };
+  var JSON_KINDS = { pitchset: true, rhythm: true };
   // Fragments beyond a couple of megabytes are cut by some browsers; refuse well before that.
   var MAX_URL = 1500000;
 
@@ -2464,7 +2473,9 @@ window.App = (function () {
 
   function url(target, item) {
     if (!APPS[target]) throw new Error('unknown mõd app: ' + target);
-    var bytes = item.data instanceof Uint8Array ? item.data : utf8(String(item.data));
+    var data = item.data;
+    if (JSON_KINDS[item.kind] && !(data instanceof Uint8Array) && typeof data !== 'string') data = JSON.stringify(data);
+    var bytes = data instanceof Uint8Array ? data : utf8(String(data));
     var q = new URLSearchParams();
     q.set('mod', VERSION);
     q.set('kind', item.kind);
@@ -2492,7 +2503,7 @@ window.App = (function () {
     if (h.indexOf('mod=') < 0) return null;
     var q = new URLSearchParams(h.slice(1));
     if (q.get('mod') !== VERSION || !q.get('data')) return null;
-    // root.history, not history: an app may have a global of its own by that name (mõdScore's
+    // root.history, not history: an app may have a global of its own by that name (mõdStäff's
     // undo history is one), and the bare name would find that instead.
     try { root.history.replaceState(null, '', root.location.pathname + root.location.search); } catch (e) {}
     try {
@@ -2501,7 +2512,8 @@ window.App = (function () {
       return {
         kind: kind, from: q.get('from') || '', fromName: APPS[q.get('from')] || '',
         title: q.get('title') || '',
-        data: kind === 'musicxml' ? new TextDecoder().decode(data) : data
+        data: kind === 'musicxml' ? new TextDecoder().decode(data)
+            : JSON_KINDS[kind] ? JSON.parse(new TextDecoder().decode(data)) : data
       };
     } catch (e) { return null; }
   }
@@ -4660,9 +4672,9 @@ window.App = (function () {
     var clearBtn = el("button.btn.btn--text", { html: "Clear all", onclick: function () {
       state.grid = blankGrid(); stop(); drawGrid();
     }});
-    // Hands the tune to mõdScore (one of the mõd apps, see js/suite.js) as sheet music:
+    // Hands the tune to mõdStäff (one of the mõd apps, see js/suite.js) as sheet music:
     // each lit square is an eighth note, so 16 columns are two bars of 4/4.
-    var scoreBtn = el("button.btn.btn--text", { text: "Open in mõdScore", title: "See your song as sheet music in mõdScore. It opens in a new tab.",
+    var scoreBtn = el("button.btn.btn--text", { text: "Open in mõdStäff", title: "See your song as sheet music in mõdStäff. It opens in a new tab.",
       onclick: function () {
         var notes = [];
         for (var c = 0; c < COLS; c++) {
@@ -4670,7 +4682,7 @@ window.App = (function () {
             if (state.grid[r][c]) notes.push({ midi: ModSuite.noteNumber(state.rows[r]), start: c * 0.5, dur: 0.5 });
           }
         }
-        if (!notes.length) { scoreBtn.textContent = "Tap some squares first"; setTimeout(function () { scoreBtn.textContent = "Open in mõdScore"; }, 2000); return; }
+        if (!notes.length) { scoreBtn.textContent = "Tap some squares first"; setTimeout(function () { scoreBtn.textContent = "Open in mõdStäff"; }, 2000); return; }
         ModSuite.send("score", { kind: "midi", from: "playground", title: "My Song Maker tune",
           data: ModSuite.midi(notes, { bpm: state.tempo, title: "My Song Maker tune" }) });
       } });
@@ -5740,7 +5752,7 @@ window.App = (function () {
 // ---- js/externalapps.js ----
 /* ==========================================================================
    externalapps.js — tiles for standalone companion apps.
-   mõdScore and mõdRïff are full apps in their own right (own libraries, own
+   mõdStäff and mõdRïff are full apps in their own right (own libraries, own
    design system), vendored here as static folders under apps/. Rather than
    force them into the shared activity shell, their tiles just open the app
    in a new tab — see App.register's `external` handling in app.js.
@@ -5749,7 +5761,7 @@ window.App = (function () {
 (function () {
   App.register({
     id: "modscore",
-    title: "mõdScore",
+    title: "mõdStäff",
     emoji: "📝",
     desc: "Write sheet music and play it back. Opens in a new tab.",
     color: "tile--indigo",

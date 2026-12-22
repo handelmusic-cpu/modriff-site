@@ -41,7 +41,7 @@ function setupVideoExport({ canvas, prepareSound, startPlayback, setCaptureQuali
     context.shadowColor = "#000";
     context.shadowBlur = size * 0.24;
     context.fillStyle = "rgba(245,246,255,0.83)";
-    context.fillText("mõdPülsär", surface.width - pad, surface.height - pad);
+    context.fillText("mõdRatio", surface.width - pad, surface.height - pad);
     context.shadowBlur = 0;
   }
 
@@ -116,7 +116,7 @@ function setupVideoExport({ canvas, prepareSound, startPlayback, setCaptureQuali
         if (downloadURL) URL.revokeObjectURL(downloadURL);
         downloadURL = URL.createObjectURL(blob);
         save.href = downloadURL;
-        save.download = "modpulsar-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + extension;
+        save.download = "modratio-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + extension;
         save.textContent = "Download " + extension.toUpperCase();
         save.hidden = false;
         status.textContent = "Clip ready · " + take.surface.width + " × " + take.surface.height + " · " + (blob.size / 1000000).toFixed(1) + " MB";
