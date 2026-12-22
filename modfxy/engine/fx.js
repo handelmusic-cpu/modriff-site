@@ -1,5 +1,5 @@
 /* mõdRïff's own effects for mõdFXY. Generated: do not edit.
-   Copied from modriff/index.html (19e2398) by build/sync-apps.sh modfxy; the wrapper is
+   Copied from modriff/index.html (1f9e7e8) by build/sync-apps.sh modfxy; the wrapper is
    build/modfxy/make-engine.py. Everything between the two rules is mõdRïff's code, unchanged. */
 window.ModFxyEngine = function (ctx, input, output) {
 'use strict';
@@ -13,7 +13,7 @@ function _mixEqOf(){ return null; }
 function _eqNat(){ return {}; }
 function _webMixEq(){}
 function _modNativeMfxSync(){}
-function _fxEngFilterApplies(){ return false; }
+function _fxEngFilterApplies(){ return true; }
 function getCtx(){ return ctx; }
 let _fxReleasing = false;
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1411,12 +1411,19 @@ function fxInsertAll(){
  chain.bus = input;
  fxApplyAll();
 }
+// No chain acts on Width: in mõdRïff it is a name with nothing behind it.
+delete FX_PARAMS.width;
+// In mõdRïff a part's own filter setting switches the ladder in. Nothing else does here, so an
+// effect on the ladder brings it: the one chosen for the pad, or Ladder (as padfx.cpp does).
+function ladderIn(F){
+ if(F.sends && F.sends.main && ['ladder','ladres','laddrv'].some(function(k){ return _fxPadDriving('main', k); })) F.sends.main.lmode = Math.max(1, F.pad.flt || 0);
+}
 return {
  PARAMS: FX_PARAMS, DIVS: FX_DIVS, PRESETS: FX_FACTORY_PRESETS,
  ready: function(){ return fxEnsureWorklet(ctx).then(function(){ fxInsertAll(); return _fxWorkletReady; }); },
  chain: function(){ return fxChains.main; },
  // F: {sends:{main:{…}}, pad:{x,y,targets,engaged,tail,pos,flt}, stat:[{k,v}], release}, as mõdRïff's _fxAppState.
- state: function(F){ const prev = store['fx.modfx']; store['fx.modfx'] = JSON.parse(JSON.stringify(F)); if(fxChains.main) _webFxState(prev, store['fx.modfx']); },
+ state: function(F){ const prev = store['fx.modfx']; store['fx.modfx'] = JSON.parse(JSON.stringify(F)); ladderIn(store['fx.modfx']); if(fxChains.main) _webFxState(prev, store['fx.modfx']); },
  tempo: function(bpm){ store['transport.bpm'] = bpm; if(fxChains.main) fxApplyAll(); }
 };
 };

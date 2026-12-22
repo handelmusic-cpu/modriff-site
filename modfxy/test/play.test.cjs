@@ -37,9 +37,9 @@ const ok = (c, m) => { count++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c
     const clean = await run('cutoff', 'reso', 0.5, 0.5, false);
     const out = { full: clean.full, level: rms(clean.out.getChannelData(0)) / rms(clean.in.getChannelData(0)), each: {}, bad: [] };
     const E = ModFxyEngine(null, null, null), ends = { cutoff: 0.2, lpsweep: 0.2, ladder: 0.3, gate: 0.2, warp: 0.1, pan: 0, dtime: 0.8, reso: 0.9 };
-    const partner = { reso: ['cutoff', 0.4], feedback: ['delay', 0.8], dtime: ['delay', 0.8], tremrate: ['tremolo', 1], grainlen: ['grain', 0.4], ladder: null, ladres: null, laddrv: null };
+    const partner = { reso: ['cutoff', 0.4], feedback: ['delay', 0.8], dtime: ['delay', 0.8], tremrate: ['tremolo', 1], grainlen: ['grain', 0.4], ladres: ['ladder', 0.4], laddrv: ['ladder', 0.5] };
     for (const k of Object.keys(E.PARAMS)) {
-      if (E.PARAMS[k].src || k === 'width' || k.startsWith('lad')) continue;
+      if (E.PARAMS[k].src) continue;
       const w = partner[k] || ['pan', 0.5], v = ends[k] == null ? 0.8 : ends[k];
       const on = await run(k, w[0], v, w[1], true);
       // A parameter that only shapes another (feedback, rates) is compared with that other one alone.
