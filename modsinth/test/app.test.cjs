@@ -73,6 +73,8 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   let page = await open(false);
   await shot(page, 'free-play');
   ok(await N(page, () => !document.getElementById('app-unlock').hidden), 'free: Unlock is offered');
+  ok(await N(page, () => [...document.querySelectorAll('.tab')].map(t => t.getAttribute('aria-selected')).join() === 'true,false,false,false'), 'the open tab is marked');
+  ok(await N(page, () => !/Keys: A W/.test(document.querySelector('footer').textContent)), 'no computer-keyboard hint on an iPhone');
   ok(await N(page, () => document.documentElement.scrollWidth <= innerWidth), 'free: nothing runs off the side of an iPhone');
   await page.evaluate(() => window.modSinth.start());
   await page.waitForFunction(() => window.modSinth.cur().eng._nat && window.modSinth.cur().eng._nat.live, null, { timeout: 15000 });

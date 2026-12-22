@@ -425,9 +425,10 @@
     view = v;
     document.body.dataset.view = view;
     setTimeout(buildKeys, 0);   // the keyboard is shorter outside Play
+    // .tab: <body> carries data-view too, and would match first.
     VIEWS.forEach(function (k) {
       $('v-' + k).hidden = k !== view;
-      var t = document.querySelector('[data-view="' + k + '"]');
+      var t = document.querySelector('.tab[data-view="' + k + '"]');
       t.setAttribute('aria-selected', k === view ? 'true' : 'false');
     });
     if (view === 'edit') buildEditor();
@@ -435,7 +436,7 @@
     if (view === 'mix') paintMix();
     save();
   }
-  [].forEach.call(document.querySelectorAll('[data-view]'), function (b) {
+  [].forEach.call(document.querySelectorAll('.tab[data-view]'), function (b) {
     b.addEventListener('click', function () { setView(b.dataset.view); });
   });
 

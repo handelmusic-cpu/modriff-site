@@ -58,7 +58,7 @@ want="${1:-all}"
 if [ "$want" = all ] || [ "$want" = score ]; then
   sync_app score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   install_suite score/js/suite.js
   # The site's visit counter (assets/site.js: Cloudflare, cookieless, only on modriff.com) and the
@@ -75,7 +75,7 @@ if [ "$want" = lab-score ]; then
   src="$src_root/Mobile-Notation"
   sync_app lab/score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   branch="$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
   printf 'Mobile-Notation %s %s\n' "$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo unknown)" "$branch" > "$here/lab/score/.source"
@@ -91,13 +91,13 @@ def patch(name, pairs):
     p.write_text(s, encoding='utf-8')
 # Its own name, kept out of search, and told apart on the home screen.
 patch('index.html', [
-  (r'<title>mõdScore</title>', '<title>mõdScore lab</title>', 'title'),
+  (r'<title>mõdStäff</title>', '<title>mõdStäff lab</title>', 'title'),
   (r'(<meta charset="UTF-8">)', r'\1\n<meta name="robots" content="noindex">', 'charset meta'),
-  (r'(<meta name="apple-mobile-web-app-title" content=")mõdScore(">)', r'\1mõdScore lab\2', 'home-screen title'),
+  (r'(<meta name="apple-mobile-web-app-title" content=")mõdStäff(">)', r'\1mõdStäff lab\2', 'home-screen title'),
 ])
 patch('manifest.webmanifest', [
-  (r'"name": "mõdScore"', '"name": "mõdScore lab"', 'name'),
-  (r'"short_name": "mõdScore"', '"short_name": "mõdScore lab"', 'short_name'),
+  (r'"name": "mõdStäff"', '"name": "mõdStäff lab"', 'name'),
+  (r'"short_name": "mõdStäff"', '"short_name": "mõdStäff lab"', 'short_name'),
 ])
 # Caches belong to the whole origin, and each mõdScore worker deletes every other
 # "modscore-*" shell cache it finds. Left alone, the lab copy and the real one would
@@ -183,6 +183,9 @@ for d in ('score', 'playground', 'viz', 'lab/score'):
         refs += [r for r in re.findall(r"""['"](\./[^'"]+\.[a-z0-9]+)['"]""", sw)]
     for r in refs:
         if r.startswith(('http:', 'https:', '//')): continue
+        if r.startswith('/'):   # from the site's root (/assets/site.js)
+            if not (root / r[1:]).exists(): bad.append(f'{d}{r}')
+            continue
         if not (app / r.lstrip('./')).exists() and not (app / r.replace('./', '', 1)).exists():
             bad.append(f'{d}/{r}')
 if bad: sys.exit('missing from the copy: ' + ', '.join(sorted(set(bad))))

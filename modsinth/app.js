@@ -513,7 +513,10 @@
     if (save) save.insertAdjacentElement('afterend', el('button', { id: 'ed-share', class: 'btn', type: 'button', onclick: shareSound }, 'Share'));
     var proj = document.getElementById('proj-save'); if (proj) proj.textContent = 'Share project file';
     var foot = document.querySelector('footer');
-    if (foot && foot.firstChild && foot.firstChild.nodeType === 3) foot.firstChild.textContent = foot.firstChild.textContent.replace('Everything stays in this browser.', 'Nothing leaves this device.');
+    if (foot && foot.firstChild && foot.firstChild.nodeType === 3) {
+      // The letter keys are worth a line on the Mac only; an iPhone or iPad plays from the glass or MIDI.
+      foot.firstChild.textContent = window.__modMacApp ? foot.firstChild.textContent.replace('Everything stays in this browser.', 'Nothing leaves this device.') : 'Nothing leaves this device.';
+    }
     LINK.mine = app.bpm();
     masterSync(true);
     app.refresh();

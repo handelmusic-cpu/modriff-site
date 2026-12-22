@@ -55,7 +55,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="mõdScore">
+<meta name="apple-mobile-web-app-title" content="mõdStäff">
 <!-- Matches the panel background of whichever theme is showing; applyTheme()
      rewrites it once the saved choice is known, these cover first paint. -->
 <meta name="theme-color" content="#12121f" media="(prefers-color-scheme: dark)">
@@ -64,12 +64,12 @@
 <!-- Share previews. og:image is left out on purpose: crawlers want an
      absolute URL, and the app must not hard-code the host it is served from. -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="mõdScore">
+<meta property="og:title" content="mõdStäff">
 <meta property="og:description" content="Write, hear and share music notation on your phone.">
 <meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>mõdScore</title>
+<title>mõdStäff</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Crect%20width='100'%20height='100'%20rx='22'%20fill='%2312121f'/%3E%3Ctext%20x='50'%20y='70'%20font-family='Arial,Helvetica,sans-serif'%20font-size='58'%20font-weight='800'%20fill='%23e94560'%20text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
 <style>
 /* ═══════════════════════════════════════════════════════
@@ -264,7 +264,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
    miss as navigation at all. Now they are folder tabs on a strip of their
    own, directly under the drawer they open: the open tab takes the
    drawer's colour and joins it, with the suite's colour line along its top
-   edge (the same line under the mõdScore and mõdRïff wordmarks).
+   edge (the same line under the mõdStäff and mõdRïff wordmarks).
    Each tab also shows a live reading — the note length you're writing, the
    part, the key and metre — so they are told apart by what they say, not
    by position. Tap the open tab again and the drawer folds away, leaving
@@ -977,9 +977,9 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 </section>
 
 <!-- ··· — the rest of the app, one tap behind the deck. -->
-<section id="sheet-menu" class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="mõdScore menu">
+<section id="sheet-menu" class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="mõdStäff menu">
   <div class="sheet-head">
-    <div id="brand-mark" aria-label="mõdScore">mõd<i>Score</i></div>
+    <div id="brand-mark" aria-label="mõdStäff">mõd<i>Stäff</i></div>
     <span class="grow"></span>
     <button class="sheet-done" onclick="closeSheet()">Done</button>
   </div>
@@ -1001,11 +1001,13 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
       <div class="mrow static"><span class="mico">⌕</span><span class="mtxt">Staff size</span><button class="chip" id="zoom-out" onclick="stepZoom(-1)" title="Make the staff smaller" aria-label="Zoom the staff out">−</button><button class="chip" id="zoom-in" onclick="stepZoom(1)" title="Make the staff bigger" aria-label="Zoom the staff in">+</button></div>
       <button class="mrow" id="theme-btn" onclick="toggleTheme()" title="Switch between the dark and light interface"><span class="mico">☀&#xFE0E;</span><span class="mtxt">Light mode</span></button>
     </div>
+    <div id="offline-sec">
     <h3 class="sec">Offline</h3>
     <div class="mlist">
       <button class="mrow" id="offline-sounds-btn" onclick="saveSoundsOffline()"><span class="mico">⇩</span><span class="mtxt">Save sounds for offline</span></button>
     </div>
     <div class="hint">The app already works with no signal once opened. The recorded instruments stream in the first time you play them; save them here and playback keeps its real sound offline.</div>
+    </div>
     <h3 class="sec">Help</h3>
     <div class="mlist">
       <button class="mrow" id="help-btn" onclick="closeSheet();startTour()"><span class="mico">?</span><span class="mtxt">Take the tour</span></button>
@@ -1060,10 +1062,10 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 // A missing engine used to be invisible; say so instead of rendering nothing.
 if(typeof Vex==='undefined'||typeof Tone==='undefined'){
   document.body.innerHTML='<div style="padding:28px;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--text)">'
-    +'<h2 style="color:var(--accent);margin-bottom:10px">mõdScore could not start</h2>'
+    +'<h2 style="color:var(--accent);margin-bottom:10px">mõdStäff could not start</h2>'
     +'<p>The notation and audio engines failed to load. If you opened this file directly from disk, serve the folder over HTTP instead — the <code>lib/</code> folder has to load alongside this page.</p>'
     +'<p style="margin-top:10px"><a href="" onclick="location.reload();return false" style="color:var(--info-fg)">Reload</a></p></div>';
-  throw new Error('mõdScore: VexFlow/Tone failed to load');
+  throw new Error('mõdStäff: VexFlow/Tone failed to load');
 }
 </script>
 <script src="js/core.js"></script>
@@ -1073,5 +1075,6 @@ if(typeof Vex==='undefined'||typeof Tone==='undefined'){
 <script src="js/audio.js"></script>
 <script src="js/io.js"></script>
 <script src="js/suite.js"></script>
+<script src="js/native.js"></script>
 <script src="js/boot.js"></script>
 </html>
