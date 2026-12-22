@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>mõd Devices: mõdChörds for Live 12</title>
-<meta name="description" content="The mõd apps' music theory, now as devices inside Live 12. mõdChörds: play one note, get a voiced chord in your key. Pay what you want, $5 suggested.">
+<title>mõd devices for Ableton Live 12</title>
+<meta name="description" content="Get mõdChörds, mõdPulse, Ratio Resonator, mõdScribe and five MIDI Tools for Max for Live. Pay what you want on Gumroad.">
 <meta name="theme-color" content="#05060c">
 <link rel="canonical" href="https://modriff.com/devices/">
 <link rel="icon" type="image/png" href="../assets/favicon-32.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="mõdRïff">
-<meta property="og:title" content="mõdChörds: one note, one voiced chord, in key">
-<meta property="og:description" content="A MIDI effect for Live 12. The chord pads of mõdRïff, on a MIDI track.">
+<meta property="og:title" content="mõd devices for Ableton Live 12">
+<meta property="og:description" content="Get mõdChörds, mõdPulse, Ratio Resonator, mõdScribe and five MIDI Tools for Max for Live. Pay what you want on Gumroad.">
 <meta property="og:url" content="https://modriff.com/devices/">
 <meta property="og:image" content="https://modriff.com/assets/og-card.png">
 <meta property="og:image:width" content="1200">
@@ -20,6 +20,19 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../assets/site.css">
 <script defer src="/assets/site.js"></script>
+<style>
+.devices-page .hero { padding-inline: 16px; }
+.devices-page .sub { margin-bottom: 10px; }
+.catalog article { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 32px; padding: 20px 0; border-top: 1px solid var(--line); }
+.catalog h2 { display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 1.25; margin: 0; }
+.catalog h2::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.catalog p { color: var(--dim); font-size: 17px; margin: 4px 0 0 22px; }
+.catalog .btn { text-align: center; padding: 10px 18px; min-width: 200px; }
+@media (max-width: 680px) {
+  .catalog article { grid-template-columns: 1fr; }
+  .catalog .btn { justify-self: start; margin-left: 22px; min-width: 0; }
+}
+</style>
 </head>
 <body>
 <header class="top">
@@ -38,18 +51,50 @@
 <main class="devices-page">
   <section class="hero wrap">
     <h1>mõd devices for Live 12</h1>
-    <p class="sub">The music theory of the mõd apps, now as devices inside Live 12. Built with Max for Live. Pay what you want.</p>
+    <p class="sub">MIDI tools and effects for Ableton Live 12 Suite or Live 12 Standard with Max for Live.</p>
+    <p class="note">Pay what you want on Gumroad. Enter $0 to download for free.</p>
   </section>
 
-  <section class="block wrap" id="modchords">
-    <h2>mõdChörds</h2>
-    <p class="lede">A MIDI effect for Live 12. Play one note, get a voiced chord, in the key Live's Scale is set to. The chord pads of mõdRïff, on a MIDI track.</p>
-
-    <div class="badges dev-cta">
+  <section class="catalog wrap" aria-label="Device downloads">
+    <article id="modchords" style="--c:#b46bff">
+      <div>
+        <h2>mõdChörds</h2>
+        <p>Play one note and hear a chord in Live’s current key. Each voice moves to the nearest note in the next chord.</p>
+      </div>
       <a class="btn" id="get-modchords" href="https://shop.modriff.com/l/modchords" target="_blank" rel="noopener">Get mõdChörds</a>
-    </div>
-    <p class="note dev-note">Pay what you want, $5 suggested. You can also take it for free. Checkout and download are on Gumroad. Requires Ableton Live 12 Suite, or Live 12 Standard with Max for Live.</p>
+    </article>
+    <article id="modpulse" style="--c:#ff5a5f">
+      <div>
+        <h2>mõdPulse</h2>
+        <p>Turn a chord into a polyrhythm. Each note plays at its own rate, locked to Live’s transport.</p>
+      </div>
+      <a class="btn" id="get-modpulse" href="https://3073346281230.gumroad.com/l/modratio" target="_blank" rel="noopener">Get mõdPulse</a>
+    </article>
+    <article id="ratio-resonator" style="--c:#ff9a3c">
+      <div>
+        <h2>Ratio Resonator</h2>
+        <p>Send audio through a delay tuned to a chord. Turn up Speed to hear separate echoes blend into a ringing harmony.</p>
+      </div>
+      <a class="btn" id="get-ratio-resonator" href="https://3073346281230.gumroad.com/l/ratio-resonator" target="_blank" rel="noopener">Get Ratio Resonator</a>
+    </article>
+    <article id="modscribe" style="--c:#2ad4c8">
+      <div>
+        <h2>mõdScribe</h2>
+        <p>Select a MIDI clip to see it as sheet music, with rests, ties and a grand staff for two hands.</p>
+      </div>
+      <a class="btn" id="get-modscribe" href="https://3073346281230.gumroad.com/l/modscribe" target="_blank" rel="noopener">Get mõdScribe</a>
+    </article>
+    <article id="miditools" style="--c:#3a9bff">
+      <div>
+        <h2>mõd MIDI Tools</h2>
+        <p>Generate progressions, melodies and polyrhythms in a MIDI clip. Turn chords into arpeggios or smooth out their voice leading. All five tools come in one ZIP.</p>
+      </div>
+      <a class="btn" id="get-miditools" href="https://3073346281230.gumroad.com/l/miditools" target="_blank" rel="noopener">Get mõd MIDI Tools</a>
+    </article>
+  </section>
 
+  <section class="block wrap" id="chords-guide">
+    <h2>See mõdChörds in action</h2>
     <div class="demo" id="modchords-demo">
       <video controls preload="none" width="1920" height="1080" poster="../assets/video/modchords-demo.jpg" playsinline aria-label="mõdChörds demo, 39 seconds">
         <source src="../assets/video/modchords-demo.mp4" type="video/mp4">
@@ -70,11 +115,6 @@
     <h3 class="dev-h">Install</h3>
     <p class="lede">Download the .amxd, then drag it onto a MIDI track, before an instrument. Or save it to your User Library to keep it handy.</p>
     <p class="note">Requires Ableton Live 12 Suite, or Live 12 Standard with Max for Live.</p>
-  </section>
-
-  <section class="block wrap" id="next">
-    <h2>Coming next</h2>
-    <p class="lede"><strong>Ratio Resonator</strong>, an audio effect: a multi-tap delay whose taps follow a chord's pure ratios. A polyrhythmic echo when slow, a comb filter ringing the chord when fast, with one Speed control between them.</p>
   </section>
 
   <section class="block wrap" id="app">
