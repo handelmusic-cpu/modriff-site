@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- mõdSïnth for the web. index.html, studio.js and mega.js are hand-written here; engine/ is mõdRïff's
+<!-- mõdSïnth for the web. index.html, studio.js, mega.js and app.js (the App Store app's layer) are hand-written here; engine/ is mõdRïff's
      own synth engine, banks and knob panel, copied from the modriff repo by build/sync-apps.sh modsinth
      (never edit engine/ by hand). -->
 <html lang="en">
@@ -325,10 +325,15 @@ footer a{color:var(--ink2)}
 <script src="engine/patches-extra.js"></script>
 <script src="engine/patches-modern.js"></script>
 <script src="engine/patches-levels.js"></script>
+<script>
+// The Macro Osc models are the native engine's alone (the worklet has none), so their sounds load only inside the app.
+if (window.__modApp === 'modsinth' && window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) document.write('<script src="engine/patches-macro.js"><\/script>');
+</script>
 <script src="levels.js"></script>
 <script src="engine/random.js"></script>
 <script src="engine/ui.js"></script>
 <script src="mega.js"></script>
+<script src="app.js"></script>
 <script src="studio.js"></script>
 </body>
 </html>

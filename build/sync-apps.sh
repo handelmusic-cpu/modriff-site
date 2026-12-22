@@ -143,14 +143,14 @@ fi
 if [ "$want" = all ] || [ "$want" = modsinth ]; then
   # The web mõdSïnth plays the app's own engine: the JavaScript worklet mõdRïff runs in the
   # browser (the iPhone app runs a C++ port of the same file), every factory bank, the patch
-  # roller and the app's knob panel (ui.js). Left behind: patches-macro.js (its models exist
-  # only in the native engine) and the wavetable pictures.
+  # roller and the app's knob panel (ui.js), and patches-macro.js, whose models exist only in the
+  # native engine: index.html loads it only inside the mõdSïnth app. Left behind: the wavetable pictures.
   src="$src_root/modriff/modsynth"
   [ -d "$src" ] || { echo "missing $src (clone modriff next to this repo, or set APPS_SRC)" >&2; exit 1; }
   dst="$here/modsinth/engine"
   rm -rf "$dst"; mkdir -p "$dst"
   cp "$src/params.js" "$src/fx.js" "$src/engine.js" "$src/dsp.js" "$src/random.js" "$src/ui.js" \
-     "$src/patches.js" "$src/patches-extra.js" "$src/patches-modern.js" "$src/patches-levels.js" "$dst/"
+     "$src/patches.js" "$src/patches-extra.js" "$src/patches-modern.js" "$src/patches-levels.js" "$src/patches-macro.js" "$dst/"
   # The knob panel's look is a block of mõdRïff's own stylesheet (everything under .msxu).
   python3 - "$src_root/modriff/index.html" "$dst/ui.css" <<'PYCSS'
 import sys, pathlib
