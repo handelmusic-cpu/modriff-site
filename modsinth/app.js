@@ -299,7 +299,7 @@
     var s = sheet('app-unlock-sheet'), card = s.firstChild;
     card.innerHTML = '';
     card.appendChild(el('h2', {}, 'Unlock mõdSïnth'));
-    if (WHY[what]) card.appendChild(el('p', {}, WHY[what] + ' comes with the unlock.'));
+    if (WHY[what]) card.appendChild(el('p', {}, WHY[what] + ': part of the unlock.'));
     var ul = el('ul');
     ['Six synths at once, Mega among them', 'Every sound set: over 350 sounds, and the Macro Osc models', 'The morph pad',
       'The step sequencer and the mixer', 'Saving your sounds and projects, and sharing them']

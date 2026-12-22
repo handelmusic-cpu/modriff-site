@@ -1,0 +1,190 @@
+// The App Store app's layer (app.js), driven in Chromium with a stand-in for the native bridge: the free tier, the
+// unlock and restore, saving, sharing, recording, MIDI and Link. The sound itself is the C++ engine's, so only a Mac
+// or a device can hear it; this checks what the page asks the engine to do.
+// Run: serve the app's web folder (or this site), then node modsinth/test/app.test.cjs
+//   python3 -m http.server 8791 --bind 127.0.0.1 -d ~/modriff/ios/apps/modsinth/web
+//   URL=http://127.0.0.1:8791/ node modsinth/test/app.test.cjs
+const { chromium } = require('playwright');
+const URL = process.env.URL || 'http://127.0.0.1:8790/modsinth/';
+const SHOT = process.env.SHOT;   // a folder: screenshots are kept there
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) fails++; };
+
+function bridge(owned) {   // runs in the page before its first line, as the app's view controller does
+  window.__modApp = 'modsinth';
+  window.__modOwnedCached = owned ? ['unlock'] : [];
+  const N = window.__native = { calls: [], msgs: [], shared: [], listeners: {}, owned: !!owned, buy: 'success', restore: false, link: { enabled: false, peers: 0, tempo: 120 }, capturing: false };
+  const pay = (x) => Object.assign({ owned: N.owned ? ['unlock'] : [], products: { unlock: { price: '$5.99', value: 5.99 } } }, x);
+  const on = {
+    'ModEngine.start': () => ({ sampleRate: 48000 }),
+    'ModEngine.ensurePart': () => ({}),
+    'ModEngine.post': (o) => { N.msgs.push(...o.msgs); return { queued: o.msgs.length }; },
+    'ModEngine.meters': () => ({ rms: [] }),
+    'ModEngine.shareFile': (o) => { N.shared.push(o); return {}; },
+    'ModEngine.captureStart': () => { N.capturing = true; return { sampleRate: 48000 }; },
+    'ModEngine.captureRead': () => {
+      if (!N.capturing) return { streams: [] };
+      const f = new Float32Array(2 * 4800); f.fill(0.25, 0, 4800); f.fill(-0.25, 4800);
+      return { streams: [{ id: 0, frames: 4800, data: btoa(String.fromCharCode(...new Uint8Array(f.buffer))) }] };
+    },
+    'ModEngine.captureStop': () => { N.capturing = false; return {}; },
+    'ModEngine.linkState': () => Object.assign({}, N.link),
+    'ModEngine.linkSettings': () => { N.link.enabled = true; return Object.assign({}, N.link); },
+    'ModEngine.linkTempo': (o) => { N.link.tempo = o.bpm; return {}; },
+    'ModBilling.status': () => pay(),
+    'ModBilling.purchase': () => {
+      if (N.buy === 'cancel') return pay({ cancelled: true });
+      if (N.buy === 'unavailable') return pay({ error: 'unavailable' });
+      N.owned = true; return pay();
+    },
+    'ModBilling.restore': () => { if (N.restore) N.owned = true; return pay(); },
+    'ModMidi.start': () => ({ inputs: [{ id: 7, name: 'Test keys' }] })
+  };
+  // The app's web view has no Web MIDI; Chromium does.
+  Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined, writable: true, configurable: true });
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    nativePromise: (p, m, o) => { N.calls.push(p + '.' + m); const f = on[p + '.' + m]; return f ? Promise.resolve(f(o)) : Promise.reject(new Error('no ' + p + '.' + m)); },
+    addListener: (p, ev, cb) => { (N.listeners[p + '.' + ev] = N.listeners[p + '.' + ev] || []).push(cb); return { remove() {} }; }
+  };
+}
+
+(async () => {
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const errors = [];
+  async function open(owned, size) {
+    const c = await b.newContext({ viewport: size || { width: 393, height: 852 }, hasTouch: true, isMobile: !size, deviceScaleFactor: SHOT ? 2 : 1 });
+    const page = await c.newPage();
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+    await page.addInitScript(bridge, owned);
+    await page.goto(URL);
+    await page.waitForFunction(() => window.modSinth);
+    return page;
+  }
+  const N = (page, f) => page.evaluate(f);
+  const sheetUp = (page) => page.evaluate(() => { const s = document.getElementById('app-unlock-sheet'); return !!s && !s.hidden; });
+  const shut = (page) => page.evaluate(() => document.querySelectorAll('.app-sheet').forEach(s => { s.hidden = true; }));
+  const shot = (page, n) => SHOT ? page.screenshot({ path: SHOT + '/' + n + '.png' }) : null;
+  const decode = (s) => Buffer.from(s, 'base64');
+
+  // ── Free.
+  let page = await open(false);
+  await shot(page, 'free-play');
+  ok(await N(page, () => !document.getElementById('app-unlock').hidden), 'free: Unlock is offered');
+  ok(await N(page, () => document.documentElement.scrollWidth <= innerWidth), 'free: nothing runs off the side of an iPhone');
+  await page.evaluate(() => window.modSinth.start());
+  await page.waitForFunction(() => window.modSinth.cur().eng._nat && window.modSinth.cur().eng._nat.live, null, { timeout: 15000 });
+  await page.keyboard.press('KeyA'); await page.waitForTimeout(100);
+  ok(await N(page, () => window.__native.msgs.some(m => m.t === 'on' || (m.t && /on/i.test(m.t) && (m.n != null || m.note != null)))), 'free: a key plays the native engine');
+  await page.click('.trk.add');
+  ok(await sheetUp(page) && await N(page, () => window.modSinth.tracks().length === 1), 'free: a second synth asks for the unlock');
+  await shot(page, 'unlock-sheet');
+  await shut(page);
+  for (const v of ['seq', 'mix']) {
+    await page.click(`button[data-view="${v}"]`);
+    ok(await sheetUp(page) && await N(page, () => window.modSinth.view() === 'play'), 'free: ' + v + ' asks for the unlock');
+    await shut(page);
+  }
+  await page.click('button[data-view="edit"]');
+  ok(!(await sheetUp(page)) && await N(page, () => window.modSinth.view() === 'edit'), 'free: the knobs are open');
+  await shot(page, 'free-edit');
+  await page.click('#ed-save'); ok(await sheetUp(page), 'free: saving a sound asks for the unlock'); await shut(page);
+  await page.click('#ed-share'); ok(await sheetUp(page) && await N(page, () => !window.__native.shared.length), 'free: sharing a sound asks for the unlock'); await shut(page);
+  await page.click('button[data-view="play"]');
+  await page.keyboard.press('Space'); await page.waitForTimeout(100);
+  ok(await sheetUp(page) && !(await N(page, () => window.modSinth.seq.playing)), 'free: the space bar does not start the sequencer'); await shut(page);
+  ok(await N(page, () => window.modSinth.featured.every(n => { window.modSinth.setSound(window.modSinth.cur(), { kind: 'ms', name: n }); return window.modSinth.cur().name === n; })), 'free: every Featured sound opens');
+  await shut(page);
+
+  // ── Buying: cancelled, no store, bought.
+  const buy = async () => { await page.evaluate(() => document.getElementById('app-unlock').click()); await page.click('.app-sheet .buy'); await page.waitForTimeout(80); };
+  ok(await N(page, () => { document.getElementById('app-unlock').click(); return document.querySelector('.app-sheet .buy').textContent; }) === 'Unlock for $5.99', 'the price is the store\'s');
+  await N(page, () => { window.__native.buy = 'cancel'; }); await buy();
+  ok(await sheetUp(page) && await N(page, () => { const x = document.querySelector('.app-sheet .buy'); return !x.disabled && /5\.99/.test(x.textContent); }), 'cancelled: the button comes back');
+  await N(page, () => { window.__native.buy = 'unavailable'; }); await buy();
+  ok(/not answering/.test(await page.textContent('#status')), 'no store: it says so');
+  await page.click('.app-sheet .quiet:has-text("Restore")'); await page.waitForTimeout(50);
+  ok(/No purchase found/.test(await page.textContent('#status')), 'restore with nothing bought: it says so');
+  await N(page, () => { window.__native.buy = 'success'; }); await buy();
+  ok(!(await sheetUp(page)) && await N(page, () => document.getElementById('app-unlock').hidden), 'bought: the sheet closes and Unlock goes');
+
+  // ── Unlocked, without a reload.
+  for (let i = 0; i < 5; i++) await page.click('.trk.add');
+  ok(await N(page, () => window.modSinth.tracks().length === 6), 'unlocked: six synths');
+  await page.waitForFunction(() => window.modSinth.tracks().every(t => t.kind === 'mega' || (t.eng._nat && t.eng._nat.live)), null, { timeout: 20000 });
+  ok(await N(page, () => new Set(window.modSinth.tracks().filter(t => t.eng._nat).map(t => t.eng._nat.part)).size === window.modSinth.tracks().filter(t => t.kind === 'ms').length), 'unlocked: each synth has its own engine part');
+  await page.click('button[data-view="seq"]'); await shot(page, 'unlocked-seq');
+  await page.click('button[data-view="mix"]'); ok(await N(page, () => window.modSinth.view() === 'mix'), 'unlocked: sequencer and mixer open'); await shot(page, 'unlocked-mix');
+
+  // ── Saving and sharing.
+  await page.click('#proj-save'); await page.waitForTimeout(700);
+  let f = await N(page, () => window.__native.shared.pop());
+  const proj = f && JSON.parse(decode(f.data).toString('utf8'));
+  ok(f && f.name === 'modsinth-project.json' && proj.tracks.length === 6, 'the project goes to the share sheet with all six synths');
+  await page.evaluate(() => window.modSinth.setFocus(0));
+  await page.click('button[data-view="edit"]');
+  await page.click('#ed-share'); await page.waitForTimeout(100);
+  f = await N(page, () => window.__native.shared.pop());
+  const sound = f && JSON.parse(decode(f.data).toString('utf8'));
+  ok(sound && sound.v === 1 && sound.kind === 'ms', 'a sound goes to the share sheet');
+  ok(await page.evaluate(u => { u.name = 'Came back'; return window.modSinth.addSound(u); }, sound), 'and comes back in as a sound');
+  await page.waitForTimeout(700);
+  await page.reload(); await page.waitForFunction(() => window.modSinth);
+  // The stand-in forgets on a reload; the page must not: status() now answers free, so ask again as an owner.
+  const kept = await N(page, () => JSON.stringify(localStorage).includes('Came back'));
+  ok(kept, 'a saved sound survives a restart');
+  await page.context().close();
+
+  // ── An owner's start: everything open on the first frame, the project whole.
+  page = await open(true);
+  ok(await N(page, () => document.getElementById('app-unlock').hidden && !window.__native.calls.includes('ModBilling.purchase')), 'owner: no Unlock on the first frame');
+  await page.click('.trk.add'); await page.waitForTimeout(700);
+  await page.reload(); await page.waitForFunction(() => window.modSinth);
+  ok(await N(page, () => window.modSinth.tracks().length === 2), 'owner: both synths are back after a restart');
+
+  // ── Recording what you hear.
+  await page.evaluate(() => window.modSinth.start());
+  await page.click('#app-more'); await shot(page, 'more-sheet');
+  await page.click('.app-sheet .row:has-text("Record what you play")');
+  await page.waitForTimeout(1100);
+  await shot(page, 'recording');
+  await page.click('#app-recbar'); await page.waitForFunction(() => window.__native.shared.length, null, { timeout: 5000 });
+  f = await N(page, () => window.__native.shared.pop());
+  const wav = decode(f.data);
+  ok(/\.wav$/.test(f.name) && wav.toString('latin1', 0, 4) === 'RIFF' && wav.readUInt32LE(24) === 48000 && wav.length > 44 + 4800 * 4, 'a recording is a 48 kHz WAV (' + ((wav.length - 44) / 192000).toFixed(1) + ' s)');
+  ok(Math.abs(wav.readInt16LE(44) - 8191) < 3 && Math.abs(wav.readInt16LE(46) + 8191) < 3, 'left and right are where they belong');
+
+  // ── MIDI in, through CoreMIDI's stand-in.
+  await page.click('#midi'); await page.waitForTimeout(200);
+  const before = await N(page, () => window.__native.msgs.length);
+  await N(page, () => (window.__native.listeners['ModMidi.midimessage'] || []).forEach(cb => cb({ portId: 7, data: [0x90, 60, 100] })));
+  await page.waitForTimeout(100);
+  ok(await page.evaluate(n => window.__native.msgs.slice(n).some(m => m.n === 60 || m.note === 60), before), 'a MIDI keyboard plays the native engine');
+
+  await page.waitForTimeout(500);
+  await page.reload(); await page.waitForFunction(() => window.modSinth); await page.waitForTimeout(200);
+  ok(await page.textContent('#midi') === 'MIDI 1', 'the MIDI keyboard is connected again after a restart');
+  await page.evaluate(() => window.modSinth.start());
+
+  // ── Link: the session's tempo wins when others are in it.
+  await page.click('#app-more'); await page.click('.app-sheet .row:has-text("Ableton Link")');
+  await N(page, () => { Object.assign(window.__native.link, { enabled: true, peers: 1, tempo: 97 }); });
+  await page.waitForTimeout(2600);
+  ok(await N(page, () => window.modSinth.bpm() === 97), 'Link: the page follows the session');
+  await N(page, () => window.modSinth.setBpm(133)); await page.waitForTimeout(1200);
+  ok(await N(page, () => window.__native.link.tempo === 133), 'Link: a tempo set here goes to the session');
+  await page.context().close();
+
+  // ── iPad and Mac sizes.
+  for (const [n, size] of [['ipad', { width: 1032, height: 1376 }], ['mac', { width: 1280, height: 800 }], ['phone-side', { width: 852, height: 393 }]]) {
+    page = await open(false, size); await page.waitForTimeout(200); await shot(page, n);
+    const r = await N(page, () => ({ side: document.documentElement.scrollWidth <= innerWidth, more: (() => { const x = document.getElementById('app-more').getBoundingClientRect(); return x.width > 0 && x.right <= innerWidth && x.top >= 0 && x.bottom <= innerHeight; })() }));
+    ok(r.side && r.more, n + ': fits, More on the screen'); await page.context().close();
+  }
+  ok(!errors.length, 'no errors on the page' + (errors.length ? ': ' + [...new Set(errors)].join(' | ') : ''));
+  await b.close();
+  console.log(fails ? 'FAILED ' + fails : 'all ok');
+  process.exitCode = fails ? 1 : 0;
+})();

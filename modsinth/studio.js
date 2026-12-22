@@ -1198,7 +1198,9 @@
   window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { buildKeys(); drawGrid(); }, 120); });
   requestAnimationFrame(drawScope);
   // Ask for MIDI again only where it was allowed before: the browser remembers, so no prompt.
-  if (saved.midi && navigator.permissions && navigator.permissions.query) {
+  // In the app MIDI is CoreMIDI (app.js), which has no permission to ask for.
+  if (saved.midi && window.__modApp) midi();
+  else if (saved.midi && navigator.permissions && navigator.permissions.query) {
     navigator.permissions.query({ name: 'midi' }).then(function (r) { if (r.state === 'granted') midi(); }, function () {});
   }
 
