@@ -85,6 +85,40 @@
               <button id="remove" title="Delete keyframe (Delete)" aria-label="Delete keyframe"><svg><use href="#bin"/></svg></button>
             </div>
           </div>
+          <section class="camera" aria-label="Camera">
+            <div class="lens">
+              <div class="heading">
+                <h2>Camera</h2>
+                <button id="reset" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
+              </div>
+              <div class="control">
+                <label for="zoom">Zoom</label>
+                <input type="range" aria-label="Zoom slider" id="magnify" min="-2" max="3" step="any" value="0">
+                <span class="field zoom"><input type="number" id="zoom" step="any" min="0.25" max="8" value="1.00">×</span>
+              </div>
+              <div class="control">
+                <span>Centre</span>
+                <label class="field">X<input aria-label="Centre X" type="number" step="any" id="x" value="0.000"></label>
+                <label class="field">Y<input aria-label="Centre Y" type="number" step="any" id="y" value="0.000"></label>
+              </div>
+            </div>
+            <div class="motion">
+              <div class="ease">
+                <div id="easeLabel">Ease to next</div>
+                <div class="seg" id="easing" role="group" aria-labelledby="easeLabel">
+                  <button data-ease="linear">Linear</button>
+                  <button data-ease="in">In</button>
+                  <button data-ease="out">Out</button>
+                  <button data-ease="in/out" aria-pressed="true">In/out</button>
+                  <button data-ease="hold">Hold</button>
+                </div>
+              </div>
+              <div class="checks">
+                <label title="Snap a dragged keyframe to the nearest detected hit"><input id="snap" type="checkbox">Snap to hits</label>
+                <label title="Add a small zoom kick to each hit"><input id="punch" type="checkbox">Hit punch</label>
+              </div>
+            </div>
+          </section>
         </section>
         <div class="text">
         <section class="words">
@@ -174,36 +208,6 @@
             <div class="control"><label for="motion">Motion</label><input type="range" id="motion" min="0" max="100" value="30"></div>
             <div class="control"><label for="blur">Blur</label><input type="range" id="blur" min="0" max="30" value="0"></div>
             <div class="control"><label for="dim">Dim</label><input type="range" id="dim" min="0" max="100" value="55"></div>
-          </div>
-        </section>
-        <section class="camera">
-          <div class="heading">
-            <h2>Camera</h2>
-            <button id="reset" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
-          </div>
-          <div class="control">
-            <label for="zoom">Zoom</label>
-            <input type="range" aria-label="Zoom slider" id="magnify" min="-2" max="3" step="any" value="0">
-            <span class="field zoom"><input type="number" id="zoom" step="any" min="0.25" max="8" value="1.00">×</span>
-          </div>
-          <div class="control">
-            <span>Centre</span>
-            <label class="field">X<input aria-label="Centre X" type="number" step="any" id="x" value="0.000"></label>
-            <label class="field">Y<input aria-label="Centre Y" type="number" step="any" id="y" value="0.000"></label>
-          </div>
-          <div class="ease">
-            <div id="easeLabel">Ease to next</div>
-            <div class="seg" id="easing" role="group" aria-labelledby="easeLabel">
-              <button data-ease="linear">Linear</button>
-              <button data-ease="in">In</button>
-              <button data-ease="out">Out</button>
-              <button data-ease="in/out" aria-pressed="true">In/out</button>
-              <button data-ease="hold">Hold</button>
-            </div>
-          </div>
-          <div class="checks">
-            <label title="Snap a dragged keyframe to the nearest detected hit"><input id="snap" type="checkbox">Snap to hits</label>
-            <label title="Add a small zoom kick to each hit"><input id="punch" type="checkbox">Hit punch</label>
           </div>
         </section>
       </aside>

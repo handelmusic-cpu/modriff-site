@@ -104,7 +104,9 @@ aside section + section { border-top: 1px solid var(--rim); }
 #styles canvas { display: block; width: 100%; aspect-ratio: 1.62; background: #0b0c0b; }
 #styles button:hover { border-color: #84857b; }
 #styles button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); background: #30291c; }
-.camera { display: flex; flex-direction: column; gap: 14px; }
+.camera { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding: 14px 16px 16px; border-top: 1px solid var(--rim); }
+.lens, .motion { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.motion .seg { margin-top: 6px; }
 .part { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 13px; }
 #partName { flex: 1; color: var(--muted); }
 #inks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
@@ -184,7 +186,6 @@ footer .suite a:hover { color: var(--gold); }
   .studio { margin-top: 16px; gap: 16px; }
   .desk { gap: 12px; }
   aside section { padding: 14px 16px; }
-  .camera { gap: 11px; }
   #styles { margin-top: 11px; gap: 8px; }
   #styles canvas { aspect-ratio: 1.84; }
   #lane { height: 156px; }
@@ -224,7 +225,7 @@ footer .suite a:hover { color: var(--gold); }
   .text > * + * { border-left: 0; border-top: 1px solid var(--rim); }
   .text section { padding: 16px; }
   aside { display: flex; }
-  aside .camera { gap: 15px; border: 0; border-top: 1px solid var(--rim); }
+  .camera { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
   aside section { padding: 16px; }
   input[type=text], .field input, textarea { font-size: 16px; }
   .field.zoom { flex-basis: 96px; }
