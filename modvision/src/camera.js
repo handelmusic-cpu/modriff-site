@@ -1,7 +1,8 @@
 export const MIN_ZOOM = 0.25;
 export const maxZoom = style => style === 'Julia' ? 1_000_000 : 8;
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-export const home = () => ({ z: 1, x: 0, y: 0 });
+export const home = () => ({ z: 1, x: 0, y: 0, yaw: 0, pitch: 0, depth: 0 });
+export const TURN = 180, TILT = 80;
 
 const curves = {
   linear: u => u,
@@ -37,7 +38,11 @@ export function camera(frameIndex, { keys, view }, style, hit = 0) {
   return {
     z: Math.min(limit, start * Math.exp(rate * u) * (1 + hit * 0.08)),
     x: a.x + (b.x - a.x) * v,
-    y: a.y + (b.y - a.y) * v
+    y: a.y + (b.y - a.y) * v,
+    // The 3D pose moves with the same easing as time, so a turn reads as a steady swing.
+    yaw: (a.yaw ?? 0) + ((b.yaw ?? 0) - (a.yaw ?? 0)) * u,
+    pitch: (a.pitch ?? 0) + ((b.pitch ?? 0) - (a.pitch ?? 0)) * u,
+    depth: (a.depth ?? 0) + ((b.depth ?? 0) - (a.depth ?? 0)) * u
   };
 }
 

@@ -99,6 +99,9 @@ export function edgePoint(random, depth) {
   return { x: best[0] / 3, y: best[1] / 3 };
 }
 
+// Pictures of objects look wrong raised by their own brightness, so they only turn.
+const solid = new Set(['VU meters', 'Meter bridge', 'Speaker', 'Strings', 'Tape', 'Waveform', 'Scope', 'Lissajous']);
+
 // One press: parts, styles, morphs, camera moves and colours, all from the song itself.
 // The seed changes on every press, so pressing again offers a different cut.
 export function direct(table, seed) {
@@ -124,8 +127,13 @@ export function direct(table, seed) {
       const push = 1.15 + 0.5 * random() + 0.3 * rank(part.energy) / 2;
       const out = random() < 0.3;
       const drift = () => +((random() - 0.5) * 0.16).toFixed(3);
-      keys.push({ index: part.start, z: out ? push : 1, x: 0, y: 0, ease: 'in/out' });
-      keys.push({ index: last, z: out ? 1 : push, x: drift(), y: drift(), ease: 'hold' });
+      // About half the parts also swing round in 3D: a slow turn and tilt, and for styles
+      // made of light and texture, the picture rising into a landscape on loud parts.
+      const swing = random() < 0.5, side = random() < 0.5 ? -1 : 1;
+      const lift = swing && !solid.has(style) ? +(0.25 + 0.25 * rank(part.energy) * random()).toFixed(2) : 0;
+      const pose = (u, z) => swing ? { yaw: Math.round(side * (u ? 28 : -12) * (0.6 + random())), pitch: Math.round((lift ? 38 : 14) * (0.6 + 0.6 * random())), depth: u ? lift : lift / 2 } : {};
+      keys.push({ index: part.start, z: out ? push : 1, x: 0, y: 0, ...pose(0), ease: 'in/out' });
+      keys.push({ index: last, z: out ? 1 : push, x: drift(), y: drift(), ...pose(1), ease: 'hold' });
     }
   }
   const names = Object.keys(palettes);

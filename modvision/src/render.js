@@ -3,6 +3,7 @@ import { camera, home } from './camera.js';
 import { inks, palettes } from './colour.js';
 import { lyricAt } from './lyrics.js';
 import { morph } from './morph.js';
+import { flat, orbit } from './orbit.js';
 import { sceneAt } from './scenes.js';
 import { styles } from './styles.js';
 
@@ -121,7 +122,11 @@ export function renderFrame(ctx, table, index, settings) {
   const { style, from, u } = sceneAt(settings.scenes, index, table.fps);
   // With an image, every style is drawn on its own layer and screened over it: the
   // dark background drops away and only the light of the visual lands on the picture.
-  const target = settings.art ? layer('visual', w, h) : ctx;
+  // In 3D the whole flat picture, image included, is drawn first and then carried by
+  // the orbit camera; titles and lyrics stay flat on top, facing the viewer.
+  const pose = camera(index, settings, style), spatial = !flat(pose);
+  const base = spatial ? layer('flat', w, h) : ctx;
+  const target = settings.art ? layer('visual', w, h) : base;
   if (from && from !== style) {
     const [before, after] = [from, style].map((name, i) => {
       const surface = layer('morph' + i, w, h);
@@ -131,11 +136,12 @@ export function renderFrame(ctx, table, index, settings) {
     morph(target, before, after, u);
   } else drawStyle(target, frame, style, settings, ink);
   if (settings.art) {
-    drawArt(ctx, frame, settings, w, h);
-    ctx.globalCompositeOperation = 'screen';
-    ctx.drawImage(target.canvas, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
+    drawArt(base, frame, settings, w, h);
+    base.globalCompositeOperation = 'screen';
+    base.drawImage(target.canvas, 0, 0);
+    base.globalCompositeOperation = 'source-over';
   }
+  if (spatial) orbit(ctx, base.canvas, pose, settings.palette[3]);
   const tall = isTall(w, h);
   if (settings.title || settings.artist) drawTitles(ctx, w, h, settings, tall);
   const line = lyricAt(settings.lyrics, index / table.fps);

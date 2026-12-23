@@ -280,7 +280,13 @@ function updateScene() {
 }
 
 function updateCamera() {
-  const { z, x, y } = currentView();
+  const { z, x, y, yaw, pitch, depth } = currentView();
+  for (const [id, value, text] of [['yaw', yaw, Math.round(yaw) + '°'], ['pitch', pitch, Math.round(pitch) + '°'],
+    ['depth', depth * 100, depth ? Math.round(depth * 100) + '%' : 'Flat']]) {
+    el(id).value = value;
+    el(id + 'Value').textContent = text;
+    updateSlider(el(id));
+  }
   const slider = el('magnify');
   slider.max = Math.log2(zoomLimit());
   slider.value = Math.log2(z);
@@ -627,6 +633,12 @@ for (const id of ['zoom', 'x', 'y']) {
     if (event.key === 'Enter') input.blur();
   };
   input.onblur = () => updateCamera();
+}
+for (const id of ['yaw', 'pitch', 'depth']) {
+  el(id).oninput = event => {
+    const value = Number(event.target.value);
+    setView({ ...currentView(), [id]: id === 'depth' ? value / 100 : value });
+  };
 }
 cameraGestures(preview, {
   read: () => { pause(); return currentView(); },

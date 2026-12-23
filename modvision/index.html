@@ -89,7 +89,7 @@
             <div class="lens">
               <div class="heading">
                 <h2>Camera</h2>
-                <button id="resetView" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
+                <button id="resetView" class="quiet" title="Reset zoom, centre and orbit here"><svg><use href="#reset"/></svg>Reset</button>
               </div>
               <div class="control">
                 <label for="zoom">Zoom</label>
@@ -100,6 +100,21 @@
                 <span>Centre</span>
                 <label class="field">X<input aria-label="Centre X" type="number" step="any" id="x" value="0.000"></label>
                 <label class="field">Y<input aria-label="Centre Y" type="number" step="any" id="y" value="0.000"></label>
+              </div>
+              <div class="control orbit" title="Swing the camera round the picture. Drag with the right button, or Shift-drag, on the preview">
+                <label for="yaw">Turn</label>
+                <input type="range" id="yaw" min="-180" max="180" step="1" value="0">
+                <output for="yaw" id="yawValue">0°</output>
+              </div>
+              <div class="control orbit" title="Look across the picture from below or above">
+                <label for="pitch">Tilt</label>
+                <input type="range" id="pitch" min="-80" max="80" step="1" value="0">
+                <output for="pitch" id="pitchValue">0°</output>
+              </div>
+              <div class="control orbit" title="Raise the bright parts of the picture into a landscape">
+                <label for="depth">Depth</label>
+                <input type="range" id="depth" min="0" max="100" step="1" value="0">
+                <output for="depth" id="depthValue">Flat</output>
               </div>
             </div>
             <div class="motion">
@@ -222,7 +237,7 @@
     </div>
     <footer>
       <span><svg><use href="#lock"/></svg>Audio stays on this device</span>
-      <span id="hint">Drag to pan <b>·</b> Scroll to zoom <b>·</b> Space to play or pause</span>
+      <span id="hint">Drag to pan <b>·</b> Scroll to zoom <b>·</b> Shift-drag to orbit <b>·</b> Space to play or pause</span>
       <span class="suite"><a href="/#apps">All mõd apps</a> <b>·</b> <a href="/privacy.html">Privacy</a></span>
       <span class="format" id="formatLabel">16:9 <b>·</b> 30 fps</span>
     </footer>

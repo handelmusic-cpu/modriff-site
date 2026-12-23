@@ -136,6 +136,8 @@ output { margin-left: auto; }
 .heading { margin: -3px 0; }
 .control, .ease, .checks { color: #c0c1b6; font-size: 13px; gap: 10px; }
 .control > :first-child:not(input) { flex: 0 0 50px; }
+.orbit input { flex: 1; min-width: 0; }
+.orbit output { flex: 0 0 44px; text-align: right; font-variant-numeric: tabular-nums; color: #e7e3d4; }
 .field, input[type=text] {
   background: var(--well); border: 1px solid #3b3d36; border-radius: 4px; height: 34px; padding: 0 9px;
 }

@@ -1,4 +1,4 @@
-import { MIN_ZOOM, clamp, zoomAt } from './camera.js';
+import { MIN_ZOOM, TILT, TURN, clamp, zoomAt } from './camera.js';
 
 export function cameraGestures(canvas, { read, write, limit }) {
   const pointers = new Map();
@@ -31,8 +31,13 @@ export function cameraGestures(canvas, { read, write, limit }) {
     write(zoomAt(view, z, point(event)));
   }, { passive: false });
 
+  // The right button or Shift swings the camera round the picture instead of sliding it:
+  // across the frame is a half turn, up the frame is a full tilt.
+  let orbiting = false;
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || pointers.size >= 2) return;
+    if (![0, 2].includes(event.button) || pointers.size >= 2) return;
+    if (!pointers.size) orbiting = event.button === 2 || event.shiftKey;
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, point(event));
     start = { view: read(), ...gesture() };
@@ -41,6 +46,13 @@ export function cameraGestures(canvas, { read, write, limit }) {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, point(event));
     const now = gesture();
+    if (orbiting && pointers.size === 1) {
+      const { yaw = 0, pitch = 0 } = start.view;
+      let turn = (yaw + (now.x - start.x) * 180 + TURN) % (2 * TURN);
+      if (turn < 0) turn += 2 * TURN;
+      write({ ...start.view, yaw: turn - TURN, pitch: clamp(pitch - (now.y - start.y) * 160, -TILT, TILT) });
+      return;
+    }
     const z = clamp(start.view.z * now.distance / start.distance, MIN_ZOOM, limit());
     const view = zoomAt(start.view, z, start);
     view.x += (start.x - now.x) / z;
