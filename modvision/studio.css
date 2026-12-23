@@ -326,3 +326,15 @@ dialog textarea { margin-top: 6px; }
 @media (max-width:580px) { .track-choice { flex-wrap:wrap; gap:6px; } }
 #curve { padding: 4px; width: 90px; min-width: 80px; }
 #lane { scroll-margin-top: 36vh; }
+
+/* The bar holds the name and both buttons down to the narrowest iPhone (375 px). */
+@media (max-width: 430px) { #count { display: none; } }
+@media (max-width: 400px) { .load svg { display: none; } }
+@media (max-width: 680px) {
+  /* The expanded player owns the whole screen; the tab bar would sit on its controls. */
+  body:has(.monitor.expanded) #tabs { display: none; }
+  footer .format { display: none; }
+  /* Without this the Auto-direct icon is squeezed to a sliver by its long label. */
+  .direct svg { flex: none; }
+  .direct button { padding-inline: 8px; }
+}
