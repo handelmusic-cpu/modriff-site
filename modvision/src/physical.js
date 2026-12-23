@@ -43,9 +43,10 @@ function vuPosition(db) {
 // Running that spring over the last second and a half gives the same needle on any seek.
 function needle(table, column, index) {
   const { fps } = table, start = Math.max(0, index - Math.round(fps * 1.5)), steps = 4, dt = 1 / fps / steps;
-  // 0 VU sits at -16 dBFS RMS, where a mastered mix swings the needle round the middle.
-  const target = i => vuPosition(20 * Math.log10(column[i] + 1e-6) + 16);
-  const omega = circle * 2.1, zeta = 0.78;
+  // Levels arrive measured against the song's own loud parts (0.85 there), so loud
+  // passages push into the red and quieter ones fall back down the scale.
+  const target = i => vuPosition(20 * Math.log10(column[i] + 1e-6) + 6);
+  const omega = circle * 2.6, zeta = 0.72;
   let pos = target(start), vel = 0;
   for (let i = start + 1; i <= index; i++) {
     const goal = target(i);
@@ -444,7 +445,124 @@ function laser(ctx, frame, t, { w, h, side, ink }, { seed }) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+
+// ---- Pendulums -----------------------------------------------------------------------------
+// Chains of three rods, each hung from a rail that the music shakes. Joined pendulums are
+// chaotic: a small push sends the end of the chain somewhere new, so the same song gives
+// wild, never-repeating figures. Chaos also means the motion can't be worked out at an
+// arbitrary frame, so each song is simulated once from the start, frame by frame, and
+// every frame's joints are kept; playback, seeking and export all read the same record.
+const CHAINS = 4, LINKS = 3, JOINTS = CHAINS * (LINKS + 1);
+const rods = [[0.2, 0.15, 0.12], [0.16, 0.16, 0.12], [0.21, 0.12, 0.14], [0.15, 0.15, 0.15]];
+const swings = new WeakMap();
+
+function pendulumRecord(table, upTo) {
+  let rec = swings.get(table);
+  if (!rec) {
+    const random = mulberry32(911), p = new Float64Array(JOINTS * 2), q = new Float64Array(JOINTS * 2);
+    for (let c = 0; c < CHAINS; c++) {
+      let x = (c - (CHAINS - 1) / 2) * 0.28, y = -0.3, angle = 0.6 + random() * 1.6;
+      for (let k = 0; k <= LINKS; k++) {
+        const j = (c * (LINKS + 1) + k) * 2;
+        if (k) { x += Math.sin(angle) * rods[c][k - 1]; y += Math.cos(angle) * rods[c][k - 1]; angle += (random() - 0.5) * 2; }
+        p[j] = q[j] = x; p[j + 1] = q[j + 1] = y;
+      }
+    }
+    rec = { done: 0, p, q, frames: new Float32Array(table.count * JOINTS * 2), random };
+    rec.frames.set(Float32Array.from(p), 0);
+    swings.set(table, rec);
+  }
+  const { fps } = table, steps = 8, dt = 1 / fps / steps, gravity = 5;
+  for (let i = rec.done + 1; i <= upTo; i++) {
+    const bass = table.bass[i], hit = table.hit[i], drive = table.drive[i];
+    for (let s = 0; s < steps; s++) {
+      const time = (i + s / steps) / fps;
+      for (let c = 0; c < CHAINS; c++) {
+        // The rail sways with the bass and jolts upward on each hit.
+        const base = (c * (LINKS + 1)) * 2;
+        rec.p[base] = (c - (CHAINS - 1) / 2) * 0.28 + 0.06 * bass * Math.sin(drive * 2.1 + c * 1.7 + time * 0.8);
+        rec.p[base + 1] = -0.3 - 0.035 * hit * Math.abs(Math.sin(c * 2.3 + i));
+        for (let k = 1; k <= LINKS; k++) {
+          const j = base + k * 2;
+          let vx = (rec.p[j] - rec.q[j]) * 0.99985, vy = (rec.p[j + 1] - rec.q[j + 1]) * 0.99985;
+          // Each hit flicks the ends of the chains, the last rod hardest.
+          if (s === 0 && hit > 0.6 && k === LINKS) {
+            const a = rec.random() * circle;
+            vx += Math.cos(a) * hit * 0.006; vy += Math.sin(a) * hit * 0.006;
+          }
+          const speed = Math.hypot(vx, vy), cap = 0.02;
+          if (speed > cap) { vx *= cap / speed; vy *= cap / speed; }
+          rec.q[j] = rec.p[j]; rec.q[j + 1] = rec.p[j + 1];
+          rec.p[j] += vx; rec.p[j + 1] += vy + gravity * dt * dt;
+        }
+        // Keep every rod its own length; the rail end is fixed, so pull only the lower joint
+        // for the first rod and share the correction further down.
+        for (let pass = 0; pass < 6; pass++) {
+          for (let k = 1; k <= LINKS; k++) {
+            const a = base + (k - 1) * 2, b = base + k * 2;
+            const dx = rec.p[b] - rec.p[a], dy = rec.p[b + 1] - rec.p[a + 1];
+            const length = Math.hypot(dx, dy) || 1e-9, error = (length - rods[c][k - 1]) / length;
+            if (k === 1) { rec.p[b] -= dx * error; rec.p[b + 1] -= dy * error; }
+            else {
+              rec.p[a] += dx * error * 0.5; rec.p[a + 1] += dy * error * 0.5;
+              rec.p[b] -= dx * error * 0.5; rec.p[b + 1] -= dy * error * 0.5;
+            }
+          }
+        }
+      }
+    }
+    for (let j = 0; j < JOINTS * 2; j++) rec.frames[i * JOINTS * 2 + j] = rec.p[j];
+    rec.done = i;
+  }
+  return rec.frames;
+}
+
+function pendulums(ctx, frame, t, { w, h, side, ink }) {
+  const { table, index } = frame, frames = pendulumRecord(table, index);
+  const at = (i, c, k) => {
+    const j = (Math.max(0, i) * JOINTS + c * (LINKS + 1) + k) * 2;
+    return [w / 2 + frames[j] * side, h / 2 + (frames[j + 1] - 0.05) * side];
+  };
+  const inks = [ink.a, ink.b, ink.c, mix(ink.a, ink.b, 0.5)];
+  ctx.fillStyle = color(mix(ink.bg, white, 0.03));
+  ctx.fillRect(0, 0, w, h);
+  // Trails: where the chain ends have been over the last few seconds, newest brightest.
+  const span = Math.round(table.fps * 3.5);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let c = 0; c < CHAINS; c++) {
+    for (let k = 2; k <= LINKS; k++) {
+      const strength = k === LINKS ? 1 : 0.3;
+      for (let n = 1; n <= span; n++) {
+        const i = index - span + n;
+        if (i < 1) continue;
+        const [x0, y0] = at(i - 1, c, k), [x1, y1] = at(i, c, k), fade = n / span;
+        ctx.strokeStyle = color(mix(inks[c], white, 0.15 * fade), fade * fade * 0.9 * strength);
+        ctx.lineWidth = side * (0.0015 + 0.004 * fade * strength) * (1 + frame.rms * 0.6);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // The rail, then the rods and brass joints.
+  const rail = h / 2 + (-0.3 - 0.05) * side;
+  ctx.fillStyle = color(mix(ink.bg, white, 0.25));
+  ctx.fillRect(w / 2 - side * 0.56, rail - side * 0.006, side * 1.12, side * 0.012);
+  for (let c = 0; c < CHAINS; c++) {
+    ctx.strokeStyle = color(mix(ink.bg, white, 0.55));
+    ctx.lineWidth = side * 0.004;
+    ctx.beginPath();
+    for (let k = 0; k <= LINKS; k++) { const [x, y] = at(index, c, k); if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+    ctx.stroke();
+    for (let k = 0; k <= LINKS; k++) {
+      const [x, y] = at(index, c, k), r = side * (k === LINKS ? 0.014 + 0.008 * frame.hit : 0.008);
+      ctx.fillStyle = color(k === LINKS ? mix(inks[c], white, 0.3) : mix(ink.a, white, 0.2));
+      ctx.beginPath(); ctx.arc(x, y, r, 0, circle); ctx.fill();
+    }
+  }
+}
+
 export const physicalStyles = {
   'VU meters': vuMeters, Speaker: speaker, Water: water, Strings: strings, Chladni: chladni,
-  Spectrogram: spectrogram, Lissajous: lissajous, Laser: laser
+  Spectrogram: spectrogram, Lissajous: lissajous, Laser: laser, Pendulums: pendulums
 };

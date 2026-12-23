@@ -1,9 +1,9 @@
 import { frameAt } from './analysis.js';
 import { decodeFile } from './audiofile.js';
-import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM } from './camera.js';
+import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM, POSE } from './camera.js';
 import { palettes } from './colour.js';
 import { demoTrack } from './demo.js';
-import { direct } from './direct.js';
+import { autoCut, direct } from './direct.js';
 import { exportQueue } from './export.js';
 import { formats } from './formats.js';
 import { cameraGestures } from './gestures.js';
@@ -21,7 +21,7 @@ const ctx = preview.getContext('2d', { alpha: false });
 const context = new AudioContext();
 const player = new Player(context, () => refresh(true));
 const lane = new Timeline(el('lane'), {
-  pause, play, seek, snap: () => el('snap').checked
+  pause, play, seek, changed, track: () => activeTrack(), curve: () => el('curve').value, snap: () => el('snap').checked
 });
 let settings = settingsFor('Golden Hour', 'Demo track');
 let table, buffer, worker, loadId = 0, index = 0, animation, defaultEase = 'in/out';
@@ -30,10 +30,12 @@ let quality = 1, drawCost = 0, drawCount = 0;
 const fps = () => Number(el('fps').value);
 const sceneIndex = () => sceneAt(settings.scenes, index, table.fps).i;
 const currentScene = () => settings.scenes[sceneIndex()];
-const currentView = () => camera(index, settings, currentScene().style);
-const zoomLimit = () => maxZoom(currentScene().style);
-const keyIndex = () => keyAtOrBefore(settings.keys, index);
-const currentKey = () => settings.keys[keyIndex()]?.index === index ? settings.keys[keyIndex()] : null;
+let editingArt = false;
+const activeTrack = () => editingArt ? settings.background : settings;
+const currentView = () => camera(index, activeTrack(), editingArt ? undefined : currentScene().style);
+const zoomLimit = () => editingArt ? 8 : maxZoom(currentScene().style);
+const keyIndex = () => keyAtOrBefore(activeTrack().keys, index);
+const currentKey = () => activeTrack().keys[keyIndex()]?.index === index ? activeTrack().keys[keyIndex()] : null;
 
 function status(message = '') {
   el('status').textContent = message;
@@ -68,6 +70,33 @@ function analyse(audio, rate, id, label) {
   });
 }
 
+// A locally packaged demo can supply media without putting recordings in source control.
+function songDemo(title, artist, art, duration, rate) {
+  const edit = settingsFor(title, artist, 'Field');
+  edit.art = art;
+  edit.artName = artist + ' · Cover';
+  edit.motion = 0;
+  edit.dim = 0;
+  edit.palette = ['#70f5ed', '#9b82ef', '#f5aa66', '#040507'];
+  const at = second => Math.round(second * rate);
+  const pose = (time, z, rotation, opacity, ease = 'in/out') =>
+    ({ ...home(), index: at(time), z, rotation, opacity, ease });
+  edit.background.keys = [
+    pose(0, 1, 0, 0.92), pose(5, 1.15, 0, 0.78), pose(9, 0.62, 180, 0.45),
+    pose(13, 1, 360, 0.9), pose(15, 1.32, 360, 0), pose(26, 0.78, 360, 0),
+    pose(30, 1, 360, 0.9), pose(42, 1.14, 353, 0.44), pose(48, 0.72, 360, 0),
+    pose(57, 1.22, 360, 0), pose(61, 1, 360, 0.94), pose(69, 0.64, 180, 0.48),
+    pose(77, 1, 0, 0.98), pose(82, 1.05, 0, 0.95), pose(85.9, 1.17, 0, 0)
+  ].filter(key => key.index < duration * rate);
+  edit.keys = [pose(0, 1, 0, 1), pose(15, 1.25, 90, 1), pose(30, 1, 360, 1),
+    pose(48, 1.4, 400, 1), pose(61, 1, 360, 1), pose(77, 1.1, 540, 1)]
+    .filter(key => key.index < duration * rate);
+  for (const [time, style] of [[14, 'Halo'], [29, 'Tide'], [45, 'Bloom'], [60, 'Waveform'], [76, 'Field']]) {
+    if (time < duration) edit.scenes.push({ index: at(time), style, morph: 1 });
+  }
+  return edit;
+}
+
 function demoSettings() {
   const demo = settingsFor('Golden Hour', 'Demo track');
   demo.scenes.push({ index: 225, style: 'Halo', morph: 2.5 }, { index: 413, style: 'Murmuration', morph: 2.5 });
@@ -82,7 +111,7 @@ function demoSettings() {
 
 // Frame numbers are the only time base in an edit, so a new frame rate moves them all.
 function retimeAll(target, ratio) {
-  for (const list of [target.keys, target.scenes]) {
+  for (const list of [target.keys, target.background.keys, target.scenes]) {
     let last = -1;
     for (const item of list) {
       item.index = Math.max(last + 1, Math.round(item.index * ratio));
@@ -93,11 +122,11 @@ function retimeAll(target, ratio) {
 }
 
 function install(audio, next, { lyrics = '', at = 0, restored = false } = {}) {
-  if (audio !== buffer) player.load(audio);
+  if (audio !== buffer) { player.load(audio); editingArt = false; el('curve').value = 'z'; }
   buffer = audio;
   table = next;
   index = 0;
-  defaultEase = settings.keys.at(-1)?.ease ?? 'in/out';
+  defaultEase = activeTrack().keys.at(-1)?.ease ?? 'in/out';
   el('title').value = settings.title;
   el('artist').value = settings.artist;
   el('punch').checked = settings.punch;
@@ -119,7 +148,7 @@ function install(audio, next, { lyrics = '', at = 0, restored = false } = {}) {
 }
 
 function enable(on) {
-  for (const id of ['fps', 'direct', 'generate', 'open']) el(id).disabled = !on;
+  for (const id of ['fps', 'direct', 'autoCut', 'generate', 'open']) el(id).disabled = !on;
   updateFormats();
 }
 
@@ -157,6 +186,7 @@ const pick = saved => Object.fromEntries(Object.entries(saved).filter(([k]) => k
 
 el('fresh').onclick = () => {
   forget(storeKey);
+  if (el('demoMedia') && storeKey?.startsWith('modvision:demo/')) { clearTimeout(saveTimer); location.reload(); return; }
   const fresh = settingsFor(settings.title, '', 'Bloom');
   settings = fresh;
   changedRevision();
@@ -280,11 +310,17 @@ function updateScene() {
 }
 
 function updateCamera() {
-  const { z, x, y, yaw, pitch, depth } = currentView();
-  for (const [id, value, text] of [['yaw', yaw, Math.round(yaw) + '°'], ['pitch', pitch, Math.round(pitch) + '°'],
-    ['depth', depth * 100, depth ? Math.round(depth * 100) + '%' : 'Flat']]) {
-    el(id).value = value;
-    el(id + 'Value').textContent = text;
+  const { z, x, y, rotation, opacity } = currentView();
+  const pose = currentView();
+  el('roll').value = rotation;
+  updateSlider(el('roll'));
+  el('opacity').value = opacity * 100;
+  el('opacityValue').textContent = Math.round(opacity * 100) + '%';
+  updateSlider(el('opacity'));
+  for (const id of POSE) {
+    const value = pose[id] ?? 0;
+    el(id).value = id === 'depth' ? value * 100 : value;
+    el(id + 'Value').textContent = id === 'depth' ? (value ? Math.round(value * 100) + '%' : 'Flat') : Math.round(value) + '°';
     updateSlider(el(id));
   }
   const slider = el('magnify');
@@ -294,18 +330,18 @@ function updateCamera() {
   updateSlider(slider);
   el('zoom').max = zoomLimit();
   const digits = Math.min(9, 3 + Math.max(0, Math.ceil(Math.log10(z)) - 1));
-  for (const [id, value] of [['zoom', z.toFixed(z < 100 ? 2 : 0)], ['x', x.toFixed(digits)], ['y', y.toFixed(digits)]]) {
+  for (const [id, value] of [['rotation', Number(rotation.toFixed(3))], ['zoom', z.toFixed(z < 100 ? 2 : 0)], ['x', x.toFixed(digits)], ['y', y.toFixed(digits)]]) {
     if (document.activeElement !== el(id)) el(id).value = value;
   }
 
-  const pos = keyIndex(), key = currentKey(), count = settings.keys.length;
+  const pos = keyIndex(), key = currentKey(), count = activeTrack().keys.length;
   el('keyCount').textContent = key ? `Keyframe ${pos + 1} of ${count}` :
     (count ? `${count} keyframe${count === 1 ? '' : 's'}` : 'No keyframes');
   el('prevKey').disabled = pos < (key ? 1 : 0);
   el('nextKey').disabled = pos + 1 >= count;
   el('add').disabled = !!key && !player.playing;
   el('remove').disabled = !key;
-  const ease = settings.keys[Math.max(0, pos)]?.ease ?? defaultEase;
+  const ease = activeTrack().keys[Math.max(0, pos)]?.ease ?? defaultEase;
   for (const button of el('easing').children) {
     button.setAttribute('aria-pressed', button.dataset.ease === ease);
   }
@@ -439,10 +475,19 @@ el('direct').onclick = () => {
   status(`Directed ${settings.scenes.length} part${settings.scenes.length === 1 ? '' : 's'}. Press again for another cut.`);
 };
 
+el('autoCut').onclick = () => {
+  if (!table) return;
+  pause();
+  Object.assign(settings, autoCut(table, directSeed++ * 7919 + settings.seed));
+  repaintTiles();
+  edited();
+  status(`Cut ${settings.scenes.length - 1} times on the beat. Press again for another take.`);
+};
+
 // Undo keeps whole edits, not keystrokes: changes less than 0.7 s apart (a slider drag,
 // typing a title) go back together. The image itself is not part of it.
-const remembered = ['title', 'artist', 'view', 'keys', 'scenes', 'palette', 'punch', 'reaction', 'blur', 'dim', 'motion'];
-let past = [], future = [], present = null, lastEdit = 0;
+const remembered = ['title', 'artist', 'view', 'keys', 'background', 'scenes', 'palette', 'punch', 'reaction', 'blur', 'dim', 'motion'];
+let past = [], future = [], present = null, lastEdit = 0, lastControl;
 const snapshot = () => JSON.stringify({
   ...Object.fromEntries(remembered.map(k => [k, settings[k]])), lyricText: el('lyrics').value
 });
@@ -462,10 +507,12 @@ function track() {
   if (now === present) return;
   // Drags and typing arrive as many small events and go back as one; a press is its own step.
   const continuous = ['input', 'pointermove', 'wheel'].includes(globalThis.event?.type);
-  if (!continuous || Date.now() - lastEdit > 700) {
+  const control = globalThis.event?.target;
+  if (!continuous || control !== lastControl || !past.length || Date.now() - lastEdit > 700) {
     past.push(present);
     if (past.length > 200) past.shift();
   }
+  lastControl = control;
   lastEdit = Date.now();
   present = now;
   future = [];
@@ -503,7 +550,7 @@ function addKey() {
   pause();
   if (currentKey()) return;
   const key = { ...currentView(), index, ease: defaultEase };
-  settings.keys.splice(keyIndex() + 1, 0, key);
+  activeTrack().keys.splice(keyIndex() + 1, 0, key);
   edited();
 }
 
@@ -511,7 +558,7 @@ function removeKey() {
   if (!currentKey()) return;
   pause();
   if (!currentKey()) return;
-  settings.keys.splice(keyIndex(), 1);
+  activeTrack().keys.splice(keyIndex(), 1);
   edited();
 }
 
@@ -595,11 +642,13 @@ el('untap').onclick = () => writeLyrics(clearFrom(el('lyrics').value, player.sec
 function setView(view) {
   if (!table) return;
   pause();
-  if (settings.keys.length === 0) settings.view = view;
+  const layer = activeTrack();
+  if (!layer.keys.length && index === 0) layer.view = view;
   else {
-    // A change between keys records the pose here without overwriting either neighbour.
-    if (!currentKey()) addKey();
-    Object.assign(currentKey(), view);
+    // A first adjustment away from zero needs an anchor or it changes the entire song.
+    if (!layer.keys.length) layer.keys.push({ ...layer.view, index: 0, ease: defaultEase });
+    if (!currentKey()) layer.keys.splice(keyIndex() + 1, 0, { ...view, index, ease: defaultEase });
+    else Object.assign(currentKey(), view);
   }
   edited();
 }
@@ -608,17 +657,52 @@ el('add').onclick = addKey;
 el('remove').onclick = removeKey;
 el('prevKey').onclick = () => {
   pause();
-  const key = settings.keys[keyIndex() - (currentKey() ? 1 : 0)];
+  const key = activeTrack().keys[keyIndex() - (currentKey() ? 1 : 0)];
   if (key) seek(key.index);
 };
 el('nextKey').onclick = () => {
   pause();
-  const key = settings.keys[keyIndex() + 1];
+  const key = activeTrack().keys[keyIndex() + 1];
   if (key) seek(key.index);
 };
+function showTrack() {
+  el('cameraTrack').setAttribute('aria-pressed', !editingArt);
+  el('artTrack').setAttribute('aria-pressed', editingArt);
+  el('trackHeading').textContent = editingArt ? 'Background image' : 'Visual camera';
+  el('lane').setAttribute('aria-label', editingArt ? 'Seek and edit background keyframes' : 'Seek and edit visual keyframes');
+  el('trackHelp').textContent = editingArt ? 'Rotate 360° for a spin. Opacity 0% hides the image.' : 'Rotate turns flat in the frame. Spin turns the visual; Orbit walks round it.';
+  el('fadeRow').hidden = !editingArt;
+  for (const option of el('curve').options) {
+    option.hidden = editingArt ? POSE.includes(option.value) : option.value === 'opacity';
+  }
+  if (el('curve').selectedOptions[0]?.hidden) el('curve').value = 'z';
+  for (const id of POSE) el(id).parentElement.hidden = editingArt;
+  el('punch').parentElement.hidden = editingArt;
+}
+function switchTrack(art) {
+  if (!table) return;
+  if (art && !settings.art) { el('artFile').click(); return; }
+  pause();
+  editingArt = art;
+  defaultEase = activeTrack().keys.at(-1)?.ease ?? 'in/out';
+  lastEdit = 0;
+  showTrack();
+  lane.rebuild();
+  refresh(true);
+}
+el('curve').onchange = () => lane.rebuild();
+el('cameraTrack').onclick = () => switchTrack(false);
+el('artTrack').onclick = () => switchTrack(true);
+el('animateArt').onclick = () => {
+  document.querySelector('[data-show="timeline"]')?.click();
+  switchTrack(true);
+  el('lane').scrollIntoView({ block: 'center' });
+};
+el('roll').oninput = event => setView({ ...currentView(), rotation: Number(event.target.value) });
+el('opacity').oninput = event => setView({ ...currentView(), opacity: Number(event.target.value) / 100 });
 el('resetView').onclick = () => setView(home());
 el('magnify').oninput = event => setView({ ...currentView(), z: 2 ** Number(event.target.value) });
-for (const id of ['zoom', 'x', 'y']) {
+for (const id of ['zoom', 'x', 'y', 'rotation']) {
   const input = el(id);
   input.onfocus = () => { pause(); input.select(); };
   input.onchange = () => {
@@ -626,6 +710,7 @@ for (const id of ['zoom', 'x', 'y']) {
     if (!Number.isFinite(value)) return;
     const view = currentView();
     if (id === 'zoom') view.z = clamp(value, MIN_ZOOM, zoomLimit());
+    else if (id === 'rotation') view.rotation = value;
     else view[id] = clamp(value, -10, 10);
     setView(view);
   };
@@ -634,22 +719,27 @@ for (const id of ['zoom', 'x', 'y']) {
   };
   input.onblur = () => updateCamera();
 }
-for (const id of ['yaw', 'pitch', 'depth']) {
+for (const id of POSE) {
   el(id).oninput = event => {
     const value = Number(event.target.value);
     setView({ ...currentView(), [id]: id === 'depth' ? value / 100 : value });
   };
 }
+// What a plain drag does is kept on this device; on a phone there is no Shift key,
+// so the choice is the way to reach the other two.
+const dragMode = el('dragMode');
+dragMode.value = localStorage.getItem('modvision.drag') ?? 'spin';
+dragMode.onchange = () => localStorage.setItem('modvision.drag', dragMode.value);
 cameraGestures(preview, {
-  read: () => { pause(); return currentView(); },
-  write: setView, limit: zoomLimit
+  read: () => { pause(); return editingArt ? { ...currentView(), background: true } : currentView(); },
+  write: ({ background, ...view }) => setView(view), limit: zoomLimit, mode: () => dragMode.value
 });
 
 for (const button of el('easing').children) {
   button.onclick = () => {
     pause();
     defaultEase = button.dataset.ease;
-    const key = settings.keys[Math.max(0, keyIndex())];
+    const key = activeTrack().keys[Math.max(0, keyIndex())];
     if (key) key.ease = defaultEase;
     edited();
   };
@@ -675,6 +765,8 @@ el('reaction').oninput = () => {
 };
 
 function showArt() {
+  if (!settings.art) editingArt = false;
+  showTrack();
   el('artControls').hidden = el('dropArt').hidden = !settings.art;
   el('artName').textContent = settings.art ? settings.artName : 'Add image';
   for (const name of ['motion', 'blur', 'dim']) {
@@ -698,6 +790,7 @@ el('artFile').onchange = async () => {
       : probe;
     if (fit < 1) probe.close();
     settings.artName = file.name;
+    switchTrack(true);
     showArt();
     changed();
     refresh(true);
@@ -708,6 +801,7 @@ el('artFile').onchange = async () => {
 el('dropArt').onclick = () => {
   settings.art?.close();
   settings.art = null;
+  switchTrack(false);
   showArt();
   changed();
   refresh(true);
@@ -894,8 +988,28 @@ document.addEventListener('keydown', event => {
 });
 
 (async () => {
-  const id = loadId, audio = demoTrack(context);
+  const id = loadId, media = el('demoMedia');
   try {
+    if (media) {
+      const { song, image, title, artist } = JSON.parse(media.textContent);
+      const blob = data => new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))]);
+      status('Opening demo…');
+      const [audio, art] = await Promise.all([decodeFile(blob(song)), createImageBitmap(blob(image))]);
+      if (id !== loadId) return;
+      storeKey = songKey('demo/' + title, audio.duration);
+      const saved = restore(storeKey);
+      if (saved?.fps) el('fps').value = saved.fps;
+      const next = await analyse(audio, fps(), id, 'Analysing demo… ');
+      if (id !== loadId) return;
+      settings = songDemo(title, artist, art, audio.duration, next.fps);
+      if (saved) Object.assign(settings, pick(saved));
+      install(audio, next, { lyrics: saved?.lyricText ?? '', restored: !!saved });
+      el('curve').value = 'rotation';
+      switchTrack(true);
+      if (saved?.format) previewFormat(formats.find(f => f.id === saved.format) ?? format);
+      return;
+    }
+    const audio = demoTrack(context);
     const next = await analyse(audio, fps(), id);
     if (id !== loadId) return;
     settings = demoSettings();

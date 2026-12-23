@@ -5,8 +5,8 @@ import { mulberry32 } from './random.js';
 // Styles grouped by how much they ask of the music. Quiet parts get the slow ones.
 const moods = [
   ['Tide', 'Canopy', 'Fern', 'Field', 'Tape', 'Halo', 'Ribbon', 'Water', 'Strings', 'Chladni', 'Spectrogram'],
-  ['Bloom', 'Murmuration', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia', 'VU meters', 'Lissajous', 'Chladni', 'Strings'],
-  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope', 'Speaker', 'Laser', 'VU meters']
+  ['Bloom', 'Murmuration', 'Pendulums', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia', 'VU meters', 'Lissajous', 'Chladni', 'Strings'],
+  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope', 'Speaker', 'Laser', 'VU meters', 'Pendulums']
 ];
 const C = [-0.745, 0.113];
 
@@ -131,11 +131,76 @@ export function direct(table, seed) {
       // made of light and texture, the picture rising into a landscape on loud parts.
       const swing = random() < 0.5, side = random() < 0.5 ? -1 : 1;
       const lift = swing && !solid.has(style) ? +(0.25 + 0.25 * rank(part.energy) * random()).toFixed(2) : 0;
-      const pose = (u, z) => swing ? { yaw: Math.round(side * (u ? 28 : -12) * (0.6 + random())), pitch: Math.round((lift ? 38 : 14) * (0.6 + 0.6 * random())), depth: u ? lift : lift / 2 } : {};
+      // Objects are spun in place; landscapes are flown over by the camera.
+      const spinning = swing && !lift && random() < 0.7;
+      const pose = u => !swing ? {} : spinning
+        ? { spin: Math.round(side * (u ? 40 : -15) * (0.6 + random())), lean: Math.round((u ? 12 : -6) * (0.5 + random())) }
+        : { yaw: Math.round(side * (u ? 28 : -12) * (0.6 + random())), pitch: Math.round((lift ? 38 : 14) * (0.6 + 0.6 * random())), depth: u ? lift : lift / 2 };
       keys.push({ index: part.start, z: out ? push : 1, x: 0, y: 0, ...pose(0), ease: 'in/out' });
       keys.push({ index: last, z: out ? 1 : push, x: drift(), y: drift(), ...pose(1), ease: 'hold' });
     }
   }
   const names = Object.keys(palettes);
   return { scenes, keys, palette: [...palettes[names[Math.floor(random() * names.length)]]], punch: true };
+}
+
+// The beat: the spacing that best lines the hits up with a shifted copy of themselves,
+// between 60 and 190 beats a minute, then the offset that puts the grid on the hits.
+export function beatGrid(table) {
+  const { count, fps, hit } = table;
+  let period = fps / 2, best = -1;
+  for (let lag = Math.round(fps * 60 / 190); lag <= Math.round(fps); lag++) {
+    let sum = 0;
+    for (let i = lag; i < count; i++) sum += hit[i] * hit[i - lag];
+    // A slight lean towards the 120 region keeps half and double tempo from winning by a hair.
+    const score = sum / (count - lag) * (1 - 0.15 * Math.abs(Math.log2(lag / (fps / 2))));
+    if (score > best) { best = score; period = lag; }
+  }
+  // Refine to a fraction of a frame, so the grid does not drift over a whole song.
+  let fine = period, offset = 0, top = -1;
+  for (let p = period - 0.5; p <= period + 0.5; p += 0.02) {
+    for (let phase = 0; phase < p; phase++) {
+      let sum = 0;
+      for (let t = phase; t < count; t += p) sum += hit[Math.round(t)] ?? 0;
+      if (sum > top) { top = sum; fine = p; offset = phase; }
+    }
+  }
+  const beats = [];
+  for (let t = offset; t < count; t += fine) beats.push(Math.round(t));
+  return { period: fine, beats };
+}
+
+// Auto cut: hard cuts between styles, on the beat. Calm parts change every two bars,
+// busier parts every bar, loud parts every two beats, and a drop (a part much louder
+// than the one before) opens with a cut on every beat of its first bar.
+export function autoCut(table, seed) {
+  const random = mulberry32(seed), { fps, hits } = table, parts = sections(table);
+  const { beats } = beatGrid(table);
+  const energies = parts.map(p => p.energy).sort((a, b) => a - b);
+  const rank = e => energies.length < 2 ? 1 : Math.min(2, Math.floor(3 * energies.indexOf(e) / energies.length));
+  const snap = i => {
+    let best = i, distance = 0.08 * fps;
+    for (const h of hits) if (Math.abs(h - i) < distance) { distance = Math.abs(h - i); best = h; }
+    return best;
+  };
+  const scenes = [];
+  let previous = null;
+  const add = (index, pool) => {
+    const choices = pool.filter(s => s !== previous && s !== 'Julia');
+    const style = choices[Math.floor(random() * choices.length)];
+    if (scenes.length && index <= scenes.at(-1).index) return;
+    scenes.push({ index, style, morph: 0 });
+    previous = style;
+  };
+  for (const [i, part] of parts.entries()) {
+    const level = rank(part.energy), drop = i > 0 && part.energy > parts[i - 1].energy * 1.35;
+    const every = [8, 4, 2][level];
+    add(part.start, moods[drop ? 2 : level]);
+    const inside = beats.filter(b => b > part.start + 2 && b < part.end - 2);
+    inside.forEach((b, n) => {
+      if ((drop && n < 4) || (n + 1) % every === 0) add(snap(b), moods[drop && n < 4 ? 2 : level]);
+    });
+  }
+  scenes[0].index = 0;
+  return { scenes };
 }

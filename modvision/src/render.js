@@ -9,7 +9,7 @@ import { styles } from './styles.js';
 
 export function settingsFor(title, artist = '', style = 'Bloom') {
   return {
-    title, artist, seed: 11, view: home(), keys: [], punch: false,
+    title, artist, seed: 11, view: home(), keys: [], background: { view: home(), keys: [] }, punch: false,
     scenes: [{ index: 0, style, morph: 0 }], palette: [...palettes.Studio], lyrics: [],
     reaction: 1, art: null, blur: 0, dim: 0.55, motion: 0.3
   };
@@ -84,16 +84,20 @@ function canFilter() {
   return filterWorks;
 }
 
-// The image sits still behind the camera, like the titles. It breathes with the hits.
+// Artwork has its own transform. Hit motion is additive, never baked into its keys.
 function drawArt(ctx, frame, settings, w, h) {
   const { art, blur, dim, motion } = settings, side = Math.min(w, h);
   const t = frame.index / frame.table.fps, move = (frame.hit + 0.65 * frame.rms) * motion;
+  const pose = camera(frame.index, settings.background ?? { view: home(), keys: [] });
   const soft = blur * side / 720;
-  const fit = Math.max((w + soft * 6) / art.width, (h + soft * 6) / art.height) * (1 + move * 0.14);
+  const fit = Math.max((w + soft * 6) / art.width, (h + soft * 6) / art.height) * (1 + move * 0.14) * pose.z;
   ctx.save();
   ctx.fillStyle = settings.palette[3];
   ctx.fillRect(0, 0, w, h);
   ctx.translate(w / 2 + move * side * 0.012 * Math.sin(t * 53), h / 2 + move * side * 0.012 * Math.cos(t * 43));
+  ctx.globalAlpha = pose.opacity;
+  ctx.translate(-pose.x * side * pose.z, -pose.y * side * pose.z);
+  ctx.rotate(pose.rotation * Math.PI / 180);
   const dw = art.width * fit, dh = art.height * fit;
   if (soft && canFilter()) {
     ctx.filter = `blur(${soft}px)`;
@@ -122,11 +126,9 @@ export function renderFrame(ctx, table, index, settings) {
   const { style, from, u } = sceneAt(settings.scenes, index, table.fps);
   // With an image, every style is drawn on its own layer and screened over it: the
   // dark background drops away and only the light of the visual lands on the picture.
-  // In 3D the whole flat picture, image included, is drawn first and then carried by
-  // the orbit camera; titles and lyrics stay flat on top, facing the viewer.
+  // Orbit and roll only the visual, including styles that manage their own camera.
   const pose = camera(index, settings, style), spatial = !flat(pose);
-  const base = spatial ? layer('flat', w, h) : ctx;
-  const target = settings.art ? layer('visual', w, h) : base;
+  const target = settings.art || spatial || pose.rotation ? layer('visual', w, h) : ctx;
   if (from && from !== style) {
     const [before, after] = [from, style].map((name, i) => {
       const surface = layer('morph' + i, w, h);
@@ -135,13 +137,25 @@ export function renderFrame(ctx, table, index, settings) {
     });
     morph(target, before, after, u);
   } else drawStyle(target, frame, style, settings, ink);
-  if (settings.art) {
-    drawArt(base, frame, settings, w, h);
-    base.globalCompositeOperation = 'screen';
-    base.drawImage(target.canvas, 0, 0);
-    base.globalCompositeOperation = 'source-over';
+  if (target !== ctx) {
+    let source = target;
+    if (spatial) {
+      source = layer('orbit', w, h);
+      orbit(source, target.canvas, pose, { background: settings.palette[3], ink: settings.palette[1] });
+    }
+    ctx.save();
+    if (settings.art) {
+      drawArt(ctx, frame, settings, w, h);
+      ctx.globalCompositeOperation = 'screen';
+    } else {
+      ctx.fillStyle = settings.palette[3];
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(pose.rotation * Math.PI / 180);
+    ctx.drawImage(source.canvas, -w / 2, -h / 2);
+    ctx.restore();
   }
-  if (spatial) orbit(ctx, base.canvas, pose, settings.palette[3]);
   const tall = isTall(w, h);
   if (settings.title || settings.artist) drawTitles(ctx, w, h, settings, tall);
   const line = lyricAt(settings.lyrics, index / table.fps);

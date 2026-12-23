@@ -1,8 +1,9 @@
 export const MIN_ZOOM = 0.25;
 export const maxZoom = style => style === 'Julia' ? 1_000_000 : 8;
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-export const home = () => ({ z: 1, x: 0, y: 0, yaw: 0, pitch: 0, depth: 0 });
-export const TURN = 180, TILT = 80;
+export const home = () => ({ z: 1, x: 0, y: 0, spin: 0, lean: 0, yaw: 0, pitch: 0, depth: 0, rotation: 0, opacity: 1 });
+export const TURN = 180, TILT = 88, LEAN = 88;
+export const POSE = ['spin', 'lean', 'yaw', 'pitch', 'depth'];
 
 const curves = {
   linear: u => u,
@@ -40,16 +41,17 @@ export function camera(frameIndex, { keys, view }, style, hit = 0) {
     x: a.x + (b.x - a.x) * v,
     y: a.y + (b.y - a.y) * v,
     // The 3D pose moves with the same easing as time, so a turn reads as a steady swing.
-    yaw: (a.yaw ?? 0) + ((b.yaw ?? 0) - (a.yaw ?? 0)) * u,
-    pitch: (a.pitch ?? 0) + ((b.pitch ?? 0) - (a.pitch ?? 0)) * u,
-    depth: (a.depth ?? 0) + ((b.depth ?? 0) - (a.depth ?? 0)) * u
+    ...Object.fromEntries(POSE.map(k => [k, (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * u])),
+    // Keep authored turns unwrapped: 0 → 360 is a spin, not two identical poses.
+    rotation: (a.rotation ?? 0) + ((b.rotation ?? 0) - (a.rotation ?? 0)) * u,
+    opacity: (a.opacity ?? 1) + ((b.opacity ?? 1) - (a.opacity ?? 1)) * u
   };
 }
 
 // Pointer coordinates are in short-side units, independent of display density.
 export function zoomAt(view, z, point) {
   const shift = 1 / view.z - 1 / z;
-  return { z, x: view.x + point.x * shift, y: view.y + point.y * shift };
+  return { ...view, z, x: view.x + point.x * shift, y: view.y + point.y * shift };
 }
 
 export function retime(keys, selected, index, lastFrame, hits) {

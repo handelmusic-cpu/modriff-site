@@ -1,15 +1,21 @@
-import { MIN_ZOOM, TILT, TURN, clamp, zoomAt } from './camera.js';
+import { LEAN, MIN_ZOOM, TILT, TURN, clamp, zoomAt } from './camera.js';
 
-export function cameraGestures(canvas, { read, write, limit }) {
+// About half a degree per pixel, the feel of mõdPülsär's device: a drag across a
+// laptop preview is roughly a full turn.
+const DEGREES_PER_PIXEL = 0.52;
+const wrap = angle => ((angle + TURN) % (2 * TURN) + 2 * TURN) % (2 * TURN) - TURN;
+
+export function cameraGestures(canvas, { read, write, limit, mode = () => 'spin' }) {
   const pointers = new Map();
-  let start;
+  let start, action;
 
   function point(event) {
     const box = canvas.getBoundingClientRect();
     const side = Math.min(box.width, box.height);
     return {
       x: (event.clientX - box.left - box.width / 2) / side,
-      y: (event.clientY - box.top - box.height / 2) / side
+      y: (event.clientY - box.top - box.height / 2) / side,
+      px: event.clientX, py: event.clientY
     };
   }
 
@@ -19,6 +25,7 @@ export function cameraGestures(canvas, { read, write, limit }) {
     return {
       x: (a.x + b.x) / 2,
       y: (a.y + b.y) / 2,
+      px: (a.px + b.px) / 2, py: (a.py + b.py) / 2,
       distance: Math.max(0.001, Math.hypot(a.x - b.x, a.y - b.y))
     };
   }
@@ -31,13 +38,12 @@ export function cameraGestures(canvas, { read, write, limit }) {
     write(zoomAt(view, z, point(event)));
   }, { passive: false });
 
-  // The right button or Shift swings the camera round the picture instead of sliding it:
-  // across the frame is a half turn, up the frame is a full tilt.
-  let orbiting = false;
+  // A plain drag does what the Drag menu says. Shift orbits the view, Option or the
+  // right button moves the picture, and two fingers always pinch and move.
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointerdown', event => {
     if (![0, 2].includes(event.button) || pointers.size >= 2) return;
-    if (!pointers.size) orbiting = event.button === 2 || event.shiftKey;
+    if (!pointers.size) action = event.button === 2 || event.altKey ? 'move' : event.shiftKey ? 'orbit' : mode();
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, point(event));
     start = { view: read(), ...gesture() };
@@ -46,18 +52,26 @@ export function cameraGestures(canvas, { read, write, limit }) {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, point(event));
     const now = gesture();
-    if (orbiting && pointers.size === 1) {
-      const { yaw = 0, pitch = 0 } = start.view;
-      let turn = (yaw + (now.x - start.x) * 180 + TURN) % (2 * TURN);
-      if (turn < 0) turn += 2 * TURN;
-      write({ ...start.view, yaw: turn - TURN, pitch: clamp(pitch - (now.y - start.y) * 160, -TILT, TILT) });
+    const dx = (now.px - start.px) * DEGREES_PER_PIXEL, dy = (now.py - start.py) * DEGREES_PER_PIXEL;
+    const { view } = start;
+    // The background image only turns flat in the frame; it has no 3D pose.
+    if (pointers.size === 1 && action !== 'move' && 'background' in view) {
+      write({ ...view, rotation: (view.rotation ?? 0) + dx });
       return;
     }
-    const z = clamp(start.view.z * now.distance / start.distance, MIN_ZOOM, limit());
-    const view = zoomAt(start.view, z, start);
-    view.x += (start.x - now.x) / z;
-    view.y += (start.y - now.y) / z;
-    write(view);
+    if (pointers.size === 1 && action === 'spin') {
+      write({ ...view, spin: wrap((view.spin ?? 0) + dx), lean: clamp((view.lean ?? 0) - dy, -LEAN, LEAN) });
+      return;
+    }
+    if (pointers.size === 1 && action === 'orbit') {
+      write({ ...view, yaw: wrap((view.yaw ?? 0) - dx), pitch: clamp((view.pitch ?? 0) + dy, -TILT, TILT) });
+      return;
+    }
+    const z = clamp(view.z * now.distance / start.distance, MIN_ZOOM, limit());
+    const next = { ...view, ...zoomAt(view, z, start) };
+    next.x += (start.x - now.x) / z;
+    next.y += (start.y - now.y) / z;
+    write(next);
   });
   canvas.addEventListener('lostpointercapture', event => {
     pointers.delete(event.pointerId);

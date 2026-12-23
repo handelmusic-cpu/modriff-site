@@ -208,6 +208,19 @@ function waveform(ctx, frame, t, { w, h, camera, ink: { a: amber, b: teal } }) {
   ctx.beginPath();
   ctx.arc(head, 0, h * (0.008 + 0.007 * frame.hit), 0, circle);
   ctx.fill();
+  // The overview alone hardly moves, so the sound playing now is drawn live across the
+  // playhead, magnified, as on a scope laid over the song.
+  const { wave } = frame, span = length * 0.16, lift = h * 0.3;
+  ctx.beginPath();
+  for (let k = 0; k < wave.length; k++) {
+    const x = head - span / 2 + span * k / (wave.length - 1);
+    const y = -wave[k] * lift * Math.sin(Math.PI * k / (wave.length - 1));
+    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.strokeStyle = color(mix(amber, white, 0.5));
+  ctx.lineWidth = h * 0.003;
+  ctx.shadowBlur = h * (0.01 + 0.03 * frame.rms);
+  ctx.stroke();
 }
 
 // The wave runs out and back around the ring, so its two ends always meet.
@@ -395,16 +408,23 @@ function murmuration(ctx, frame, t, { w, h, side, ink }) {
   // Wider than the frame, so zooming out finds more sky instead of an edge.
   ctx.fillRect(-2 * w, -2 * h, 5 * w, 5 * h);
   const flock = [new Path2D(), new Path2D(), new Path2D()], glint = new Path2D();
+  // The flight path is the song's slow shape; the beat is on top of it. Each hit
+  // startles the flock outwards from its centre and the wings beat with the level.
+  let mx = 0, my = 0;
+  for (let i = 0; i < BIRDS; i++) { mx += birds[i * 4]; my += birds[i * 4 + 1]; }
+  mx /= BIRDS; my /= BIRDS;
+  const burst = 1 + 0.45 * frame.hit + 0.15 * frame.rms;
   for (let i = 0; i < BIRDS; i++) {
     const [x0, y0, vx, vy] = birds.subarray(i * 4, i * 4 + 4), speed = Math.hypot(vx, vy);
-    const depth = i % 3, size = side * (0.0032 + depth * 0.0011);
-    const x = w / 2 + x0 * side, y = h / 2 + y0 * side, dx = vx / speed * size, dy = vy / speed * size;
-    const flap = 0.55 + 0.45 * Math.sin(t * 17 + i * 2.4);
+    const depth = i % 3, size = side * (0.0032 + depth * 0.0011) * (1 + 0.5 * frame.rms);
+    const x = w / 2 + (mx + (x0 - mx) * burst) * side, y = h / 2 + (my + (y0 - my) * burst) * side;
+    const dx = vx / speed * size, dy = vy / speed * size;
+    const flap = 0.5 + (0.3 + 0.5 * frame.rms) * Math.sin(t * (12 + 14 * frame.rms) + i * 2.4);
     const path = flock[depth];
     path.moveTo(x - dx - dy * 1.5, y - dy + dx * 1.5 - size * flap);
     path.lineTo(x + dx * 0.6, y + dy * 0.6);
     path.lineTo(x - dx + dy * 1.5, y - dy - dx * 1.5 - size * flap);
-    if ((i * 7919) % 97 < frame.highs * 26) glint.rect(x - size * 0.3, y - size * 0.3, size * 0.6, size * 0.6);
+    if ((i * 7919) % 97 < frame.highs * 18 + frame.hit * 40) glint.rect(x - size * 0.3, y - size * 0.3, size * 0.6, size * 0.6);
   }
   ctx.lineJoin = ctx.lineCap = 'round';
   flock.forEach((path, i) => {
@@ -434,7 +454,7 @@ const all = {
 // The order here is the order of the tiles, so each group sits together under "All".
 export const categories = {
   Nature: ['Bloom', 'Tide', 'Murmuration', 'Canopy', 'Fern', 'Field'],
-  Physical: ['Speaker', 'Chladni', 'Water', 'Strings'],
+  Physical: ['Speaker', 'Pendulums', 'Chladni', 'Water', 'Strings'],
   Light: ['Julia', 'Ribbon', 'Pulse', 'Prism', 'Orbit', 'Halo', 'Laser'],
   Gear: ['VU meters', 'Meter bridge', 'Waveform', 'Scope', 'Lissajous', 'Spectrogram', 'Tape']
 };

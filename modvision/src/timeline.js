@@ -22,7 +22,7 @@ export class Timeline {
       if (!this.table || event.button !== 0 || this.drag) return;
       canvas.setPointerCapture(event.pointerId);
       const key = this.nearbyKey(event) ?? this.nearbyScene(event);
-      this.drag = { key, id: event.pointerId, resume: transport.pause() && !key };
+      this.drag = { key, original: key?.index, id: event.pointerId, resume: transport.pause() && !key };
       if (key) transport.seek(key.index);
       else this.move(event);
     });
@@ -33,7 +33,8 @@ export class Timeline {
     });
     canvas.addEventListener('lostpointercapture', event => {
       if (this.drag?.id !== event.pointerId) return;
-      const { resume } = this.drag;
+      const { resume, key } = this.drag;
+      if (key && key.index !== this.drag.original) transport.changed();
       this.drag = null;
       if (resume && this.index < this.table.count - 1) transport.play();
     });
@@ -64,11 +65,21 @@ export class Timeline {
     return this.left + this.span * index / Math.max(1, this.table.count - 1);
   }
 
+  get track() {
+    return this.transport.track();
+  }
+
   get limit() {
+    if (this.track !== this.settings) return 8;
     return Math.max(...this.settings.scenes.map(scene => maxZoom(scene.style)));
   }
 
-  y(z) {
+  y(pose) {
+    if (this.curve !== 'z') {
+      const value = pose[this.curve] ?? (this.curve === 'opacity' ? 1 : 0);
+      return this.bottom - (value - this.low) / (this.high - this.low) * (this.bottom - this.top);
+    }
+    const z = pose.z;
     const max = this.limit;
     // Keep a useful log scale when a Julia edit uses only a small part of its range.
     return this.bottom - Math.log2(4 * Math.min(max, z)) / this.octaves * (this.bottom - this.top);
@@ -78,8 +89,8 @@ export class Timeline {
     const bounds = this.canvas.getBoundingClientRect();
     const px = event.clientX - bounds.left, py = event.clientY - bounds.top;
     let distance = event.pointerType === 'touch' ? 20 : 11, nearest;
-    for (const key of this.settings.keys) {
-      const d = Math.hypot(this.x(key.index) - px, this.y(key.z) - py);
+    for (const key of this.track.keys) {
+      const d = Math.hypot(this.x(key.index) - px, this.y(key) - py);
       if (d < distance) {
         distance = d;
         nearest = key;
@@ -103,7 +114,7 @@ export class Timeline {
     let index = Math.round(clamp(x / this.span, 0, 1) * last);
     if (this.drag.key) {
       const hits = this.transport.snap() ? this.table.hits : [];
-      const { keys, scenes } = this.settings;
+      const { keys } = this.track, { scenes } = this.settings;
       index = retime(keys.includes(this.drag.key) ? keys : scenes, this.drag.key, index, last, hits);
       this.rebuild();
     }
@@ -127,7 +138,14 @@ export class Timeline {
     this.band = divider + 1;
     this.top = divider + 36;
     this.bottom = h - 26;
-    const max = this.settings.keys.reduce((z, key) => Math.max(z, key.z), this.settings.view.z);
+    this.curve = this.transport.curve();
+    if (['rotation', 'spin', 'lean', 'yaw', 'pitch'].includes(this.curve)) {
+      const angles = [this.track.view, ...this.track.keys].map(pose => pose[this.curve] ?? 0);
+      this.low = Math.min(0, ...angles);
+      this.high = Math.max(0, ...angles);
+      if (this.low === this.high) { this.low = -90; this.high = 90; }
+    } else { this.low = 0; this.high = 1; }
+    const max = this.track.keys.reduce((z, key) => Math.max(z, key.z), this.track.view.z);
     this.octaves = Math.max(5, Math.ceil(Math.log2(Math.min(this.limit, max) * 4)));
     const { count, fps, hits, peak, rms, duration } = this.table;
     ctx.fillStyle = '#161715';
@@ -136,7 +154,7 @@ export class Timeline {
     ctx.fillStyle = '#aeafa5';
     ctx.fillText('Audio', w < 500 ? 8 : 15, divider * 0.46 + 4);
     ctx.fillText('Style', w < 500 ? 8 : 15, divider + 17);
-    ctx.fillText('Zoom', w < 500 ? 8 : 15, (this.top + this.bottom) / 2 + 4);
+    ctx.fillText(({ z:'Zoom', rotation:'Rotate', opacity:'Fade', spin:'Spin', lean:'Lean', yaw:'Orbit', pitch:'Height', depth:'Depth' })[this.curve], w < 500 ? 8 : 15, (this.top + this.bottom) / 2 + 4);
     ctx.fillStyle = '#30312d';
     ctx.fillRect(0, divider, w, 1);
     ctx.fillRect(this.left - 8, 0, 1, h);
@@ -204,12 +222,13 @@ export class Timeline {
     ctx.fillRect(0, divider + 25, w, 1);
 
     ctx.fillStyle = '#32352f';
-    ctx.fillRect(this.left, Math.round(this.y(1)), this.span, 1);
+    ctx.fillRect(this.left, Math.round(this.y({ z:1, opacity:1 })), this.span, 1);
     ctx.beginPath();
     const steps = Math.min(count - 1, this.span);
     for (let i = 0; i <= steps; i++) {
       const frame = i / Math.max(1, steps) * (count - 1);
-      ctx.lineTo(this.x(frame), this.y(camera(frame, this.settings, sceneAt(this.settings.scenes, frame, fps).style).z));
+      const style = this.track === this.settings ? sceneAt(this.settings.scenes, frame, fps).style : undefined;
+      ctx.lineTo(this.x(frame), this.y(camera(frame, this.track, style)));
     }
     ctx.strokeStyle = '#eab451';
     ctx.lineWidth = 1.8;
@@ -232,10 +251,10 @@ export class Timeline {
     ctx.lineTo(x + 5, 0);
     ctx.lineTo(x, 7);
     ctx.fill();
-    for (const key of this.settings.keys) {
+    for (const key of this.track.keys) {
       const selected = key.index === index;
       ctx.save();
-      ctx.translate(this.x(key.index), this.y(key.z));
+      ctx.translate(this.x(key.index), this.y(key));
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = selected ? '#edb755' : '#161715';
       ctx.strokeStyle = selected ? '#ffe0a3' : '#eab451';

@@ -34,6 +34,7 @@
     <symbol id="out" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6"/></symbol>
     <symbol id="picture" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></symbol>
     <symbol id="wand" viewBox="0 0 24 24"><path d="m4 20 11-11m-2-2 4 4M17 3v3m-1.5-1.5h3M20 9v2m-1-1h2M9 3v2M8 4h2"/></symbol>
+    <symbol id="cut" viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18M3 8h3m6 0h6M3 16h3m6 0h6"/></symbol>
     <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
   </svg>
   <header>
@@ -72,7 +73,24 @@
           </div>
         </section>
         <section data-tab="timeline" class="timeline" aria-label="Timeline">
-          <canvas id="lane" tabindex="0" role="slider" aria-label="Seek and edit zoom keyframes"
+          <div class="track-choice">
+            <div class="seg" role="group" aria-label="Keyframe track">
+              <button id="cameraTrack" aria-pressed="true">Visual</button>
+              <button id="artTrack" aria-pressed="false">Background</button>
+            </div>
+            <select id="curve" aria-label="Timeline curve">
+              <option value="z">Zoom</option>
+              <option value="rotation">Rotate</option>
+              <option value="opacity" hidden>Opacity</option>
+              <option value="spin">Spin</option>
+              <option value="lean">Lean</option>
+              <option value="yaw">Orbit</option>
+              <option value="pitch">Height</option>
+              <option value="depth">Depth</option>
+            </select>
+            <span id="trackHelp">Set a starting key, then move the playhead and adjust.</span>
+          </div>
+          <canvas id="lane" tabindex="0" role="slider" aria-label="Seek and edit visual keyframes"
             aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
           <div class="lane-tools">
             <div class="keys">
@@ -88,8 +106,8 @@
           <section class="camera" aria-label="Camera">
             <div class="lens">
               <div class="heading">
-                <h2>Camera</h2>
-                <button id="resetView" class="quiet" title="Reset zoom, centre and orbit here"><svg><use href="#reset"/></svg>Reset</button>
+                <h2 id="trackHeading">Visual camera</h2>
+                <button id="resetView" class="quiet" title="Reset active track here"><svg><use href="#reset"/></svg>Reset</button>
               </div>
               <div class="control">
                 <label for="zoom">Zoom</label>
@@ -101,20 +119,48 @@
                 <label class="field">X<input aria-label="Centre X" type="number" step="any" id="x" value="0.000"></label>
                 <label class="field">Y<input aria-label="Centre Y" type="number" step="any" id="y" value="0.000"></label>
               </div>
-              <div class="control orbit" title="Swing the camera round the picture. Drag with the right button, or Shift-drag, on the preview">
-                <label for="yaw">Turn</label>
+              <div class="control" title="Turn the picture flat in the frame. Use 360 for a full clockwise spin, or −360 for a reverse spin">
+                <label for="rotation">Rotate</label>
+                <input type="range" aria-label="Rotation slider" id="roll" min="-720" max="720" step="any" value="0">
+                <span class="field zoom"><input type="number" id="rotation" step="any" value="0">°</span>
+              </div>
+              <div class="control orbit" id="fadeRow" hidden>
+                <label for="opacity">Opacity</label>
+                <input type="range" id="opacity" min="0" max="100" step="0.1" value="100">
+                <output for="opacity" id="opacityValue">100%</output>
+              </div>
+                            <div class="control orbit" title="Turn the visual itself, like an object in your hand. Drag on the preview">
+                <label for="spin">Spin</label>
+                <input type="range" id="spin" min="-180" max="180" step="1" value="0">
+                <output for="spin" id="spinValue">0°</output>
+              </div>
+              <div class="control orbit" title="Tip the visual towards you or away">
+                <label for="lean">Lean</label>
+                <input type="range" id="lean" min="-88" max="88" step="1" value="0">
+                <output for="lean" id="leanValue">0°</output>
+              </div>
+              <div class="control orbit" title="Walk the camera round the visual while it stays still. Shift-drag on the preview">
+                <label for="yaw">Orbit</label>
                 <input type="range" id="yaw" min="-180" max="180" step="1" value="0">
                 <output for="yaw" id="yawValue">0°</output>
               </div>
-              <div class="control orbit" title="Look across the picture from below or above">
-                <label for="pitch">Tilt</label>
-                <input type="range" id="pitch" min="-80" max="80" step="1" value="0">
+              <div class="control orbit" title="Look down on the visual from above, or up from below">
+                <label for="pitch">Height</label>
+                <input type="range" id="pitch" min="-88" max="88" step="1" value="0">
                 <output for="pitch" id="pitchValue">0°</output>
               </div>
               <div class="control orbit" title="Raise the bright parts of the picture into a landscape">
                 <label for="depth">Depth</label>
                 <input type="range" id="depth" min="0" max="100" step="1" value="0">
                 <output for="depth" id="depthValue">Flat</output>
+              </div>
+              <div class="control">
+                <label for="dragMode">Drag</label>
+                <select id="dragMode" title="What a drag on the preview does">
+                  <option value="spin">Spins the visual</option>
+                  <option value="orbit">Orbits my view</option>
+                  <option value="move">Moves the picture</option>
+                </select>
               </div>
             </div>
             <div class="motion">
@@ -179,10 +225,11 @@
           <h2>Director</h2>
           <div class="direct">
             <button id="direct" title="Find the parts of the song and give each a style, a move and a morph"><svg><use href="#wand"/></svg>Auto-direct</button>
+            <button id="autoCut" title="Cut between styles on the beat: slower in calm parts, faster in loud ones, every beat at a drop"><svg><use href="#cut"/></svg>Auto cut</button>
             <button id="undoEdit" class="icon" title="Undo (Cmd+Z)" aria-label="Undo" disabled><svg><use href="#undo"/></svg></button>
             <button id="redoEdit" class="icon" title="Redo (Shift+Cmd+Z)" aria-label="Redo" disabled><svg class="flip"><use href="#undo"/></svg></button>
           </div>
-          <p class="hint">Press again for another cut, or undo to go back.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
+          <p class="hint">Auto-direct plans the song in parts; Auto cut switches styles on the beat. Press either again for another take, or undo to go back.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
         </section>
         <section data-tab="style" class="styles">
           <h2>Visual style</h2>
@@ -228,6 +275,7 @@
           <button id="image" class="wide"><svg><use href="#picture"/></svg><span id="artName">Add image</span></button>
           <input type="file" id="artFile" accept="image/png,image/jpeg,image/webp,image/avif" hidden>
           <div id="artControls" hidden>
+            <button id="animateArt" class="wide">Edit background keyframes</button>
             <div class="control"><label for="motion">Motion</label><input type="range" id="motion" min="0" max="100" value="30"></div>
             <div class="control"><label for="blur">Blur</label><input type="range" id="blur" min="0" max="30" value="0"></div>
             <div class="control"><label for="dim">Dim</label><input type="range" id="dim" min="0" max="100" value="55"></div>
@@ -237,7 +285,7 @@
     </div>
     <footer>
       <span><svg><use href="#lock"/></svg>Audio stays on this device</span>
-      <span id="hint">Drag to pan <b>·</b> Scroll to zoom <b>·</b> Shift-drag to orbit <b>·</b> Space to play or pause</span>
+      <span id="hint">Drag to spin <b>·</b> Shift-drag to orbit <b>·</b> Option-drag to move <b>·</b> Scroll to zoom <b>·</b> Space to play or pause</span>
       <span class="suite"><a href="/#apps">All mõd apps</a> <b>·</b> <a href="/privacy.html">Privacy</a></span>
       <span class="format" id="formatLabel">16:9 <b>·</b> 30 fps</span>
     </footer>

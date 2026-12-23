@@ -262,8 +262,8 @@ footer .suite a:hover { color: var(--gold); }
   color: #c9c7bc; background: #0b0c0bcc; border-color: #4a4b44; }
 #styles button[aria-pressed=true] kbd { color: var(--gold); border-color: #826437; }
 .direct { display: flex; gap: 8px; margin-top: 14px; }
-#direct { flex: 1; color: var(--gold); border-color: #655132; background: #2b261c; }
-#direct:enabled:hover { border-color: var(--gold); }
+#direct, #autoCut { flex: 1; color: var(--gold); border-color: #655132; background: #2b261c; }
+#direct:enabled:hover, #autoCut:enabled:hover { border-color: var(--gold); }
 .hint, #log { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .hint kbd { margin: 0 1px; color: #c9c7bc; border-color: #4a4b44; }
 .styles .control + .control { margin-top: 8px; }
@@ -316,3 +316,13 @@ dialog::backdrop { background: #050605c8; }
 dialog textarea { margin-top: 6px; }
 #queueStatus { font-size: 12px; color: var(--muted); }
 #render { width: 100%; }
+
+.track-choice { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--rim); }
+.track-choice .seg { flex:none; }
+.track-choice button { padding:6px 12px; }
+#trackHelp { color:var(--muted); font-size:12px; line-height:1.35; }
+#animateArt { margin:8px 0; }
+#spin { min-width:0; }
+@media (max-width:580px) { .track-choice { flex-wrap:wrap; gap:6px; } }
+#curve { padding: 4px; width: 90px; min-width: 80px; }
+#lane { scroll-margin-top: 36vh; }

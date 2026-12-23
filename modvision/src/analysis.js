@@ -182,6 +182,39 @@ export function analyze(channels, sampleRate, fps = FPS, progress = () => {}) {
     table.centroid[i] = weight ? moment / weight / (BANDS - 1) : 0;
     if (i % 64 === 0) progress(i / count);
   }
+  fit(table);
   table.flock = flockCheckpoints(table);
   return table;
+}
+
+// Finished masters sit in a narrow, loud band, so raw levels barely change through a
+// song and every style looks half asleep. Each song is measured against itself: its
+// loud moments reach the top of every scale and its ordinary moments sit well below.
+function fit(table) {
+  const quantile = (values, p) => {
+    const sorted = Float32Array.from(values).sort();
+    return sorted[Math.floor(p * (sorted.length - 1))] ?? 0;
+  };
+  const scale = (column, gain) => { for (let i = 0; i < column.length; i++) column[i] = Math.min(1, column[i] * gain); };
+  const stretch = (column, lo, hi) => {
+    const span = Math.max(1e-4, hi - lo);
+    for (let i = 0; i < column.length; i++) column[i] = Math.max(0, Math.min(1, (column[i] - lo) / span));
+  };
+  // Gains are capped so a near-silent file isn't blown up into noise.
+  const level = Math.min(12, 0.85 / Math.max(1e-4, quantile(table.rms, 0.98)));
+  for (const column of [table.rms, table.left, table.right]) scale(column, level);
+  scale(table.peak, Math.min(12, 0.95 / Math.max(1e-4, quantile(table.peak, 0.99))));
+  for (const name of ['bass', 'mids', 'highs']) {
+    const column = table[name];
+    stretch(column, quantile(column, 0.3), quantile(column, 0.995));
+  }
+  stretch(table.spectrum, quantile(table.spectrum, 0.4), quantile(table.spectrum, 0.997));
+  const wave = table.wave.map(Math.abs);
+  const gain = Math.min(8, 0.9 / Math.max(1e-4, quantile(wave, 0.995)));
+  for (let i = 0; i < table.wave.length; i++) table.wave[i] = Math.max(-1, Math.min(1, table.wave[i] * gain));
+  let drive = 0;
+  for (let i = 0; i < table.count; i++) {
+    drive += (0.12 + table.bass[i] ** 2 + 0.6 * table.hit[i]) / table.fps;
+    table.drive[i] = drive;
+  }
 }
