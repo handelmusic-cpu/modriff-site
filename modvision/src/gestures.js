@@ -1,4 +1,4 @@
-import { LEAN, MIN_ZOOM, TILT, TURN, clamp, zoomAt } from './camera.js';
+import { LEAN, MIN_ZOOM, TILT, TURN, clamp, zoomAt } from './camera.js?v=f7997471';
 
 // About half a degree per pixel, the feel of mõdPülsär's device: a drag across a
 // laptop preview is roughly a full turn.

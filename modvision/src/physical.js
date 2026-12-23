@@ -1,6 +1,6 @@
-import { BANDS, WAVE } from './analysis.js';
-import { color, mix } from './colour.js';
-import { mulberry32 } from './random.js';
+import { BANDS, WAVE } from './analysis.js?v=913a268c';
+import { color, mix } from './colour.js?v=420af194';
+import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Styles that show sound the way it shows up in the world: meters, cones, water, strings,
 // plates, scopes and lasers. Each reads only the table, looking back where it needs history,

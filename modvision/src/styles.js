@@ -1,10 +1,10 @@
-import { BANDS, WAVE } from './analysis.js';
-import { color, mix } from './colour.js';
-import { BIRDS, flockAt } from './flock.js';
-import { mulberry32 } from './random.js';
-import { glowStyles } from './glow.js';
-import { julia } from './julia.js';
-import { physicalStyles } from './physical.js';
+import { BANDS, WAVE } from './analysis.js?v=913a268c';
+import { color, mix } from './colour.js?v=420af194';
+import { BIRDS, flockAt } from './flock.js?v=befda665';
+import { mulberry32 } from './random.js?v=2ff7d3c5';
+import { glowStyles } from './glow.js?v=97dc060e';
+import { julia } from './julia.js?v=ef8cb815';
+import { physicalStyles } from './physical.js?v=1dca2db1';
 
 const white = [255, 255, 255];
 const circle = Math.PI * 2;

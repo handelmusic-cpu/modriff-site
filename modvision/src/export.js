@@ -1,4 +1,4 @@
-import { renderFrame } from './render.js';
+import { renderFrame } from './render.js?v=6bfcf5ce';
 
 // The export queue from the first mõdVision: every ticked shape renders offline,
 // frame by frame, into an MP4 with the untouched audio, then shares with a caption

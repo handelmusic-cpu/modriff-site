@@ -1,6 +1,6 @@
-import { BANDS } from './analysis.js';
-import { palettes } from './colour.js';
-import { mulberry32 } from './random.js';
+import { BANDS } from './analysis.js?v=913a268c';
+import { palettes } from './colour.js?v=420af194';
+import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Styles grouped by how much they ask of the music. Quiet parts get the slow ones.
 const moods = [

@@ -3,7 +3,7 @@
 async function recognize() {
   try {
     const { pipeline, env } = await import(
-      '../vendor/transformers.min.js'
+      '../vendor/transformers.min.js?v=0e360f52'
     );
     env.allowLocalModels = true;
     env.allowRemoteModels = false;

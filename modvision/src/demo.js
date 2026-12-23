@@ -1,4 +1,4 @@
-import { mulberry32 } from './random.js';
+import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // A short instrumental loop gives the style chooser real audio to draw from
 // before the first file is opened. It goes through exactly the same analysis.

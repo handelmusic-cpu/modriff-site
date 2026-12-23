@@ -1,6 +1,6 @@
-import { WAVE } from './analysis.js';
-import { color, mix } from './colour.js';
-import { mulberry32 } from './random.js';
+import { WAVE } from './analysis.js?v=913a268c';
+import { color, mix } from './colour.js?v=420af194';
+import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Ribbon, Pulse, Prism and Orbit come from the first mõdVision on modriff.com. They
 // draw in light: everything adds up, so overlaps glow brighter. Sizes are in a

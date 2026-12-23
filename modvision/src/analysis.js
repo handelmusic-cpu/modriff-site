@@ -1,4 +1,4 @@
-import { flockCheckpoints } from './flock.js';
+import { flockCheckpoints } from './flock.js?v=befda665';
 
 export const BANDS = 48;
 export const WAVE = 256;

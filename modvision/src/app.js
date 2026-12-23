@@ -1,19 +1,19 @@
-import { frameAt } from './analysis.js';
-import { decodeFile } from './audiofile.js';
-import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM, POSE } from './camera.js';
-import { palettes } from './colour.js';
-import { demoTrack } from './demo.js';
-import { autoCut, direct } from './direct.js';
-import { exportQueue } from './export.js';
-import { formats } from './formats.js';
-import { cameraGestures } from './gestures.js';
-import { clearFrom, lyricLines, nextLine, parseLyrics, stampNext } from './lyrics.js';
-import { Player } from './player.js';
-import { renderFrame, settingsFor } from './render.js';
-import { sceneAt } from './scenes.js';
-import { forget, restore, save, songKey } from './store.js';
-import { categories, styles } from './styles.js';
-import { Timeline, timecode } from './timeline.js';
+import { frameAt } from './analysis.js?v=913a268c';
+import { decodeFile } from './audiofile.js?v=dd57e56c';
+import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM, POSE } from './camera.js?v=f7997471';
+import { palettes } from './colour.js?v=420af194';
+import { demoTrack } from './demo.js?v=daf704c9';
+import { autoCut, direct } from './direct.js?v=3da00d80';
+import { exportQueue } from './export.js?v=9cbe9a1a';
+import { formats } from './formats.js?v=15cb2a06';
+import { cameraGestures } from './gestures.js?v=9e29174d';
+import { clearFrom, lyricLines, nextLine, parseLyrics, stampNext } from './lyrics.js?v=5b719dc7';
+import { Player } from './player.js?v=31ab79f9';
+import { renderFrame, settingsFor } from './render.js?v=6bfcf5ce';
+import { sceneAt } from './scenes.js?v=56637a15';
+import { forget, restore, save, songKey } from './store.js?v=9f9612b1';
+import { categories, styles } from './styles.js?v=e8a584e5';
+import { Timeline, timecode } from './timeline.js?v=b60a4915';
 
 const el = id => document.getElementById(id);
 const preview = el('preview');
@@ -54,7 +54,7 @@ function analyse(audio, rate, id, label) {
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i).slice());
   worker?.terminate();
   return new Promise((resolve, reject) => {
-    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js?v=7157cf69', import.meta.url), { type: 'module' });
     worker.onerror = () => reject(Error('Analysis failed. Try opening the track again.'));
     worker.onmessage = ({ data }) => {
       if (id !== loadId) return;
@@ -900,7 +900,7 @@ el('generate').onclick = () => {
   el('lyrics').readOnly = true;
   for (const id of ['import', 'language', 'tap', 'untap']) el(id).disabled = true;
   const failed = () => endListening('Could not run recognition here. Check free memory, or paste or import the lyrics.');
-  const source = buffer, active = listener = new Worker(new URL('./recognize.js', import.meta.url), { type: 'module' });
+  const source = buffer, active = listener = new Worker(new URL('./recognize.js?v=cbbc5e80', import.meta.url), { type: 'module' });
   active.onerror = failed;
   active.onmessage = async ({ data }) => {
     if (active !== listener) return;

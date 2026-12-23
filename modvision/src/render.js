@@ -1,11 +1,11 @@
-import { readFrame } from './analysis.js';
-import { camera, home } from './camera.js';
-import { inks, palettes } from './colour.js';
-import { lyricAt } from './lyrics.js';
-import { morph } from './morph.js';
-import { flat, orbit } from './orbit.js';
-import { sceneAt } from './scenes.js';
-import { styles } from './styles.js';
+import { readFrame } from './analysis.js?v=913a268c';
+import { camera, home } from './camera.js?v=f7997471';
+import { inks, palettes } from './colour.js?v=420af194';
+import { lyricAt } from './lyrics.js?v=5b719dc7';
+import { morph } from './morph.js?v=13958261';
+import { flat, orbit } from './orbit.js?v=69d89dcb';
+import { sceneAt } from './scenes.js?v=56637a15';
+import { styles } from './styles.js?v=e8a584e5';
 
 export function settingsFor(title, artist = '', style = 'Bloom') {
   return {
