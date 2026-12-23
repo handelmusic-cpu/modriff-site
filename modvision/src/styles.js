@@ -4,6 +4,7 @@ import { BIRDS, flockAt } from './flock.js';
 import { mulberry32 } from './random.js';
 import { glowStyles } from './glow.js';
 import { julia } from './julia.js';
+import { physicalStyles } from './physical.js';
 
 const white = [255, 255, 255];
 const circle = Math.PI * 2;
@@ -424,8 +425,17 @@ function murmuration(ctx, frame, t, { w, h, side, ink }) {
   ctx.fill();
 }
 
-export const styles = {
+const all = {
   Bloom: bloom, Tide: tide, Murmuration: murmuration, Canopy: canopy, Fern: fern, Julia: julia,
   Waveform: waveform, Halo: halo, Scope: scope, 'Meter bridge': meterBridge, Tape: tape, Field: field,
-  ...glowStyles
+  ...glowStyles, ...physicalStyles
 };
+
+// The order here is the order of the tiles, so each group sits together under "All".
+export const categories = {
+  Nature: ['Bloom', 'Tide', 'Murmuration', 'Canopy', 'Fern', 'Field'],
+  Physical: ['Speaker', 'Chladni', 'Water', 'Strings'],
+  Light: ['Julia', 'Ribbon', 'Pulse', 'Prism', 'Orbit', 'Halo', 'Laser'],
+  Gear: ['VU meters', 'Meter bridge', 'Waveform', 'Scope', 'Lissajous', 'Spectrogram', 'Tape']
+};
+export const styles = Object.fromEntries(Object.values(categories).flat().map(name => [name, all[name]]));

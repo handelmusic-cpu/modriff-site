@@ -38,7 +38,7 @@ function react(table, amount) {
   const curve = v => amount ? v ** (1 / amount) : 0;
   const level = column => column.map(v => Math.min(1, v * amount));
   const out = {
-    ...table, peak: level(table.peak), rms: level(table.rms), hit: level(table.hit),
+    ...table, peak: level(table.peak), rms: level(table.rms), hit: level(table.hit), left: level(table.left), right: level(table.right),
     bass: table.bass.map(curve), mids: table.mids.map(curve), highs: table.highs.map(curve),
     spectrum: table.spectrum.map(curve), wave: table.wave.map(v => v * amount), drive: new Float32Array(table.count)
   };
@@ -71,6 +71,18 @@ function drawStyle(ctx, frame, style, settings, ink) {
   }
 }
 
+let filterWorks;
+function canFilter() {
+  if (filterWorks === undefined) {
+    const probe = new OffscreenCanvas(9, 1).getContext('2d', { willReadFrequently: true });
+    probe.filter = 'blur(2px)';
+    probe.fillStyle = '#fff';
+    probe.fillRect(4, 0, 1, 1);
+    filterWorks = probe.getImageData(2, 0, 1, 1).data[3] > 0;
+  }
+  return filterWorks;
+}
+
 // The image sits still behind the camera, like the titles. It breathes with the hits.
 function drawArt(ctx, frame, settings, w, h) {
   const { art, blur, dim, motion } = settings, side = Math.min(w, h);
@@ -81,8 +93,19 @@ function drawArt(ctx, frame, settings, w, h) {
   ctx.fillStyle = settings.palette[3];
   ctx.fillRect(0, 0, w, h);
   ctx.translate(w / 2 + move * side * 0.012 * Math.sin(t * 53), h / 2 + move * side * 0.012 * Math.cos(t * 43));
-  if (soft) ctx.filter = `blur(${soft}px)`;
-  ctx.drawImage(art, -art.width * fit / 2, -art.height * fit / 2, art.width * fit, art.height * fit);
+  const dw = art.width * fit, dh = art.height * fit;
+  if (soft && canFilter()) {
+    ctx.filter = `blur(${soft}px)`;
+    ctx.drawImage(art, -dw / 2, -dh / 2, dw, dh);
+  } else if (soft) {
+    // Without canvas filters (Safari), shrink the picture and let smoothing spread it back out.
+    const base = Math.max(w / art.width, h / art.height) / soft / 1.5;
+    const small = layer('soft', Math.max(2, Math.round(art.width * base)), Math.max(2, Math.round(art.height * base)));
+    small.imageSmoothingQuality = 'high';
+    small.drawImage(art, 0, 0, small.canvas.width, small.canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small.canvas, -dw / 2, -dh / 2, dw, dh);
+  } else ctx.drawImage(art, -dw / 2, -dh / 2, dw, dh);
   ctx.restore();
   ctx.globalAlpha = dim;
   ctx.fillStyle = settings.palette[3];

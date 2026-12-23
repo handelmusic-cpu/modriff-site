@@ -11,6 +11,25 @@ const destinations = {
 };
 const caption = name => destinations[name.split(' ')[0]];
 const el = id => document.getElementById(id);
+
+// A native app wrapping this page can set globalThis.modvisionHost to take over the parts a
+// browser handles in memory: { sink(info), share(output, name, text), overlay(ctx, frame, info) }.
+// sink(info) returns { video(chunk, meta), audio(chunk, meta), finish(seconds), cancel() }, and
+// whatever finish resolves to is handed back to share. Without a host, the MP4 is built here.
+const host = () => globalThis.modvisionHost ?? {};
+function memorySink({ width, height, fps, codec, channels, sampleRate }) {
+  const mux = new Mp4Muxer.Muxer({
+    target: new Mp4Muxer.ArrayBufferTarget(), fastStart: false, firstTimestampBehavior: 'offset',
+    video: { codec: 'avc', width, height, frameRate: fps },
+    audio: { codec: codec === 'opus' ? 'opus' : 'aac', numberOfChannels: channels, sampleRate }
+  });
+  return {
+    video: (chunk, meta) => mux.addVideoChunk(chunk, meta),
+    audio: (chunk, meta) => mux.addAudioChunk(chunk, meta),
+    finish: seconds => { mux.finalize(seconds); return new Blob([mux.target.buffer], { type: 'video/mp4' }); },
+    cancel: () => {}
+  };
+}
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 async function soundConfig(buffer) {
@@ -106,15 +125,13 @@ export function exportQueue({ formats, state, stop, status }) {
     const surface = new OffscreenCanvas(width, height);
     const context = surface.getContext('2d', { alpha: false, willReadFrequently: true });
     const read = frameReader(context, width, height), opus = audioConfig.codec === 'opus';
-    const mux = new Mp4Muxer.Muxer({
-      target: new Mp4Muxer.ArrayBufferTarget(), fastStart: false, firstTimestampBehavior: 'offset',
-      video: { codec: 'avc', width, height, frameRate: fps },
-      audio: { codec: opus ? 'opus' : 'aac', numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate }
-    });
+    const info = { width, height, fps, codec: opus ? 'opus' : 'aac', channels: buffer.numberOfChannels, sampleRate: buffer.sampleRate, format: job.f.id };
+    const sink = await (host().sink ?? memorySink)(info), overlay = host().overlay;
+    let finished = false;
     let failure = null, written = 0;
     const error = e => { failure = e; };
-    const video = new VideoEncoder({ error, output: (chunk, meta) => { try { mux.addVideoChunk(chunk, meta); written++; } catch (e) { error(e); } } });
-    const sound = new AudioEncoder({ error, output: (chunk, meta) => { try { mux.addAudioChunk(chunk, meta); } catch (e) { error(e); } } });
+    const video = new VideoEncoder({ error, output: (chunk, meta) => { try { sink.video(chunk, meta); written++; } catch (e) { error(e); } } });
+    const sound = new AudioEncoder({ error, output: (chunk, meta) => { try { sink.audio(chunk, meta); } catch (e) { error(e); } } });
     const ok = () => { check(); if (failure) throw failure; };
     const drain = async encoder => { while (encoder.encodeQueueSize > 4) { ok(); await tick(); } ok(); };
     const rate = buffer.sampleRate, stride = rate / fps;
@@ -131,6 +148,7 @@ export function exportQueue({ formats, state, stop, status }) {
       for (let i = 0; i < count; i++) {
         await drain(video);
         renderFrame(context, table, job.first + i, settings);
+        overlay?.(context, job.first + i, info);
         const frame = read(us(i), us(i + 1) - us(i));
         try { video.encode(frame, { keyFrame: i % (fps * 2) === 0 }); } finally { frame.close(); }
         while (cursor < Math.min(end, start + Math.round((i + 1) * stride))) {
@@ -152,9 +170,11 @@ export function exportQueue({ formats, state, stop, status }) {
       await Promise.all([video.flush(), sound.flush()]);
       ok();
       if (written !== count) throw Error('The encoder dropped frames. Try a lower frame rate.');
-      mux.finalize((end - start + shift) / rate);
-      return new Blob([mux.target.buffer], { type: 'video/mp4' });
+      const output = await sink.finish((end - start + shift) / rate);
+      finished = true;
+      return output;
     } finally {
+      if (!finished) try { await sink.cancel(); } catch {}
       for (const encoder of [video, sound]) if (encoder.state !== 'closed') encoder.close();
       surface.width = surface.height = 1;
     }
@@ -171,8 +191,12 @@ export function exportQueue({ formats, state, stop, status }) {
   function share(job) {
     const platform = job.platform.value;
     const name = (job.title + ' – ' + platform + ' ' + job.f.ratio.replace(':', 'x') + '.mp4').replace(/[\\/:*?"<>|]/g, '-');
-    const file = new File([job.blob], name, { type: 'video/mp4' });
     const text = job.message.value;
+    if (host().share) {
+      host().share(job.blob, name, text);
+      return;
+    }
+    const file = new File([job.blob], name, { type: 'video/mp4' });
     const copied = navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
     if (navigator.canShare?.({ files: [file] })) {
       navigator.share({ files: [file], text, title: job.title }).catch(e => { if (e.name !== 'AbortError') download(file); });

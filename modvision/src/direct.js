@@ -4,9 +4,9 @@ import { mulberry32 } from './random.js';
 
 // Styles grouped by how much they ask of the music. Quiet parts get the slow ones.
 const moods = [
-  ['Tide', 'Canopy', 'Fern', 'Field', 'Tape', 'Halo', 'Ribbon'],
-  ['Bloom', 'Murmuration', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia'],
-  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope']
+  ['Tide', 'Canopy', 'Fern', 'Field', 'Tape', 'Halo', 'Ribbon', 'Water', 'Strings', 'Chladni', 'Spectrogram'],
+  ['Bloom', 'Murmuration', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia', 'VU meters', 'Lissajous', 'Chladni', 'Strings'],
+  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope', 'Speaker', 'Laser', 'VU meters']
 ];
 const C = [-0.745, 0.113];
 

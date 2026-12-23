@@ -12,7 +12,7 @@ import { Player } from './player.js';
 import { renderFrame, settingsFor } from './render.js';
 import { sceneAt } from './scenes.js';
 import { forget, restore, save, songKey } from './store.js';
-import { styles } from './styles.js';
+import { categories, styles } from './styles.js';
 import { Timeline, timecode } from './timeline.js';
 
 const el = id => document.getElementById(id);
@@ -25,7 +25,8 @@ const lane = new Timeline(el('lane'), {
 });
 let settings = settingsFor('Golden Hour', 'Demo track');
 let table, buffer, worker, loadId = 0, index = 0, animation, defaultEase = 'in/out';
-let format = formats[0], revision = 0, storeKey = null, saveTimer, undoDirect = null, directSeed = 1;
+let format = formats[0], revision = 0, storeKey = null, saveTimer, directSeed = 1, category = 'All';
+let quality = 1, drawCost = 0, drawCount = 0;
 const fps = () => Number(el('fps').value);
 const sceneIndex = () => sceneAt(settings.scenes, index, table.fps).i;
 const currentScene = () => settings.scenes[sceneIndex()];
@@ -114,6 +115,7 @@ function install(audio, next, { lyrics = '', at = 0, restored = false } = {}) {
   player.seek(at);
   refresh(true);
   enable(true);
+  resetHistory();
 }
 
 function enable(on) {
@@ -140,8 +142,6 @@ async function openFile(file) {
     settings = saved ? { ...fresh, ...pick(saved), art: null } : fresh;
     if (saved && saved.fps !== next.fps) retimeAll(settings, next.fps / saved.fps);
     storeKey = key;
-    undoDirect = null;
-    el('undoDirect').disabled = true;
     changedRevision();
     install(audio, next, { lyrics: saved?.lyricText ?? '', restored: !!saved });
     if (saved?.format) previewFormat(formats.find(f => f.id === saved.format) ?? format);
@@ -216,13 +216,7 @@ function createStyles() {
     tile.width = 288;
     tile.height = 176;
     tile.setAttribute('aria-hidden', 'true');
-    button.append(tile, style);
-    if (n < 10) {
-      const key = document.createElement('kbd');
-      key.textContent = (n + 1) % 10;
-      button.append(key);
-      button.title = style + ' (' + key.textContent + ' while playing)';
-    }
+    button.append(tile, style, document.createElement('kbd'));
     button.dataset.style = style;
     try {
       paintTile(tile, style);
@@ -235,6 +229,26 @@ function createStyles() {
     button.onclick = () => chooseStyle(style);
     el('styles').append(button);
   }
+  showCategory();
+}
+
+// The number keys play whichever tiles are on screen, so each group is its own set of ten.
+const visibleTiles = () => [...el('styles').children].filter(b => !b.hidden);
+function showCategory() {
+  for (const button of el('cats').children) button.setAttribute('aria-pressed', button.dataset.cat === category);
+  for (const button of el('styles').children) {
+    button.hidden = category !== 'All' && !categories[category].includes(button.dataset.style);
+  }
+  for (const button of el('styles').children) button.querySelector('kbd').hidden = true;
+  visibleTiles().slice(0, 10).forEach((button, n) => {
+    const key = button.querySelector('kbd');
+    key.hidden = false;
+    key.textContent = (n + 1) % 10;
+    if (!button.disabled) button.title = button.dataset.style + ' (' + key.textContent + ' while playing)';
+  });
+}
+for (const button of el('cats').children) {
+  button.onclick = () => { category = button.dataset.cat; showCategory(); };
 }
 
 function meter() {
@@ -297,7 +311,9 @@ function refresh(force = false) {
   const next = frameAt(table, seconds);
   if (!force && next === index) return;
   index = next;
+  const started = performance.now();
   renderFrame(ctx, table, index, settings);
+  if (player.playing) adapt(performance.now() - started);
   lane.draw(index);
   meter();
   updateCamera();
@@ -377,6 +393,7 @@ function changedRevision() {
 }
 function changed() {
   changedRevision();
+  track();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => save(storeKey, settings, {
     fps: table.fps, lyricText: el('lyrics').value, format: format.id
@@ -408,27 +425,72 @@ function chooseStyle(style) {
 el('direct').onclick = () => {
   if (!table) return;
   pause();
-  undoDirect = structuredClone({ scenes: settings.scenes, keys: settings.keys, palette: settings.palette, punch: settings.punch });
   Object.assign(settings, direct(table, directSeed++ * 7919 + settings.seed));
   el('punch').checked = settings.punch;
-  el('undoDirect').disabled = false;
   showPalette();
   repaintTiles();
   edited();
   status(`Directed ${settings.scenes.length} part${settings.scenes.length === 1 ? '' : 's'}. Press again for another cut.`);
 };
-el('undoDirect').onclick = () => {
-  if (!undoDirect) return;
+
+// Undo keeps whole edits, not keystrokes: changes less than 0.7 s apart (a slider drag,
+// typing a title) go back together. The image itself is not part of it.
+const remembered = ['title', 'artist', 'view', 'keys', 'scenes', 'palette', 'punch', 'reaction', 'blur', 'dim', 'motion'];
+let past = [], future = [], present = null, lastEdit = 0;
+const snapshot = () => JSON.stringify({
+  ...Object.fromEntries(remembered.map(k => [k, settings[k]])), lyricText: el('lyrics').value
+});
+function showHistory() {
+  el('undoEdit').disabled = !past.length;
+  el('redoEdit').disabled = !future.length;
+}
+function resetHistory() {
+  past = [];
+  future = [];
+  present = snapshot();
+  showHistory();
+}
+function track() {
+  if (present === null) return;
+  const now = snapshot();
+  if (now === present) return;
+  // Drags and typing arrive as many small events and go back as one; a press is its own step.
+  const continuous = ['input', 'pointermove', 'wheel'].includes(globalThis.event?.type);
+  if (!continuous || Date.now() - lastEdit > 700) {
+    past.push(present);
+    if (past.length > 200) past.shift();
+  }
+  lastEdit = Date.now();
+  present = now;
+  future = [];
+  showHistory();
+}
+function travel(from, to) {
+  if (!from.length || !table) return;
   pause();
-  Object.assign(settings, undoDirect);
-  undoDirect = null;
-  el('undoDirect').disabled = true;
+  to.push(present);
+  present = from.pop();
+  lastEdit = 0;
+  const { lyricText, ...state } = JSON.parse(present), recolour = state.palette.join() !== settings.palette.join();
+  Object.assign(settings, state);
+  el('lyrics').value = lyricText;
+  el('title').value = settings.title;
+  el('artist').value = settings.artist;
   el('punch').checked = settings.punch;
+  el('reaction').value = Math.round(settings.reaction * 100);
+  showLyrics();
+  showArt();
   showPalette();
-  repaintTiles();
-  edited();
-  status();
-};
+  if (recolour) repaintTiles();
+  showHistory();
+  changedRevision();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => save(storeKey, settings, { fps: table.fps, lyricText: el('lyrics').value, format: format.id }), 400);
+  lane.rebuild();
+  refresh(true);
+}
+el('undoEdit').onclick = () => travel(past, future);
+el('redoEdit').onclick = () => travel(future, past);
 
 function addKey() {
   if (!table) return;
@@ -548,7 +610,7 @@ el('nextKey').onclick = () => {
   const key = settings.keys[keyIndex() + 1];
   if (key) seek(key.index);
 };
-el('reset').onclick = () => setView(home());
+el('resetView').onclick = () => setView(home());
 el('magnify').oninput = event => setView({ ...currentView(), z: 2 ** Number(event.target.value) });
 for (const id of ['zoom', 'x', 'y']) {
   const input = el(id);
@@ -649,9 +711,27 @@ for (const name of ['motion', 'blur', 'dim']) {
 
 // The preview is drawn at the shape of the chosen format, at a size that plays smoothly.
 // Export draws the same frames again at full size.
+// A phone can't always draw a full-size preview in time. While playing, the preview
+// steps its resolution down when frames run slow, and back up when there is room.
+// Export always draws at full size, whatever the preview is doing.
+function sizePreview() {
+  preview.width = Math.round(format.preview[0] * quality);
+  preview.height = Math.round(format.preview[1] * quality);
+}
+function adapt(cost) {
+  drawCost = drawCount ? drawCost * 0.85 + cost * 0.15 : cost;
+  if (++drawCount < 20) return;
+  const budget = 1000 / table.fps;
+  if (drawCost > budget * 0.7 && quality > 0.45) quality = Math.max(0.45, quality * 0.8);
+  else if (drawCost < budget * 0.25 && quality < 1) quality = Math.min(1, quality * 1.15);
+  else return;
+  drawCount = 0;
+  sizePreview();
+}
+
 function previewFormat(f) {
   format = f;
-  [preview.width, preview.height] = f.preview;
+  sizePreview();
   el('frame').style.setProperty('--r', f.w / f.h);
   el('frame').classList.toggle('wide', f.w > f.h);
   for (const item of formats) item.button.setAttribute('aria-pressed', item === f);
@@ -687,6 +767,14 @@ const queue = exportQueue({
 el('export').onclick = () => queue.open();
 el('queue').onclose = () => refresh(true);
 previewFormat(format);
+
+document.body.dataset.tab = 'style';
+for (const button of el('tabs').children) {
+  button.onclick = () => {
+    document.body.dataset.tab = button.dataset.show;
+    for (const other of el('tabs').children) other.setAttribute('aria-pressed', other === button);
+  };
+}
 
 let listener = null;
 function endListening(message) {
@@ -753,6 +841,17 @@ document.addEventListener('keydown', event => {
     monitor.classList.remove('expanded');
     updateFullscreen();
   }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.altKey
+    && !event.target.matches('textarea, input:not([type=range], [type=checkbox])')) {
+    event.preventDefault();
+    if (event.shiftKey) travel(future, past); else travel(past, future);
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y' && !event.target.matches('textarea, input')) {
+    event.preventDefault();
+    travel(future, past);
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   // Sliders keep focus after a drag, and K straight after setting the zoom is the main move.
   if (event.target.matches('textarea, input:not([type=range], [type=checkbox])')) return;
@@ -769,11 +868,10 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     if (!event.repeat) tapLyric();
   } else if (/^Digit\d$/.test(event.code) && !event.shiftKey) {
-    const style = Object.keys(styles)[(Number(event.code[5]) + 9) % 10];
-    const tile = el('styles').querySelector(`[data-style="${style}"]`);
+    const tile = visibleTiles()[(Number(event.code[5]) + 9) % 10];
     if (tile && !tile.disabled && !event.repeat) {
       event.preventDefault();
-      chooseStyle(style);
+      chooseStyle(tile.dataset.style);
     }
   } else if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault();

@@ -108,7 +108,7 @@ export function analyze(channels, sampleRate, fps = FPS, progress = () => {}) {
   const column = () => new Float32Array(count);
   const table = {
     duration, count, fps, sampleRate, peak: column(), rms: column(), hit: column(),
-    bass: column(), mids: column(), highs: column(), centroid: column(),
+    bass: column(), mids: column(), highs: column(), centroid: column(), left: column(), right: column(),
     spectrum: new Float32Array(count * BANDS), hits: [],
     drive: column(), wave: new Float32Array(count * WAVE)
   };
@@ -124,6 +124,7 @@ export function analyze(channels, sampleRate, fps = FPS, progress = () => {}) {
     const from = Math.ceil(i * sampleRate / fps);
     const to = Math.min(channels[0].length, Math.ceil((i + 1) * sampleRate / fps));
     let peak = 0, sum = 0, lowSum = 0;
+    const sides = [0, 0];
     power.fill(0);
     // Sum power, not samples. A wide stereo sound can cancel completely in a mono mix.
     for (let ch = 0; ch < channels.length; ch++) {
@@ -133,6 +134,7 @@ export function analyze(channels, sampleRate, fps = FPS, progress = () => {}) {
         const v = samples[j];
         peak = Math.max(peak, Math.abs(v));
         sum += v * v;
+        sides[Math.min(ch, 1)] += v * v;
         lp += lowCoeff * (v - lp);
         lowSum += lp * lp;
       }
@@ -142,6 +144,9 @@ export function analyze(channels, sampleRate, fps = FPS, progress = () => {}) {
     const samples = (to - from) * channels.length;
     table.peak[i] = peak;
     table.rms[i] = Math.sqrt(sum / samples);
+    // Each side for the stereo meters. Mono plays the same level on both.
+    table.left[i] = Math.sqrt(sides[0] / (to - from));
+    table.right[i] = channels.length > 1 ? Math.sqrt(sides[1] / (to - from)) : table.left[i];
 
     // A causal detector keeps attacks on their audio frame. Centred FFT windows
     // would anticipate the beat. A short refractory period rejects kick tails.

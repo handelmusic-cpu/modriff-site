@@ -96,7 +96,12 @@ kbd { border: 1px solid #695535; border-radius: 3px; padding: 1px 4px; margin-le
 aside { display: flex; flex-direction: column; }
 aside section { padding: 18px 19px 19px; }
 aside section + section { border-top: 1px solid var(--rim); }
-#styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+#styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.cats { margin-top: 12px; }
+.cats button { min-height: 30px; }
+svg.flip { transform: scaleX(-1); }
+#undoEdit, #redoEdit { width: 36px; border: 1px solid #3d3f38; background: #242521; }
+#tabs { display: none; }
 #styles button {
   display: block; padding: 0; overflow: hidden; background: #151614; border-color: #373933;
   line-height: 26px; font-size: 12px; color: #d7d5cc;
@@ -200,6 +205,24 @@ footer .suite a:hover { color: var(--gold); }
   #hint { display: none; }
 }
 @media (max-width: 680px) {
+  /* On a phone the picture stays in view and the panels take turns below it, one tab at a time. */
+  body { padding-bottom: 64px; }
+  .monitor { position: sticky; top: 0; z-index: 2; }
+  .monitor:fullscreen, .monitor.expanded { position: fixed; }
+  .text, aside { background: none; border: 0; display: flex; flex-direction: column; gap: 12px; }
+  .side { display: contents; }
+  .text > * + *, .side section + section { border: 0; }
+  [data-tab] { background: var(--panel); border: 1px solid var(--rim) !important; border-radius: 6px; }
+  body[data-tab=style] [data-tab]:not([data-tab=style]), body[data-tab=timeline] [data-tab]:not([data-tab=timeline]),
+  body[data-tab=lyrics] [data-tab]:not([data-tab=lyrics]), body[data-tab=look] [data-tab]:not([data-tab=look]),
+  body[data-tab=export] [data-tab]:not([data-tab=export]) { display: none !important; }
+  #tabs {
+    display: flex; position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: #161715; border-top: 1px solid var(--rim);
+  }
+  #tabs button { flex: 1; background: none; border: 0; color: var(--muted); font-size: 13px; min-height: 44px; }
+  #tabs button[aria-pressed=true] { color: var(--gold); }
+  .cats button { font-size: 12px; }
   :root { --gutter: 12px; }
   .bar { min-height: 62px; }
   h1 { font-size: 23px; }

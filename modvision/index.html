@@ -9,7 +9,7 @@
   <title>mõdVision · Music video studio</title>
   <link rel="icon" href="icon.svg">
   <link rel="canonical" href="https://modriff.com/modvision/">
-  <meta name="description" content="Create music videos on your device: sixteen styles from fractal deep dives to flocking birds, zoom keyframes, Auto-direct, timed lyrics and export in four shapes.">
+  <meta name="description" content="Create music videos on your device: twenty-four styles from fractal deep dives to VU meters and sand on a speaker, zoom keyframes, Auto-direct, timed lyrics and export in four shapes.">
   <link rel="stylesheet" href="studio.css">
   <script src="vendor/mp4-muxer.js"></script>
   <script type="module" src="src/app.js"></script>
@@ -71,7 +71,7 @@
             <button id="fullscreen" class="icon" title="Expand preview" aria-label="Expand preview"><svg><use href="#expand"/></svg></button>
           </div>
         </section>
-        <section class="timeline" aria-label="Timeline">
+        <section data-tab="timeline" class="timeline" aria-label="Timeline">
           <canvas id="lane" tabindex="0" role="slider" aria-label="Seek and edit zoom keyframes"
             aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
           <div class="lane-tools">
@@ -89,7 +89,7 @@
             <div class="lens">
               <div class="heading">
                 <h2>Camera</h2>
-                <button id="reset" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
+                <button id="resetView" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
               </div>
               <div class="control">
                 <label for="zoom">Zoom</label>
@@ -121,7 +121,7 @@
           </section>
         </section>
         <div class="text">
-        <section class="words">
+        <section data-tab="lyrics" class="words">
           <h2>Lyrics</h2>
           <textarea id="lyrics" rows="5" spellcheck="false" aria-label="Lyrics, one line per row"
             placeholder="Paste your lyrics, one line per row. Then play the song and tap as each line starts."></textarea>
@@ -143,12 +143,12 @@
           <p id="log" role="status">Generate runs on this device. The first run loads about 65 MB of recognition files from this site; your song is never sent.</p>
         </section>
         <div class="side">
-        <section class="titles">
+        <section data-tab="lyrics" class="titles">
           <h2>Title &amp; artist</h2>
           <label class="control">Title<input type="text" id="title" placeholder="Song title" maxlength="120" autocomplete="off"></label>
           <label class="control">Artist<input type="text" id="artist" placeholder="Artist name" maxlength="120" autocomplete="off"></label>
         </section>
-          <section class="formats">
+          <section data-tab="export" class="formats">
           <h2>Formats</h2>
           <div id="formats"></div>
           <div class="quality">
@@ -160,16 +160,24 @@
         </div>
       </div>
       <aside aria-label="Visual settings">
-        <section class="director">
+        <section data-tab="style" class="director">
           <h2>Director</h2>
           <div class="direct">
             <button id="direct" title="Find the parts of the song and give each a style, a move and a morph"><svg><use href="#wand"/></svg>Auto-direct</button>
-            <button id="undoDirect" title="Put back the edit from before Auto-direct" disabled><svg><use href="#undo"/></svg>Undo</button>
+            <button id="undoEdit" class="icon" title="Undo (Cmd+Z)" aria-label="Undo" disabled><svg><use href="#undo"/></svg></button>
+            <button id="redoEdit" class="icon" title="Redo (Shift+Cmd+Z)" aria-label="Redo" disabled><svg class="flip"><use href="#undo"/></svg></button>
           </div>
-          <p class="hint">Press again for another cut.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
+          <p class="hint">Press again for another cut, or undo to go back.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
         </section>
-        <section class="styles">
+        <section data-tab="style" class="styles">
           <h2>Visual style</h2>
+          <div class="seg cats" id="cats" role="group" aria-label="Style groups">
+            <button data-cat="All" aria-pressed="true">All</button>
+            <button data-cat="Nature">Nature</button>
+            <button data-cat="Physical">Physical</button>
+            <button data-cat="Light" title="Light and fractals">Light</button>
+            <button data-cat="Gear" title="Studio gear">Gear</button>
+          </div>
           <div id="styles" role="group" aria-label="Visual style"></div>
           <div class="part">
             <span id="partName">Whole song</span>
@@ -187,7 +195,7 @@
             <span class="field zoom"><output id="reactionValue" for="reaction">100%</output></span>
           </div>
         </section>
-        <section class="colours">
+        <section data-tab="look" class="colours">
           <h2>Colours</h2>
           <div id="inks">
             <label><input type="color" data-ink="0">Main</label>
@@ -197,7 +205,7 @@
           </div>
           <div id="presets" role="group" aria-label="Colour presets"></div>
         </section>
-        <section class="art">
+        <section data-tab="look" class="art">
           <div class="heading">
             <h2>Background image</h2>
             <button id="dropArt" class="quiet" hidden>Remove</button>
@@ -219,6 +227,13 @@
       <span class="format" id="formatLabel">16:9 <b>·</b> 30 fps</span>
     </footer>
   </main>
+  <nav id="tabs" aria-label="Panels">
+    <button data-show="style" aria-pressed="true">Style</button>
+    <button data-show="timeline">Timeline</button>
+    <button data-show="lyrics">Lyrics</button>
+    <button data-show="look">Look</button>
+    <button data-show="export">Export</button>
+  </nav>
   <div id="drop" hidden>Drop audio to open</div>
   <dialog id="queue" aria-labelledby="queueHeading">
     <div class="heading">
