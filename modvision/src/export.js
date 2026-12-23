@@ -16,6 +16,10 @@ const el = id => document.getElementById(id);
 // browser handles in memory: { sink(info), share(output, name, text), overlay(ctx, frame, info) }.
 // sink(info) returns { video(chunk, meta), audio(chunk, meta), finish(seconds), cancel() }, and
 // whatever finish resolves to is handed back to share. Without a host, the MP4 is built here.
+// A host that sets rawAudio: true gets the song as samples instead of encoded chunks, through
+// sink.pcm(channels, from, count) (one Float32Array per channel, from counted in samples from
+// the start of the clip), and makes the sound track itself. Then no audio encoder is needed,
+// which older iPhone browsers lack, and there is no encoder start-up delay to correct.
 const host = () => globalThis.modvisionHost ?? {};
 function memorySink({ width, height, fps, codec, channels, sampleRate }) {
   const mux = new Mp4Muxer.Muxer({
@@ -131,27 +135,35 @@ export function exportQueue({ formats, state, stop, status }) {
     let failure = null, written = 0;
     const error = e => { failure = e; };
     const video = new VideoEncoder({ error, output: (chunk, meta) => { try { sink.video(chunk, meta); written++; } catch (e) { error(e); } } });
-    const sound = new AudioEncoder({ error, output: (chunk, meta) => { try { sink.audio(chunk, meta); } catch (e) { error(e); } } });
+    const raw = !!host().rawAudio;
+    if (raw && !sink.pcm) throw Error('The app asked for raw audio but its writer has no pcm method.');
+    const sound = raw ? null : new AudioEncoder({ error, output: (chunk, meta) => { try { sink.audio(chunk, meta); } catch (e) { error(e); } } });
     const ok = () => { check(); if (failure) throw failure; };
     const drain = async encoder => { while (encoder.encodeQueueSize > 4) { ok(); await tick(); } ok(); };
     const rate = buffer.sampleRate, stride = rate / fps;
     // Feed the sound that much later, so after the encoder's silence it lines up with the
     // picture. The video's first few hundredths of a second play over that silence.
-    const shift = Math.round(audioDelay * rate / audioConfig.sampleRate);
+    const shift = raw ? 0 : Math.round(audioDelay * rate / audioConfig.sampleRate);
     const start = Math.round(job.first * stride) + shift, end = Math.min(buffer.length, Math.round(job.last * stride));
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
     const us = i => Math.round(i * 1e6 / fps);
     let cursor = start;
     try {
       video.configure(videoConfig);
-      sound.configure(audioConfig);
+      sound?.configure(audioConfig);
       for (let i = 0; i < count; i++) {
         await drain(video);
         renderFrame(context, table, job.first + i, settings);
         overlay?.(context, job.first + i, info);
         const frame = read(us(i), us(i + 1) - us(i));
         try { video.encode(frame, { keyFrame: i % (fps * 2) === 0 }); } finally { frame.close(); }
-        while (cursor < Math.min(end, start + Math.round((i + 1) * stride))) {
+        while (raw && cursor < Math.min(end, start + Math.round((i + 1) * stride))) {
+          const n = Math.min(end, start + Math.round((i + 1) * stride)) - cursor;
+          await sink.pcm(channels.map(samples => samples.subarray(cursor, cursor + n)), cursor - start, n);
+          ok();
+          cursor += n;
+        }
+        while (!raw && cursor < Math.min(end, start + Math.round((i + 1) * stride))) {
           await drain(sound);
           const n = Math.min(opus ? 960 : 1024, end - cursor), data = new Float32Array(n * channels.length);
           channels.forEach((samples, c) => data.set(samples.subarray(cursor, cursor + n), n * c));
@@ -167,7 +179,7 @@ export function exportQueue({ formats, state, stop, status }) {
           await tick();
         }
       }
-      await Promise.all([video.flush(), sound.flush()]);
+      await Promise.all([video.flush(), sound?.flush()]);
       ok();
       if (written !== count) throw Error('The encoder dropped frames. Try a lower frame rate.');
       const output = await sink.finish((end - start + shift) / rate);
@@ -175,7 +187,7 @@ export function exportQueue({ formats, state, stop, status }) {
       return output;
     } finally {
       if (!finished) try { await sink.cancel(); } catch {}
-      for (const encoder of [video, sound]) if (encoder.state !== 'closed') encoder.close();
+      for (const encoder of [video, sound]) if (encoder && encoder.state !== 'closed') encoder.close();
       surface.width = surface.height = 1;
     }
   }
@@ -251,10 +263,13 @@ export function exportQueue({ formats, state, stop, status }) {
     el('warning').textContent = '';
     el('render').disabled = true;
     try {
-      if (!window.VideoEncoder || !window.AudioEncoder || !window.OffscreenCanvas) {
+      const raw = !!host().rawAudio;
+      if (!window.VideoEncoder || !(raw || window.AudioEncoder) || !window.OffscreenCanvas) {
         throw Error('Export needs a browser with built-in video and audio encoding, on a secure page.');
       }
-      const { config, delay } = await soundConfig(now.buffer);
+      const { config, delay } = raw
+        ? { config: { codec: 'mp4a.40.2', sampleRate: now.buffer.sampleRate, numberOfChannels: now.buffer.numberOfChannels }, delay: 0 }
+        : await soundConfig(now.buffer);
       if (id !== version) return;
       audioConfig = config;
       audioDelay = delay;
