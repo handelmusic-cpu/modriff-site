@@ -3,8 +3,9 @@
 The studio runs from static files on this origin. It keeps audio in the current tab.
 The optional lyric generator loads roughly 65 MB when first requested.
 
-Based on the standalone audio-visualizer v1. When updating it, preserve the site
-metadata, suite link and icon, and keep the local worker in lyrics.js and recognize.js.
+Built from the standalone audio-visualizer (branch claude/charming-shannon-73ld3u): the files
+in src/ are copied from there. When updating it, preserve the site metadata, suite links,
+no-tap-zoom.js and icon, and keep the local worker in src/recognize.js.
 The worker loads only the local model directory with remote models disabled.
 Test with a fresh browser profile and a short spoken or sung WAV. Confirm that
 Generate lyrics produces timed text and that all requests stay on this origin.

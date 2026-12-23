@@ -1,218 +1,232 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script src="./no-tap-zoom.js"></script>
-    <meta name="theme-color" content="#101114" />
-    <title>mõdVision · Music video studio</title>
-    <link rel="icon" href="icon.svg" />
-    <link rel="canonical" href="https://modriff.com/modvision/" />
-    <meta name="description" content="Create music videos on your device with animated waveforms, beat-reactive artwork and timed lyrics. Export in four shapes." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'" />
-    <link rel="stylesheet" href="studio.css" />
-    <script defer src="vendor/mp4-muxer.js"></script>
-    <script defer src="audio.js"></script>
-    <script defer src="visuals.js"></script>
-    <script defer src="export.js"></script>
-    <script defer src="lyrics.js"></script>
-    <script defer src="studio.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script src="./no-tap-zoom.js"></script>
+  <meta name="theme-color" content="#111211">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>mõdVision · Music video studio</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="canonical" href="https://modriff.com/modvision/">
+  <meta name="description" content="Create music videos on your device: sixteen styles from fractal deep dives to flocking birds, zoom keyframes, Auto-direct, timed lyrics and export in four shapes.">
+  <link rel="stylesheet" href="studio.css">
+  <script src="vendor/mp4-muxer.js"></script>
+  <script type="module" src="src/app.js"></script>
   <script defer src="/assets/site.js"></script>
 </head>
-  <body>
-    <header>
-      <div class="bar">
-        <h1>
-          <svg viewBox="0 0 40 36" aria-hidden="true">
-            <path d="M3 16v5m6-11v16m6-22v28m6-20v13m6-18v22m6-16v9m6-6v3" /></svg
-          >mõd<i>Vision</i>
-        </h1>
-        <span class="privacy"><span data-icon="lock"></span>Audio stays on your device</span>
-        <button class="primary" id="export">
-          <span data-icon="out"></span>Export <span id="count"></span>
-        </button>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v2M2 19h18l2-9H5z"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M5 5v14" stroke-width="2.5"/><path fill="currentColor" d="M19 5 8 12l11 7z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6.5 4 20 12 6.5 20z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M8 4v16M16 4v16"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+    <symbol id="diamond" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12zM9 12h6m-3-3v6"/></symbol>
+    <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8-5v7m4-7v7"/></symbol>
+    <symbol id="previous" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6"/></symbol>
+    <symbol id="picture" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></symbol>
+    <symbol id="wand" viewBox="0 0 24 24"><path d="m4 20 11-11m-2-2 4 4M17 3v3m-1.5-1.5h3M20 9v2m-1-1h2M9 3v2M8 4h2"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <h1><img src="icon.svg" width="37" height="37" alt="">mõd<i>Vision</i></h1>
+      <div class="load">
+        <span>Drop an audio file anywhere or</span>
+        <button id="open"><svg><use href="#folder"/></svg>Open audio</button>
+        <input id="file" type="file" hidden accept="audio/*,.wav,.mp3,.m4a,.aiff,.aif,.flac,.ogg">
+        <button id="export" class="primary" disabled><svg><use href="#out"/></svg>Export <span id="count"></span></button>
       </div>
-    </header>
-    <main>
-      <section class="desk">
-        <div class="track">
-          <span data-icon="music"></span><strong id="filename">Midnight Drift</strong
-          ><span id="demo">Demo</span>
-          <button id="load"><span data-icon="in"></span>Load audio</button>
-          <input type="file" id="file" accept="audio/*,.aif,.aiff,.wav,.mp3,.m4a" hidden />
-        </div>
-        <div id="stage">
-          <canvas id="preview" width="1440" height="810" aria-label="Music video preview"></canvas>
-          <button id="expand" aria-label="Expand preview" title="Expand preview">
-            <span data-icon="expand"></span>
-          </button>
-        </div>
-        <div class="transport">
-          <button id="restart" aria-label="Return to start" data-icon="back"></button>
-          <button id="play" aria-label="Play" data-icon="play"></button>
-          <time id="elapsed">0:00</time>
-          <div class="timeline">
-            <svg id="peaks" preserveAspectRatio="none" viewBox="0 0 800 72"></svg>
-            <input type="range" id="seek" min="0" step="any" value="0" aria-label="Track position" />
-          </div>
-          <time id="duration"></time>
-          <button id="mute" aria-label="Mute" data-icon="volume"></button>
-        </div>
-        <div class="styles">
-          <h2>Visual style</h2>
-          <div id="choices"></div>
-        </div>
-        <p class="hint"><span data-icon="in"></span>Drop audio anywhere or use Load audio</p>
-      </section>
-      <aside>
-        <section>
-          <h2><span data-icon="sliders"></span>Appearance</h2>
-          <div class="row">
-            <label for="palette">Palette</label>
-            <select id="palette"></select
-            ><input type="color" id="first" aria-label="First colour" /><input
-              type="color"
-              id="second"
-              aria-label="Second colour"
-            />
-          </div>
-          <div class="row">
-            <label for="reaction">Reaction</label
-            ><input id="reaction" type="range" min="0" max="150" value="80" /><output
-              for="reaction"
-              id="amount"
-            ></output>
-          </div>
-          <div class="row">
-            <label for="image">Background</label
-            ><button id="image">
-              <span data-icon="picture"></span><span id="artName">Add image</span></button
-            ><button hidden id="remove" aria-label="Remove background">×</button>
-            <input type="file" id="art" accept="image/png,image/jpeg,image/webp,image/avif" hidden />
-          </div>
-          <div hidden id="adjust">
-            <div class="row">
-              <label for="motion">Image motion</label><input type="range" id="motion" value="30" />
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="status" role="status" hidden></div>
+    <div id="restored" hidden><span>Your edits for this song are back from last time.</span><button id="fresh" class="quiet">Start fresh</button></div>
+    <div class="studio">
+      <div class="desk">
+        <section class="monitor" id="monitor" aria-label="Preview and playback">
+          <div class="picture">
+            <div class="frame" id="frame">
+              <canvas id="preview" width="1280" height="720" aria-label="Music visual. Drag to pan and scroll or pinch to zoom."></canvas>
+              <div class="guides" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             </div>
-            <div class="row">
-              <label for="blur">Blur</label><input type="range" id="blur" value="0" max="30" />
+          </div>
+          <div class="transport">
+            <button id="rewind" class="icon" title="Back to start" aria-label="Back to start"><svg><use href="#restart"/></svg></button>
+            <button id="toggle" class="primary" title="Play (Space)" aria-label="Play"><svg><use href="#play"/></svg></button>
+            <div class="time"><span id="now">00:00.00</span><span class="slash">/</span><span id="duration">00:00.00</span></div>
+            <canvas id="meter" width="288" height="32" aria-label="Peak and RMS level"></canvas>
+            <div class="volume">
+              <button id="sound" class="icon" title="Mute" aria-label="Mute"><svg><use href="#speaker"/></svg></button>
+              <input id="volume" aria-label="Volume" type="range" min="0" max="100" value="85">
             </div>
-            <div class="row"><label for="dim">Dim</label><input type="range" id="dim" value="55" /></div>
+            <button id="fullscreen" class="icon" title="Expand preview" aria-label="Expand preview"><svg><use href="#expand"/></svg></button>
           </div>
         </section>
-        <section>
-          <h2><span data-icon="text"></span>Track info</h2>
-          <div class="row">
-            <label for="title">Title</label
-            ><input
-              id="title"
-              type="text"
-              value="Midnight Drift"
-              placeholder="Song title"
-              maxlength="100"
-            />
-          </div>
-          <div class="row">
-            <label for="artist">Artist</label
-            ><input
-              id="artist"
-              type="text"
-              value="Luna Vale"
-              placeholder="Artist name"
-              maxlength="100"
-            />
-          </div>
-          <div class="row">
-            <label for="lyrics">Lyrics</label><button id="lyrics">Add lyrics</button>
+        <section class="timeline" aria-label="Timeline">
+          <canvas id="lane" tabindex="0" role="slider" aria-label="Seek and edit zoom keyframes"
+            aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
+          <div class="lane-tools">
+            <div class="keys">
+              <button id="prevKey" class="icon" title="Previous keyframe" aria-label="Previous keyframe"><svg><use href="#previous"/></svg></button>
+              <span id="keyCount">No keyframes</span>
+              <button id="nextKey" class="icon" title="Next keyframe" aria-label="Next keyframe"><svg><use href="#next"/></svg></button>
+            </div>
+            <div class="actions">
+              <button id="add" title="Add keyframe at playhead (K)"><svg><use href="#diamond"/></svg>Add keyframe <kbd>K</kbd></button>
+              <button id="remove" title="Delete keyframe (Delete)" aria-label="Delete keyframe"><svg><use href="#bin"/></svg></button>
+            </div>
           </div>
         </section>
-        <section>
-          <h2><span data-icon="formats"></span>Formats</h2>
+        <div class="text">
+        <section class="words">
+          <h2>Lyrics</h2>
+          <textarea id="lyrics" rows="5" spellcheck="false" aria-label="Lyrics, one line per row"
+            placeholder="Paste your lyrics, one line per row. Then play the song and tap as each line starts."></textarea>
+          <div class="tap">
+            <button id="tap" title="Time the next line at the playhead (L)">Tap next line <kbd>L</kbd></button>
+            <button id="untap" title="Remove the times from the playhead onwards">Clear times from here</button>
+          </div>
+          <div id="nextLine"></div>
+          <div class="listen">
+            <select id="language" aria-label="Vocal language">
+              <option>English</option><option>Spanish</option><option>French</option><option>German</option>
+              <option>Italian</option><option>Portuguese</option><option>Dutch</option><option>Japanese</option>
+              <option>Korean</option><option>Chinese</option><option>Hindi</option><option>Arabic</option>
+            </select>
+            <button id="generate" title="Listen to the vocals on this device and write timed lines">Generate lyrics</button>
+            <button id="import" title="Open an LRC or text file">Import</button>
+            <input type="file" id="lrc" hidden accept=".lrc,.txt,text/plain">
+          </div>
+          <p id="log" role="status">Generate runs on this device. The first run loads about 65 MB of recognition files from this site; your song is never sent.</p>
+        </section>
+        <div class="side">
+        <section class="titles">
+          <h2>Title &amp; artist</h2>
+          <label class="control">Title<input type="text" id="title" placeholder="Song title" maxlength="120" autocomplete="off"></label>
+          <label class="control">Artist<input type="text" id="artist" placeholder="Artist name" maxlength="120" autocomplete="off"></label>
+        </section>
+          <section class="formats">
+          <h2>Formats</h2>
           <div id="formats"></div>
           <div class="quality">
-            <label
-              >Resolution<select id="size">
-                <option value="1">1080p</option>
-                <option value="2">4K</option>
-              </select></label
-            >
-            <label
-              >Frame rate<select id="fps">
-                <option>30 fps</option>
-                <option>60 fps</option>
-              </select></label
-            >
+            <label>Resolution<select id="size"><option value="1">1080p</option><option value="2">4K</option></select></label>
+            <label>Frame rate<select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+          </div>
+        </section>
+        </div>
+        </div>
+      </div>
+      <aside aria-label="Visual settings">
+        <section class="director">
+          <h2>Director</h2>
+          <div class="direct">
+            <button id="direct" title="Find the parts of the song and give each a style, a move and a morph"><svg><use href="#wand"/></svg>Auto-direct</button>
+            <button id="undoDirect" title="Put back the edit from before Auto-direct" disabled><svg><use href="#undo"/></svg>Undo</button>
+          </div>
+          <p class="hint">Press again for another cut.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
+        </section>
+        <section class="styles">
+          <h2>Visual style</h2>
+          <div id="styles" role="group" aria-label="Visual style"></div>
+          <div class="part">
+            <span id="partName">Whole song</span>
+            <button id="split" title="Start a new part at the playhead (S)">Change here <kbd>S</kbd></button>
+            <button id="join" title="Remove this style change">Join</button>
+          </div>
+          <div class="control">
+            <label for="morph">Morph</label>
+            <input type="range" id="morph" min="0" max="8" step="0.1" value="2">
+            <span class="field zoom"><output id="morphTime" for="morph">2.0 s</output></span>
+          </div>
+          <div class="control">
+            <label for="reaction">Reaction</label>
+            <input type="range" id="reaction" min="0" max="200" step="5" value="100">
+            <span class="field zoom"><output id="reactionValue" for="reaction">100%</output></span>
+          </div>
+        </section>
+        <section class="colours">
+          <h2>Colours</h2>
+          <div id="inks">
+            <label><input type="color" data-ink="0">Main</label>
+            <label><input type="color" data-ink="1">Second</label>
+            <label><input type="color" data-ink="2">Accent</label>
+            <label><input type="color" data-ink="3">Background</label>
+          </div>
+          <div id="presets" role="group" aria-label="Colour presets"></div>
+        </section>
+        <section class="art">
+          <div class="heading">
+            <h2>Background image</h2>
+            <button id="dropArt" class="quiet" hidden>Remove</button>
+          </div>
+          <button id="image" class="wide"><svg><use href="#picture"/></svg><span id="artName">Add image</span></button>
+          <input type="file" id="artFile" accept="image/png,image/jpeg,image/webp,image/avif" hidden>
+          <div id="artControls" hidden>
+            <div class="control"><label for="motion">Motion</label><input type="range" id="motion" min="0" max="100" value="30"></div>
+            <div class="control"><label for="blur">Blur</label><input type="range" id="blur" min="0" max="30" value="0"></div>
+            <div class="control"><label for="dim">Dim</label><input type="range" id="dim" min="0" max="100" value="55"></div>
+          </div>
+        </section>
+        <section class="camera">
+          <div class="heading">
+            <h2>Camera</h2>
+            <button id="reset" class="quiet" title="Reset zoom and centre here"><svg><use href="#reset"/></svg>Reset</button>
+          </div>
+          <div class="control">
+            <label for="zoom">Zoom</label>
+            <input type="range" aria-label="Zoom slider" id="magnify" min="-2" max="3" step="any" value="0">
+            <span class="field zoom"><input type="number" id="zoom" step="any" min="0.25" max="8" value="1.00">×</span>
+          </div>
+          <div class="control">
+            <span>Centre</span>
+            <label class="field">X<input aria-label="Centre X" type="number" step="any" id="x" value="0.000"></label>
+            <label class="field">Y<input aria-label="Centre Y" type="number" step="any" id="y" value="0.000"></label>
+          </div>
+          <div class="ease">
+            <div id="easeLabel">Ease to next</div>
+            <div class="seg" id="easing" role="group" aria-labelledby="easeLabel">
+              <button data-ease="linear">Linear</button>
+              <button data-ease="in">In</button>
+              <button data-ease="out">Out</button>
+              <button data-ease="in/out" aria-pressed="true">In/out</button>
+              <button data-ease="hold">Hold</button>
+            </div>
+          </div>
+          <div class="checks">
+            <label title="Snap a dragged keyframe to the nearest detected hit"><input id="snap" type="checkbox">Snap to hits</label>
+            <label title="Add a small zoom kick to each hit"><input id="punch" type="checkbox">Hit punch</label>
           </div>
         </section>
       </aside>
-    </main>
-    <footer><a href="/#apps">All mõd apps</a> · <a href="/privacy.html">Privacy</a></footer>
-    <div id="drop" hidden>Drop your track here</div>
-    <p id="notice" role="status" hidden></p>
-    <dialog id="queue" aria-labelledby="heading">
-      <div class="top">
-        <h2 id="heading">Export videos</h2>
-        <button id="close" aria-label="Close">×</button>
-      </div>
-      <p id="warning" role="status"></p>
-      <div id="jobs"></div>
-      <label for="caption">Caption</label
-      ><textarea id="caption" rows="3" placeholder="Write once for all platforms"></textarea>
-      <p id="status" role="status"></p>
-      <button id="render" class="primary">Start export</button>
-    </dialog>
-    <dialog id="editor" aria-labelledby="lyrics-heading">
-      <div class="top">
-        <h2 id="lyrics-heading">Lyrics</h2>
-        <button id="dismiss" aria-label="Discard changes">×</button>
-      </div>
-      <p>
-        Generate timed lyrics on this device. The first run downloads recognition tools from modriff.com (about 65 MB). Your
-        song stays here. Check the words and timing, especially with singing.
-      </p>
-      <div class="quality">
-        <label
-          >Vocal language<select id="language">
-            <option>English</option>
-            <option>Spanish</option>
-            <option>French</option>
-            <option>German</option>
-            <option>Italian</option>
-            <option>Portuguese</option>
-            <option>Dutch</option>
-            <option>Japanese</option>
-            <option>Korean</option>
-            <option>Chinese</option>
-            <option>Hindi</option>
-            <option>Arabic</option>
-          </select></label
-        >
-        <label
-          >Generate by<select id="group">
-            <option value="line">Line</option>
-            <option value="word">Word</option>
-          </select></label
-        >
-      </div>
-      <div class="actions">
-        <button id="auto">Generate lyrics</button><button id="import">Import LRC or TXT</button>
-      </div>
-      <input type="file" id="lrc" hidden accept=".lrc,.txt,text/plain" />
-      <p id="log" role="status"></p>
-      <label for="words">One line per cue. Untimed lines are spaced evenly.</label>
-      <textarea
-        rows="9"
-        id="words"
-        placeholder="[00:05.00] First line&#10;[00:09.50] Second line"
-      ></textarea>
-      <p>
-        Use [minutes:seconds] before a line, or an empty timestamp to end it. Clear the box to remove
-        lyrics.
-      </p>
-      <div class="actions">
-        <button id="stamp">Stamp playhead</button
-        ><button id="apply" class="primary">Apply lyrics</button>
-      </div>
-    </dialog>
-  </body>
+    </div>
+    <footer>
+      <span><svg><use href="#lock"/></svg>Audio stays on this device</span>
+      <span id="hint">Drag to pan <b>·</b> Scroll to zoom <b>·</b> Space to play or pause</span>
+      <span class="suite"><a href="/#apps">All mõd apps</a> <b>·</b> <a href="/privacy.html">Privacy</a></span>
+      <span class="format" id="formatLabel">16:9 <b>·</b> 30 fps</span>
+    </footer>
+  </main>
+  <div id="drop" hidden>Drop audio to open</div>
+  <dialog id="queue" aria-labelledby="queueHeading">
+    <div class="heading">
+      <h2 id="queueHeading">Export videos</h2>
+      <button id="close" class="icon" aria-label="Close">×</button>
+    </div>
+    <p id="warning" role="status"></p>
+    <div id="jobs"></div>
+    <label for="caption" class="caption">Caption</label>
+    <textarea id="caption" rows="3" placeholder="Write once for every platform"></textarea>
+    <p id="queueStatus" role="status"></p>
+    <button id="render" class="primary">Start export</button>
+  </dialog>
+</body>
 </html>
