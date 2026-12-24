@@ -1,6 +1,6 @@
-import { renderFrame } from './render.js?v=6bfcf5ce';
+import { renderFrame } from './render.js?v=e28bed82';
 
-// The export queue from the first mõdVision: every ticked shape renders offline,
+// The export queue from the first mõdVision (now mõdVïd): every ticked shape renders offline,
 // frame by frame, into an MP4 with the untouched audio, then shares with a caption
 // adapted per platform. Times come from frame numbers, never from a clock.
 const destinations = {

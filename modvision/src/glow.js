@@ -2,7 +2,7 @@ import { WAVE } from './analysis.js?v=913a268c';
 import { color, mix } from './colour.js?v=420af194';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
 
-// Ribbon, Pulse, Prism and Orbit come from the first mõdVision on modriff.com. They
+// Ribbon, Pulse, Prism and Orbit come from the first mõdVision (now mõdVïd) on modriff.com. They
 // draw in light: everything adds up, so overlaps glow brighter. Sizes are in a
 // 720-unit frame so they read the same at 1080p and 4K.
 const tau = Math.PI * 2;

@@ -1,4 +1,4 @@
-# mõdVision at /modvision/
+# mõdVïd (formerly mõdVision) at /modvision/, also /modvid/
 
 The studio runs from static files on this origin. It keeps audio in the current tab.
 The optional lyric generator loads roughly 65 MB when first requested.

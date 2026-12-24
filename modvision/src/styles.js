@@ -2,7 +2,7 @@ import { BANDS, WAVE } from './analysis.js?v=913a268c';
 import { color, mix } from './colour.js?v=420af194';
 import { BIRDS, flockAt } from './flock.js?v=befda665';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
-import { glowStyles } from './glow.js?v=97dc060e';
+import { glowStyles } from './glow.js?v=ee7c036c';
 import { julia } from './julia.js?v=ef8cb815';
 import { physicalStyles } from './physical.js?v=1dca2db1';
 

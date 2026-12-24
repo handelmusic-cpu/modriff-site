@@ -5,7 +5,7 @@ import { lyricAt } from './lyrics.js?v=5b719dc7';
 import { morph } from './morph.js?v=13958261';
 import { flat, orbit } from './orbit.js?v=69d89dcb';
 import { sceneAt } from './scenes.js?v=56637a15';
-import { styles } from './styles.js?v=e8a584e5';
+import { styles } from './styles.js?v=25cfb256';
 
 export function settingsFor(title, artist = '', style = 'Bloom') {
   return {

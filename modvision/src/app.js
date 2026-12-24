@@ -4,15 +4,15 @@ import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM, POSE } from './c
 import { palettes } from './colour.js?v=420af194';
 import { demoTrack } from './demo.js?v=daf704c9';
 import { autoCut, direct } from './direct.js?v=3da00d80';
-import { exportQueue } from './export.js?v=9cbe9a1a';
+import { exportQueue } from './export.js?v=ad4106ad';
 import { formats } from './formats.js?v=15cb2a06';
 import { cameraGestures } from './gestures.js?v=9e29174d';
 import { clearFrom, lyricLines, nextLine, parseLyrics, stampNext } from './lyrics.js?v=5b719dc7';
 import { Player } from './player.js?v=31ab79f9';
-import { renderFrame, settingsFor } from './render.js?v=6bfcf5ce';
+import { renderFrame, settingsFor } from './render.js?v=e28bed82';
 import { sceneAt } from './scenes.js?v=56637a15';
 import { forget, restore, save, songKey } from './store.js?v=9f9612b1';
-import { categories, styles } from './styles.js?v=e8a584e5';
+import { categories, styles } from './styles.js?v=25cfb256';
 import { Timeline, timecode } from './timeline.js?v=b60a4915';
 
 const el = id => document.getElementById(id);
