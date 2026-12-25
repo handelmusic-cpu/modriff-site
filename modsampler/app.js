@@ -6,6 +6,7 @@ import { LIBRARY, CATEGORIES, byFile } from './library.js';
 import * as store from './store.js';
 import { Wave } from './wave.js';
 import { setupMidi } from './midi.js';
+import { NATIVE, NativeEngine, sampler, call, listen, toB64, fromB64, bytesToB64, b64ToBytes, isUnlocked, unlockPrice, onUnlockChange, billingStatus, buyUnlock, restoreUnlock, debugUnlock } from './native.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff5a5f', '#ff9a3c', '#ffd23f', '#5fdc6a', '#2ad4c8', '#3a9bff', '#b46bff'];
@@ -33,8 +34,9 @@ function say(text, error = false) {
 // ---------- audio ----------
 function audio() {
   if (!ctx) {
+    // In the app the AudioContext only decodes and renders WAVs offline; the native player plays.
     ctx = new AudioContext({ latencyHint: 'interactive' });
-    engine = new Engine(ctx);
+    engine = NATIVE ? new NativeEngine(() => P.pads.map(p => ({ ...p, key: keyOf(p) }))) : new Engine(ctx);
     engine.setMix(P.mix, P.bpm);
     P.pads.forEach((pad, i) => engine.strip(i, pad, solo()));
   }
@@ -42,7 +44,18 @@ function audio() {
 }
 async function wake() {
   audio();
+  if (NATIVE) {
+    if (!wake.native) wake.native = sampler('start').catch(e => { wake.native = null; say(e.message || 'The audio output would not start.', true); });
+    return wake.native;
+  }
   if (ctx.state !== 'running') await ctx.resume();
+}
+// The clock notes are timed against: the audio context's on the web, the page's own in the app.
+const now = () => (NATIVE ? performance.now() / 1000 : ctx.currentTime);
+// A sound the player needs: in the app it is copied to the native player under its key.
+function nativeLoad(key, sound) {
+  if (!NATIVE || !key || !sound) return Promise.resolve();
+  return sampler('load', { key, rate: sound.rate, channels: sound.channels.length, data: toB64(sound.channels) }).catch(() => {});
 }
 const solo = () => P.pads.some(p => p.solo);
 const keyOf = pad => pad.src?.lib ? 'lib:' + pad.src.lib : pad.src?.user ? 'user:' + pad.src.user : null;
@@ -69,11 +82,13 @@ function ensure(key) {
       const s = fromBuffer(buf), g = levelGain(s);
       for (const ch of s.channels) for (let i = 0; i < ch.length; i++) ch[i] *= g;
       sounds.set(key, s);
+      await nativeLoad(key, s);
     } else {
       const s = await store.loadAudio(key.slice(5));
       if (!s) throw new Error('A recording is missing from this browser.');
       sounds.set(key, s);
       buf = toBuffer(s);
+      await nativeLoad(key, s);
     }
     buffers.set(key, buf);
     return buf;
@@ -106,7 +121,7 @@ function trigger(i, { note, vel = 0.9, when } = {}) {
 function flash(i, when) {
   const el = $('grid').children[i % 16];
   if (!el || (i >= 16) !== (P.bank === 1)) return;
-  const delay = when ? Math.max(0, (when - ctx.currentTime) * 1000) : 0;
+  const delay = when ? Math.max(0, (when - now()) * 1000) : 0;
   setTimeout(() => {
     el.classList.add('hit');
     setTimeout(() => el.classList.remove('hit'), 110);
@@ -119,6 +134,7 @@ function syncStrips() { if (engine) P.pads.forEach((_, i) => syncStrip(i)); }
 // ---------- saving ----------
 let saveTimer;
 function changed() {
+  if (NATIVE) { engine?.strip(); syncSeq(); }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => store.saveProject(P).catch(() => say('This browser would not save the project.', true)), 500);
 }
@@ -309,6 +325,16 @@ const curPattern = () => P.patterns[clock.playing ? clock.current : P.pattern];
 function togglePlay() { clock.playing ? stop() : start(); }
 async function start() {
   await wake();
+  if (NATIVE) {
+    clock.playing = true;
+    clock.songPos = 0;
+    clock.current = P.songMode ? P.song[0] : P.pattern;
+    engine.flush();
+    syncSeq(true);
+    sampler('play').catch(() => {});
+    paintTransport();
+    return;
+  }
   clock.playing = true;
   clock.songPos = 0;
   clock.current = P.songMode ? P.song[0] : P.pattern;
@@ -321,6 +347,7 @@ async function start() {
 }
 function stop() {
   clock.playing = false;
+  if (NATIVE) sampler('stop').catch(() => {});
   clearInterval(clock.timer);
   engine?.allOff();
   paintTransport();
@@ -354,8 +381,36 @@ function tick() {
     }
   }
 }
+// The sequencer, in the app: the native player has its own copy of the patterns and the tempo.
+let seqQueued = false;
+function syncSeq(now) {
+  if (!NATIVE) return;
+  const send = () => { seqQueued = false; sampler('seq', { patterns: P.patterns, song: P.song, songMode: P.songMode, pattern: P.pattern, bpm: P.bpm, swing: P.swing, click: clickOn }).catch(() => {}); };
+  if (now) return send();
+  if (!seqQueued) { seqQueued = true; queueMicrotask(send); }
+}
+// Where the native player is: polled every frame, and moved on by the time since the poll.
+let npos = null, nposAt = 0, nposBusy = false, nnotes = 0;
+function pollNative() {
+  if (!NATIVE || nposBusy) return;
+  nposBusy = true;
+  sampler('position').then(p => {
+    nposBusy = false;
+    npos = p; nposAt = performance.now();
+    if (clock.playing && p.playing) { clock.current = p.pattern; clock.songPos = p.songPos; }
+    // With Ableton Link on, the session's tempo is the tempo.
+    if (p.linkEnabled && Math.abs(p.tempo - P.bpm) > 0.05) { P.bpm = Math.round(p.tempo * 10) / 10; paintTransport(); }
+    if (p.notes !== nnotes) { if (clock.playing && p.lastPad >= 0) flash(p.lastPad); nnotes = p.notes; }
+    paintLink(p);
+  }, () => { nposBusy = false; });
+}
+function nativeBeat() {
+  if (!npos || !npos.playing) return -1;
+  return npos.beat + (performance.now() - nposAt) / 1000 * (npos.tempo || P.bpm) / 60;
+}
 // A new tempo while playing keeps the place in the pattern instead of jumping.
 function setTempo(bpm) {
+  if (NATIVE) { P.bpm = bpm; syncSeq(); return; }
   if (clock.playing) {
     const steps = (ctx.currentTime - clock.start) / seq.sixteenth(P.bpm);
     clock.start = ctx.currentTime - steps * seq.sixteenth(bpm);
@@ -379,13 +434,15 @@ function recordNote(pad, midi, vel, voice) {
   if (!P.pads[pad].src || !clock.playing || !$('recSeq').classList.contains('on')) return null;
   const pat = P.patterns[clock.current];
   const len = seq.patternSeconds(pat, P.bpm);
-  const t = ctx.currentTime - (ctx.outputLatency || 0);
-  const pos = ((t - clock.start) % len + len) % len;
+  const t = NATIVE ? nativeBeat() * 60 / P.bpm : ctx.currentTime - (ctx.outputLatency || 0) - clock.start;
+  const pos = (t % len + len) % len;
   const step = seq.quantize(pos, pat, P.bpm, P.swing);
   P.patterns[clock.current] = seq.write(pat, { pad, step, note: midi - P.pads[pad].root, vel, len: 1 });
   // A note quantised forward would be played again by the clock: skip it once.
-  if (seq.stepOffset(step, P.bpm, P.swing) > pos || (step === 0 && pos > len / 2)) clock.skip.add(pad + ':' + step);
-  const rec = { pattern: clock.current, pad, step, at: ctx.currentTime };
+  if (seq.stepOffset(step, P.bpm, P.swing) > pos || (step === 0 && pos > len / 2)) {
+    if (NATIVE) sampler('skip', { pad, step }).catch(() => {}); else clock.skip.add(pad + ':' + step);
+  }
+  const rec = { pattern: clock.current, pad, step, at: now() };
   if (voice) voice.rec = rec;
   changed();
   paintSteps();
@@ -396,7 +453,7 @@ function finishNote(voice) {
   if (!rec || P.pads[rec.pad].mode !== 'hold') return;
   const pat = P.patterns[rec.pattern];
   const n = pat.notes.find(x => x.pad === rec.pad && x.step === rec.step);
-  if (n) n.len = clamp(Math.round((ctx.currentTime - rec.at) / seq.sixteenth(P.bpm)), 1, seq.stepsOf(pat));
+  if (n) n.len = clamp(Math.round((now() - rec.at) / seq.sixteenth(P.bpm)), 1, seq.stepsOf(pat));
   changed();
 }
 
@@ -487,7 +544,7 @@ function paintSteps() {
 }
 function playingStep() {
   const pat = P.patterns[clock.current];
-  const t = ctx.currentTime - (ctx.outputLatency || 0) - clock.start;
+  const t = NATIVE ? nativeBeat() * 60 / P.bpm : ctx.currentTime - (ctx.outputLatency || 0) - clock.start;
   let s = 0;
   while (s + 1 < seq.stepsOf(pat) && seq.stepOffset(s + 1, P.bpm, P.swing) <= t) s++;
   return t < 0 ? -1 : s;
@@ -512,7 +569,7 @@ function buildTransport() {
     $('recSeq').setAttribute('aria-pressed', on);
     if (on) { if (!clock.playing) start(); say('Rec: play pads or keys and they are written into pattern ' + (P.pattern + 1) + '.'); }
   };
-  $('click').onclick = () => { clickOn = !clickOn; $('click').setAttribute('aria-pressed', clickOn); };
+  $('click').onclick = () => { clickOn = !clickOn; $('click').setAttribute('aria-pressed', clickOn); syncSeq(); };
 }
 function paintTransport() {
   $('play').setAttribute('aria-pressed', clock.playing);
@@ -524,6 +581,7 @@ function paintTransport() {
   $('modeSong').setAttribute('aria-pressed', P.songMode);
 }
 function frame() {
+  pollNative();
   if (clock.playing) {
     const s = playingStep();
     const bar = s < 0 ? 1 : Math.floor(s / 16) + 1, beat = s < 0 ? 1 : Math.floor((s % 16) / 4) + 1;
@@ -573,9 +631,9 @@ function paintSound() {
 function soundHead() {
   const v = engine?.voices.filter(x => x.index === P.selected).at(-1);
   const s = soundOf(sel());
-  if (!v || !s || ctx.currentTime > v.end) { if (wave.head !== null) wave.playhead(null); return; }
+  if (!v || !s || now() > v.end) { if (wave.head !== null) wave.playhead(null); return; }
   const [st, en] = regionOf(sel(), s.channels[0].length);
-  const f = clamp((ctx.currentTime - v.when) / (v.end - v.when), 0, 1);
+  const f = clamp((now() - v.when) / (v.end - v.when), 0, 1);
   wave.playhead(sel().reverse ? en - f * (en - st) : st + f * (en - st));
 }
 function chopMarkers() {
@@ -735,10 +793,12 @@ async function normalizePad() {
 // A new sound for a pad: stored in this browser, and the pad points at it.
 async function placeSound(i, sound, { name, keepFx = false, root, fine = 0 } = {}) {
   const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await store.saveAudio(id, sound);
+  // The app's free tier plays a recording but does not keep it: it is gone when the app closes.
+  if (isUnlocked()) await store.saveAudio(id, sound);
   const key = 'user:' + id;
   sounds.set(key, sound);
   buffers.set(key, toBuffer(sound));
+  await nativeLoad(key, sound);
   const old = P.pads[i];
   P.pads[i] = { ...(keepFx ? old : blankPad()), name, src: { user: id }, start: 0, end: null, root: root ?? 60, fine };
   syncStrip(i);
@@ -773,8 +833,17 @@ async function loadFile(file) {
 async function chop() {
   const pad = sel(), s = soundOf(pad);
   const [st, en] = regionOf(pad, s.channels[0].length);
-  const cuts = regions(chopMarkers(), st, en);
   const bank = P.selected < 16 ? 1 : 0;
+  if (bank === 1 && !isUnlocked()) return offerUnlock('Chopping puts the slices on bank B, which comes with the unlock.');
+  let cuts = regions(chopMarkers(), st, en);
+  if (NATIVE) {
+    // The player finds the hits itself, from the samples it plays (the same cuts, to the frame).
+    try {
+      const r = await sampler('chop', { key: keyOf(pad), start: st, end: en, mode: chopMode, count: Number($('chopCount').value), sensitivity: Number($('chopSens').value) });
+      cuts = regions(r.cuts.map(Number), st, en);
+      chop.native = cuts.length;
+    } catch {}
+  }
   const targets = cuts.map((_, k) => bank * 16 + k);
   const go = () => {
     const src = { ...pad };
@@ -881,6 +950,7 @@ async function startRecording() {
   const token = {};
   rec = { token, left: [], right: [], frames: 0, source: recSource };
   paintRecorder();
+  if (NATIVE) return startNativeRecording(token);
   try {
     if (!globalThis.AudioWorkletNode) throw new Error('Recording needs a current browser on a secure connection.');
     const node = await captureNode();
@@ -911,11 +981,59 @@ async function startRecording() {
 function stopRecording() {
   if (!rec || rec.stopping) return;
   rec.stopping = true;
+  if (rec.native) return stopNativeRecording();
   capture?.port.postMessage({ type: 'stop' });
+}
+// In the app: the microphone is ModEngine's native input, "This app" is the native player's own
+// output. Both are drained every 100 ms; silence before the first sound is cut afterwards by tidy().
+async function startNativeRecording(token) {
+  const mic = recSource === 'mic';
+  try {
+    await wake();
+    if (mic) {
+      $('recState').textContent = 'Allow the microphone to continue.';
+      const perm = await call('ModEngine', 'micPermission');
+      if (!perm.granted) throw new Error('Microphone access is off. Turn it on for mõdSämpler in Settings to record.');
+    }
+    if (rec?.token !== token) return;
+    const r = mic ? await call('ModEngine', 'micStart') : await sampler('resampleStart');
+    rec.native = true;
+    rec.rate = r.sampleRate;
+    rec.began = now();
+    $('recState').textContent = 'Recording. Tap Stop when you are done.';
+    const read = async () => {
+      const d = mic ? await call('ModEngine', 'micRead') : await sampler('resampleRead');
+      if (!rec || rec.token !== token) return;
+      const frames = d.frames | 0;
+      if (frames) {
+        const [l, r2] = fromB64(d.data, frames, 2);
+        rec.left.push(l); rec.right.push(r2); rec.frames += frames;
+        rec.rate = d.sampleRate || rec.rate;
+        let pk = 0;
+        for (let i = 0; i < frames; i++) pk = Math.max(pk, Math.abs(l[i]));
+        $('recMeter').value = Math.min(1, Math.sqrt(pk));
+      }
+      if (rec.frames / rec.rate >= MAX_RECORD) stopRecording();
+    };
+    rec.read = read;
+    rec.limit = setInterval(() => { read().catch(() => {}); }, 100);
+  } catch (e) {
+    rec = null;
+    paintRecorder();
+    $('recState').textContent = e.message;
+  }
+}
+async function stopNativeRecording() {
+  const r = rec;
+  clearInterval(r.limit);
+  try { await r.read(); } catch {}
+  await (r.source === 'mic' ? call('ModEngine', 'micStop') : sampler('resampleStop')).catch(() => {});
+  finishRecording();
 }
 function endInput() {
   if (!rec) return;
   clearInterval(rec.limit);
+  if (rec.native && !rec.stopping) (rec.source === 'mic' ? call('ModEngine', 'micStop') : sampler('resampleStop')).catch(() => {});
   try { rec.input?.disconnect(capture); } catch {}
   rec.stream?.getTracks().forEach(t => t.stop());
 }
@@ -928,7 +1046,7 @@ async function finishRecording() {
   if (!r.frames) { $('recState').textContent = 'Nothing was heard. Try again, or turn off "Start when I play".'; return; }
   const join = list => { const out = new Float32Array(r.frames); let at = 0; for (const b of list) { out.set(b, at); at += b.length; } return out; };
   const stereo = r.source === 'app';
-  let sound = { rate: ctx.sampleRate, channels: stereo ? [join(r.left), join(r.right)] : [join(r.left)] };
+  let sound = { rate: r.rate || ctx.sampleRate, channels: stereo ? [join(r.left), join(r.right)] : [join(r.left)] };
   if (sound.channels[0].length > MAX_RECORD * sound.rate) sound = slice(sound, 0, MAX_RECORD * sound.rate);
   const clean = tidy(sound);
   if (!clean) { $('recState').textContent = 'That take was silent. Check the input and try again.'; return; }
@@ -952,6 +1070,7 @@ function setupRecorder() {
       endInput();
       rec = null;
       if (r.input) capture?.port.postMessage({ type: 'stop' });
+      clearInterval(r.limit);
       paintRecorder();
     }
   });
@@ -979,12 +1098,26 @@ function buildMix() {
   $('wavPattern').onclick = savePatternWav;
   $('wavSong').onclick = saveSongWav;
   $('saveProj').onclick = saveProjectFile;
+  if (NATIVE) {
+    $('shareProj').hidden = false;
+    $('shareProj').onclick = shareProjectFile;
+    $('openProj').onclick = async () => {
+      try {
+        const d = await sampler('projectOpen');
+        if (d && d.data) await openProjectBytes(b64ToBytes(d.data).buffer, d.name);
+      } catch (e) { say(e.message || 'That project could not be opened.', true); }
+    };
+    $('linkRow').hidden = false;
+    $('linkBtn').onclick = async () => { try { paintLink(await sampler('linkSettings')); } catch {} };
+    $('keepNote').textContent = 'Save project keeps it in Files (On My iPhone or iPad, mõdSämpler), recordings included; Share sends it by AirDrop or Messages. Opening a .modsampler file from Files opens it here.';
+  } else
   $('openProj').onclick = () => $('projIn').click();
   $('projIn').onchange = () => { const f = $('projIn').files[0]; $('projIn').value = ''; if (f) openProject(f); };
   $('newProj').onclick = () => ask('Start a new project?', 'This clears your pads, patterns and recordings from this browser. Save a project file first to keep them.', 'New project', async () => {
     stop();
     await store.clearAll();
     P = defaultProject();
+    projectName = '';
     sounds.clear(); buffers.clear();
     engine?.setMix(P.mix, P.bpm);
     syncStrips();
@@ -1039,6 +1172,11 @@ function paintMix() {
 
 // ---------- exports ----------
 function download(data, name, type) {
+  if (NATIVE) {
+    // WKWebView has no downloads: the share sheet (Save to Files, AirDrop), or a save panel on a Mac.
+    call('ModEngine', 'shareFile', { name, data: bytesToB64(data) }).catch(e => say(e.message || 'Could not share the file.', true));
+    return;
+  }
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');
   a.href = url;
@@ -1051,6 +1189,7 @@ function download(data, name, type) {
 const fileSafe = s => (s || 'sound').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').toLowerCase() || 'sound';
 
 function savePadWav() {
+  if (!isUnlocked()) return offerUnlock('Saving WAVs comes with the unlock.');
   const pad = sel(), s = soundOf(pad);
   if (!s) return say('The selected pad is empty.', true);
   const [st, en] = regionOf(pad, s.channels[0].length);
@@ -1067,6 +1206,7 @@ async function renderEvents(events, seconds, tail) {
 }
 const rootOf = i => P.pads[i].root;
 async function savePatternWav() {
+  if (!isUnlocked()) return offerUnlock('Saving WAVs comes with the unlock.');
   const pat = P.patterns[P.pattern];
   if (!pat.notes.length) return say('Pattern ' + (P.pattern + 1) + ' is empty.', true);
   say('Rendering pattern ' + (P.pattern + 1) + '...');
@@ -1079,6 +1219,7 @@ async function savePatternWav() {
   say('Saved pattern ' + (P.pattern + 1) + ' as a WAV loop.');
 }
 async function saveSongWav() {
+  if (!isUnlocked()) return offerUnlock('Saving WAVs comes with the unlock.');
   const { events, seconds } = seq.songEvents(P.patterns, P.song, { bpm: P.bpm, swing: P.swing, rootOf });
   if (!events.length) return say('The song has no notes yet.', true);
   say('Rendering the song...');
@@ -1088,32 +1229,58 @@ async function saveSongWav() {
   say('Saved the song as a WAV.');
 }
 
-async function saveProjectFile() {
+async function packProject() {
   const ids = userAudio(P);
   const audioMap = {};
   for (const id of ids) {
     const s = sounds.get('user:' + id) || await store.loadAudio(id);
     if (s) audioMap[id] = s;
   }
-  download(pack(P, audioMap), 'project.modsampler', 'application/octet-stream');
+  return pack(P, audioMap);
+}
+// The project's name in the app: the file it was opened from or last saved as.
+let projectName = '';
+async function saveProjectFile() {
+  if (!isUnlocked()) return offerUnlock('Saving projects comes with the unlock.');
+  if (NATIVE) {
+    try {
+      const r = await sampler('projectSave', { name: projectName || 'Project', data: bytesToB64(await packProject()), inPlace: true });
+      projectName = r.name;
+      saveProjectFile.last = r;
+      say('Saved ' + r.name + ' (' + r.where + ').');
+    } catch (e) { say(e.message || 'The project was not saved.', true); }
+    return;
+  }
+  download(await packProject(), 'project.modsampler', 'application/octet-stream');
   say('Saved the project file.');
 }
+async function shareProjectFile() {
+  if (!isUnlocked()) return offerUnlock('Sharing projects comes with the unlock.');
+  try { await sampler('projectShare', { name: projectName || 'Project', data: bytesToB64(await packProject()) }); } catch (e) { say(e.message || 'Could not share the project.', true); }
+}
 async function openProject(file) {
+  return openProjectBytes(await file.arrayBuffer(), file.name);
+}
+async function openProjectBytes(bytes, name) {
   try {
-    const { project, audio: list } = unpack(await file.arrayBuffer());
+    const { project, audio: list } = unpack(bytes);
     stop();
     for (const [id, s] of Object.entries(list)) {
-      await store.saveAudio(id, s);
+      if (isUnlocked()) await store.saveAudio(id, s);
       sounds.set('user:' + id, s);
       buffers.set('user:' + id, toBuffer(s));
+      await nativeLoad('user:' + id, s);
     }
+    if (!isUnlocked()) { project.bank = 0; project.selected = Math.min(project.selected, 15); }
     P = project;
     engine?.setMix(P.mix, P.bpm);
     syncStrips();
     changed();
     await loadAll();
     gc();
-    say('Opened ' + file.name + '.');
+    projectName = String(name || '').replace(/\.modsampler$/i, '');
+    openProjectBytes.last = { name: projectName, pads: P.pads.filter(p => p.src).length };
+    say('Opened ' + (projectName || 'the project') + '.');
   } catch (e) {
     say(e.message.startsWith('This is not') ? e.message : 'That project file could not be opened.', true);
   }
@@ -1125,9 +1292,87 @@ async function gc() {
     const used = new Set(userAudio(P));
     for (const id of await store.audioIds()) if (!used.has(id)) {
       await store.deleteAudio(id);
+      if (NATIVE) sampler('drop', { key: 'user:' + id }).catch(() => {});
       sounds.delete('user:' + id);
       buffers.delete('user:' + id);
     }
+  } catch {}
+}
+
+// ---------- the app: unlock, Ableton Link ----------
+// The app's free tier: bank A, every factory sound, the sequencer and effects, and recording to
+// try (a recording plays but is not kept). The unlock adds bank B (so chopping, whose slices land
+// there), keeping recordings, and saving projects and WAVs. On the web nothing is locked.
+function offerUnlock(why) {
+  $('unlockWhy').textContent = why || '';
+  paintUnlock();
+  $('unlockDlg').showModal();
+}
+function paintUnlock() {
+  const open = isUnlocked();
+  $('unlockBtn').hidden = !NATIVE || open;
+  const price = unlockPrice();
+  $('unlockBuy').querySelector('span').textContent = open ? 'Unlocked' : price ? 'Unlock for ' + price : 'Unlock';
+  $('unlockBuy').disabled = open;
+}
+function setupUnlock() {
+  if (!NATIVE) return;
+  $('unlockBtn').onclick = () => offerUnlock('');
+  $('unlockBuy').onclick = async () => {
+    $('unlockBuy').disabled = true;
+    try {
+      const s = await buyUnlock();
+      if (s.error) say(s.error === 'unavailable' ? 'The App Store did not answer. Try again in a moment.' : 'The purchase did not go through.', true);
+      else if (s.pending) say('Waiting for approval. mõdSämpler unlocks when it is approved.');
+    } catch { say('The purchase did not go through.', true); }
+    paintUnlock();
+    if (isUnlocked()) { $('unlockDlg').close(); say('Unlocked. Thank you.'); }
+  };
+  $('unlockRestore').onclick = async () => {
+    try { await restoreUnlock(); } catch {}
+    paintUnlock();
+    say(isUnlocked() ? 'Your purchase is restored.' : 'No purchase was found for this Apple account.', !isUnlocked());
+    if (isUnlocked()) $('unlockDlg').close();
+  };
+  onUnlockChange(() => { paintUnlock(); keepAfterUnlock(); });
+  billingStatus();
+}
+// Bought while recordings were on the pads: keep them now.
+async function keepAfterUnlock() {
+  if (!isUnlocked()) return;
+  for (const id of userAudio(P)) {
+    const s = sounds.get('user:' + id);
+    if (s) try { await store.saveAudio(id, s); } catch {}
+  }
+  changed();
+}
+// Free tier on launch: recordings were not kept, so pads that pointed at one are emptied, and
+// the page opens on bank A.
+async function dropUnkept() {
+  if (isUnlocked()) return;
+  for (let i = 0; i < PADS; i++) {
+    const id = P.pads[i].src?.user;
+    if (id && !sounds.has('user:' + id) && !(await store.loadAudio(id).catch(() => null))) P.pads[i] = blankPad();
+  }
+  P.bank = 0;
+  P.selected = Math.min(P.selected, 15);
+}
+// Ableton's licence asks for exactly this: the row says "Ableton Link" and Enabled or Disabled,
+// and opens their own pane.
+function paintLink(p) {
+  if (!NATIVE || !p) return;
+  const on = !!(p.linkEnabled ?? p.enabled);
+  const peers = p.linkPeers ?? p.peers ?? 0;
+  const text = on ? 'Enabled' + (peers ? ' · ' + peers + (peers === 1 ? ' app' : ' apps') : '') : 'Disabled';
+  if ($('linkState').textContent !== text) $('linkState').textContent = text;
+}
+// The project the app was opened with (Files, AirDrop), and any that arrives while it runs.
+async function nativeDocuments() {
+  if (!NATIVE) return;
+  listen('ModSampler', 'document', d => { if (d && d.data) openProjectBytes(b64ToBytes(d.data).buffer, d.name); });
+  try {
+    const d = await sampler('pendingDocument');
+    if (d && d.data) await openProjectBytes(b64ToBytes(d.data).buffer, d.name);
   } catch {}
 }
 
@@ -1158,7 +1403,10 @@ function paintAll() {
 function setup() {
   document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => setView(b.dataset.view); });
   document.querySelectorAll('[data-bank]').forEach(b => {
-    b.onclick = () => { P.bank = Number(b.dataset.bank); P.selected = P.bank * 16 + (P.selected % 16); changed(); paintAll(); };
+    b.onclick = () => {
+      if (Number(b.dataset.bank) === 1 && !isUnlocked()) return offerUnlock('Bank B, sixteen more pads, comes with the unlock.');
+      P.bank = Number(b.dataset.bank); P.selected = P.bank * 16 + (P.selected % 16); changed(); paintAll();
+    };
   });
   document.querySelectorAll('[data-bars]').forEach(b => {
     b.onclick = () => { P.patterns[P.pattern] = seq.resize(P.patterns[P.pattern], Number(b.dataset.bars)); changed(); paintSteps(); };
@@ -1182,6 +1430,7 @@ function setup() {
   setupSound();
   setupRecorder();
   buildMix();
+  setupUnlock();
   // Unlock audio on the first touch anywhere, so the first pad hit is not lost on phones.
   addEventListener('pointerdown', () => { wake().catch(() => {}); }, { once: true, capture: true });
   requestAnimationFrame(frame);
@@ -1195,12 +1444,29 @@ async function boot() {
   } catch {
     say('This browser cannot store work, so nothing will be kept after you leave.', true);
   }
+  if (NATIVE) await dropUnkept();
   audio();
   engine.setMix(P.mix, P.bpm);
   syncStrips();
+  syncSeq();
   setView('pads');
+  paintUnlock();
   await loadAll();
   gc();
   window.modsampler = { get project() { return P; }, engine: () => engine, buffers, sounds, start, stop };
+  if (NATIVE) {
+    await nativeDocuments();
+    // What the app's debug self-test drives (ios/apps/modsampler, AppViewController): the same
+    // functions the buttons call.
+    Object.assign(window.modsampler, {
+      native: true, unlocked: isUnlocked, debugUnlock: () => { const ok = debugUnlock(); paintUnlock(); return ok; },
+      select, trigger, setBank: b => document.querySelector('[data-bank="' + b + '"]').click(),
+      get bank() { return P.bank; }, setSource: s => { recSource = s; }, startRecording, stopRecording,
+      get recording() { return !!rec; }, chop: () => chop(), get chopNative() { return chop.native || 0; },
+      saveProject: name => { projectName = name; return saveProjectFile(); }, get saved() { return saveProjectFile.last; },
+      get opened() { return openProjectBytes.last; }, newProject: () => { P = defaultProject(); projectName = ''; syncStrips(); syncSeq(); return loadAll(); },
+      soundOf: i => sounds.get(keyOf(P.pads[i])), position: () => sampler('position'),
+    });
+  }
 }
 boot();

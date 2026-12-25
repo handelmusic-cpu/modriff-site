@@ -86,6 +86,7 @@
       <button data-view="mix" aria-pressed="false"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
     </nav>
     <div class="tools">
+      <button id="unlockBtn" class="small primary" hidden>Unlock</button>
       <button id="helpBtn" aria-label="How to play" title="How to play"><svg><use href="#i-help"/></svg></button>
     </div>
   </header>
@@ -183,15 +184,17 @@
       <div class="actions wrapline">
         <button id="saveProj"><svg><use href="#i-file"/></svg>Save project</button>
         <button id="openProj"><svg><use href="#i-open"/></svg>Open project</button>
+        <button id="shareProj" hidden><svg><use href="#i-save"/></svg>Share project</button>
         <button id="newProj" class="danger">New project</button>
         <input id="projIn" type="file" accept=".modsampler" hidden>
       </div>
-      <p class="note">Your project saves itself in this browser as you work. A project file carries it, recordings included, to another browser or device.</p>
+      <p class="note" id="keepNote">Your project saves itself in this browser as you work. A project file carries it, recordings included, to another browser or device.</p>
     </div>
     <div class="panel">
       <h2>MIDI</h2>
       <button id="midiBtn">Connect MIDI</button>
       <p class="note" id="midiStatus">Channel 10 notes 36 to 51 play pads 1 to 16. Other notes play the keyboard.</p>
+      <div class="row" id="linkRow" hidden><button id="linkBtn">Ableton Link</button><span id="linkState" class="info">Disabled</span></div>
     </div>
   </section>
 
@@ -223,6 +226,19 @@
   <div class="seg tabs" id="libTabs" role="group" aria-label="Category"></div>
   <div id="libList"></div>
   <p class="note">Tap a sound to put it on the selected pad.</p>
+</dialog>
+
+<dialog id="unlockDlg" aria-labelledby="unlockTitle">
+  <div class="heading"><h2 id="unlockTitle">Unlock mõdSämpler</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p id="unlockWhy" class="note"></p>
+  <p>One purchase, yours on every iPhone, iPad and Mac signed in to the same Apple account:</p>
+  <ul>
+    <li>Bank B: sixteen more pads, and chopping loops onto them</li>
+    <li>Recordings kept with the project</li>
+    <li>Projects saved to Files and shared by AirDrop, and WAVs of a pad, a pattern or the song</li>
+  </ul>
+  <p class="note">It also opens the Sampler Engine in mõdRïff on the same Apple account.</p>
+  <div class="actions"><button id="unlockRestore">Restore purchase</button><button id="unlockBuy" class="primary"><span>Unlock</span></button></div>
 </dialog>
 
 <dialog id="askDlg" aria-labelledby="askTitle">
