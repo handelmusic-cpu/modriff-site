@@ -52,11 +52,16 @@
   function sound(pos, vel) {
     var k = key(), c = C.chordAt(k, pos), v = C.voice(c, prev, opts());
     release();
-    prev = v.close; last = { pos: pos };
+    prev = v.close; var tapped = last = { pos: pos };
     live = { pos: pos, notes: [], vel: vel };
     var mine = live;
     if (A.ready && A.ctx.state === 'running') live.notes = strike(v, vel);
-    else A.start().then(function () { if (live === mine) live.notes = strike(v, vel); });   // the first tap also wakes the engine
+    else A.start().then(function () {   // the first tap also wakes the engine
+      if (live === mine) { live.notes = strike(v, vel); return; }
+      if (live || seq.on || last !== tapped) return;
+      // Let go before the engine was up: sound it anyway, or the very first tap would be silent.
+      var ns = strike(v, vel); setTimeout(function () { ns.forEach(function (x) { A.off(x.n, x.id); sendMidi(false, x.n); }); }, 600);
+    });
     tape.begin('live', c, v); say(c, pos); paintKeys(); $('keep').textContent = 'Keep ' + c.sym;
   }
   function flavoured(p) { var o = p.d != null ? { d: p.d } : { s: p.s }; if (flav) o.e = flav; if (flipped) o.f = 1; return o; }

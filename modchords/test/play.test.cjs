@@ -14,6 +14,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const loud = () => p.evaluate(async () => { let m = 0; for (let i = 0; i < 8; i++) { m = Math.max(m, ModChordsAudio.rms()); await new Promise(r => setTimeout(r, 40)); } return m; });
   const keyBox = async i => { const x = await p.locator('.ck.w').nth(i).boundingBox(); return [x.x + x.width / 2, x.y + x.height - 15]; };
   await shot('1-open');
+  await p.locator('.ck.w').nth(4).click(); await p.waitForFunction(() => ModChordsAudio.ready, null, { timeout: 15000 });
+  ok(await loud() > .01, 'a first tap that ends before the engine is up is still heard'); await p.waitForTimeout(1500);
   await p.mouse.move(...await keyBox(0)); await p.mouse.down();
   await p.waitForFunction(() => ModChordsAudio.ready, null, { timeout: 15000 }); await p.waitForTimeout(150);
   ok(!await p.evaluate(() => ModChordsAudio.plain), 'the engine is playing, not the stand-in');
