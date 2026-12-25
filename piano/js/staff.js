@@ -8,6 +8,12 @@
     return m[1].toLowerCase() + (m[2] || "") + "/" + m[3];
   }
 
+  // Two staves at full size push the keys off a laptop's screen, so they draw a little smaller there.
+  function scaleFor(w, both, score) {
+    var s = w >= 700 ? 1.35 : w >= 480 ? 1.15 : 0.95;
+    return both && root.innerHeight < 860 ? Math.min(s, root.innerHeight < 540 ? 0.72 : score ? 0.95 : 1.08) : s;
+  }
+
   function setBeats(note, beats) {
     var VF = Vex.Flow;
     note.applyTickMultiplier(Math.round(beats * 96) * VF.RESOLUTION, 384 * note.getTicks().value());
@@ -84,7 +90,7 @@
     // as many bars a line as fit, about 26px a note at the drawing scale, never more
     // than 4 (2 on a phone). Each line is filled on its own, so one busy bar in a long
     // piece doesn't leave every other line with a single bar.
-    var w = this.el.clientWidth, sc = w >= 700 ? 1.35 : w >= 480 ? 1.15 : 0.95;
+    var w = this.el.clientWidth, sc = scaleFor(w, hands.length > 1, song.score);
     var room = w / sc - 96, most = w < 560 ? 2 : 4;
     this.need = [];
     for (var b = 0; b < this.nBars; b++) {
@@ -122,7 +128,7 @@
     var VF = Vex.Flow, el = this.el, self = this, song = this.song;
     el.innerHTML = "";
     var both = this.hands.length > 1;
-    var scale = el.clientWidth >= 700 ? 1.35 : el.clientWidth >= 480 ? 1.15 : 0.95;
+    var scale = scaleFor(el.clientWidth, both, song.score);
     // chord names above the tune from level 2 up, and always on a chart
     var spans = (song.level >= 2 || song.chart) && song.spans ? song.spans : null;
     var first = this.lines[page][0], last = this.lines[page][1];
@@ -212,8 +218,27 @@
         });
       });
     }
+    this._fingers();
     // put back marks for notes on this page
     for (var k in this.marks) if (this.els[k]) this.els[k].setAttribute("class", (this.els[k].getAttribute("class") || "") + " " + this.marks[k]);
+  };
+
+  // Finger numbers beside the noteheads, on the side away from the stem.
+  // list: MK.fingerMoments' answer keyed by "hand:index" of the note, or null.
+  Staff.prototype.fingers = function (map) { this.fing = map || null; };
+  Staff.prototype._fingers = function () {
+    if (!this.fing) return;
+    var svg = this.el.querySelector("svg"); if (!svg) return;
+    for (var k in this.els) {
+      var f = this.fing[k]; if (!f) continue;
+      var heads = this.els[k].querySelectorAll(".vf-notehead"); if (!heads.length) continue;
+      var top = Infinity, bot = -Infinity, x = 0, stem = this.els[k].querySelector(".vf-stem");
+      [].forEach.call(heads, function (h) { var b = h.getBBox(); top = Math.min(top, b.y); bot = Math.max(bot, b.y + b.height); x = b.x + b.width / 2; });
+      var up = true; if (stem) { var sb = stem.getBBox(); up = sb.y + sb.height / 2 < (top + bot) / 2; }
+      var t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      t.setAttribute("x", x); t.setAttribute("y", up ? bot + 11 : top - 4); t.setAttribute("class", "mk-finger"); t.textContent = f;
+      svg.appendChild(t);
+    }
   };
 
   // mark a note; cls "" clears it

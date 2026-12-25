@@ -23,9 +23,9 @@
 
   // ── the purchase ──
   var owned = (root.__modOwnedCached || []).indexOf("unlock") >= 0, price = "";
-  // The first group on the shelf is the free course; scales are a tool, free too.
+  // The first group on the shelf is the free course; scales and reading pieces are tools, free too.
   N.locked = function (song) {
-    return !owned && !!song && song.group !== "first" && String(song.id).indexOf("scale-") !== 0;
+    return !owned && !!song && song.group !== "first" && !/^(scale|read)-/.test(String(song.id));
   };
   N.owned = function () { return owned; };
   function take(st) {

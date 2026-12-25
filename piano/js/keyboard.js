@@ -90,11 +90,12 @@
     else { k.style.background = ""; k.classList.remove("lit"); }
   };
   Keyboard.prototype.flash = function (m, ms) { var self = this; this.light(m, true); setTimeout(function () { if (!self._held(m)) self.light(m, false); }, ms || 260); };
-  Keyboard.prototype.want = function (ms) {
+  // Ring the keys to play; `fingers` ({midi: 1-5}) puts the finger's number in the ring.
+  Keyboard.prototype.want = function (ms, fingers) {
     var self = this;
-    this.wanted.forEach(function (m) { if (self.keys[m]) self.keys[m].classList.remove("want"); });
+    this.wanted.forEach(function (m) { if (self.keys[m]) { self.keys[m].classList.remove("want"); delete self.keys[m].dataset.finger; } });
     this.wanted = (ms || []).slice();
-    this.wanted.forEach(function (m) { if (self.keys[m]) self.keys[m].classList.add("want"); });
+    this.wanted.forEach(function (m) { if (self.keys[m]) { self.keys[m].classList.add("want"); if (fingers && fingers[m]) self.keys[m].dataset.finger = fingers[m]; } });
   };
   Keyboard.prototype.hint = function (ms, on) { var self = this; (ms || []).forEach(function (m) { if (self.keys[m]) self.keys[m].classList.toggle("hint", on); }); };
   // Glow in their own colour: where to start.

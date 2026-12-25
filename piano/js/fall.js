@@ -7,6 +7,9 @@
    fall.clock(fn)             follow a clock: fn() gives the beat at the keyboard now
    fall.glide(beat)           ease to a beat and wait there (Your turn)
    fall.mark(idx, state)      "done" | "miss" | "" for one moment's bars
+   fall.fingers(list | null)  finger numbers on the bars (MK.fingerMoments)
+   fall.window(a, b)          beats outside the bars being practised are dimmed
+   fall.pop(midis, text, css) a word over the keys: early, late
    fall.start() / fall.stop() run or pause the drawing loop */
 (function (root) {
   var LETTERS = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
@@ -37,6 +40,9 @@
   Fall.prototype.glide = function (beat) { this.src = null; this.target = beat; };
   Fall.prototype.jump = function (beat) { this.src = null; this.now = this.target = beat; this.draw(); };
   Fall.prototype.mark = function (idx, state) { if (state) this.marks[idx] = state; else delete this.marks[idx]; };
+  Fall.prototype.fingers = function (f) { this.fing = f || null; };
+  Fall.prototype.window = function (a, b) { this.win = a == null ? null : [a, b]; };
+  Fall.prototype.pop = function (midis, text, col) { this.pops = (this.pops || []).slice(-5); this.pops.push({ ms: midis, text: text, col: col, t: performance.now() }); };
   Fall.prototype.clearMarks = function () { this.marks = {}; };
 
   Fall.prototype.start = function () {
@@ -85,7 +91,7 @@
     for (m in lanes) { var pc = +m % 12; if (!lanes[m].black && (pc === 0 || pc === 5)) g.fillRect(Math.round(lanes[m].x * W), 0, 1, H); }
 
     // about four beats in view, a little more on a tall screen
-    var ppb = Math.max(46, Math.min(110, H / 4)), now = this.now;
+    var ppb = Math.max(46, Math.min(110, H / 4)), now = this.now, win = this.win;
     var tonic = this.tonic, marks = this.marks, small = W < 560;
     g.textAlign = "center"; g.textBaseline = "alphabetic";
     for (var i = 0; i < this.bars.length; i++) {
@@ -97,6 +103,7 @@
       var state = marks[bar.idx], on = bar.t <= now + 0.001 && bar.t + bar.b > now;
       var col = kb.colourAt ? kb.colourAt(bar.m) : root.MKKeyboard.colourOf(bar.m, tonic);
       g.globalAlpha = state === "miss" ? 0.28 : state === "done" && !on ? 0.55 : 1;
+      if (win && (bar.t < win[0] - 1e-6 || bar.t >= win[1] - 1e-6)) g.globalAlpha = 0.16;
       if (on) { g.shadowColor = col; g.shadowBlur = 18; }
       g.fillStyle = col;
       rr(g, x, top, w, hgt, r); g.fill();
@@ -112,9 +119,26 @@
         var label = LETTERS[bar.m % 12];
         if (g.measureText(label).width > w - 2) label = label.charAt(0);
         g.fillText(label, x + w / 2, Math.min(bottom, H) - 6);
+        // the finger to use, above the name when the bar is tall enough for both
+        var fg = this.fing && this.fing[bar.idx] && this.fing[bar.idx][bar.hand][bar.m];
+        if (fg && hgt >= fs * 2 + 14) {
+          var fy = Math.min(bottom, H) - 6 - fs - 9, fr = Math.min(w / 2 - 1, fs * 0.72);
+          g.fillStyle = "rgba(14,14,22,.88)"; g.beginPath(); g.arc(x + w / 2, fy, fr, 0, 7); g.fill();
+          g.fillStyle = "#fff"; g.font = "700 " + Math.min(fs, fr * 1.5) + "px Outfit, -apple-system, sans-serif"; g.fillText(fg, x + w / 2, fy + Math.min(fs, fr * 1.5) * 0.36);
+        }
       }
       g.globalAlpha = 1;
     }
+    var t = performance.now();
+    this.pops = (this.pops || []).filter(function (p) { return t - p.t < 700; });
+    this.pops.forEach(function (p) {
+      var ln = lanes[p.ms[0]]; if (!ln) return;
+      var a = (t - p.t) / 700;
+      g.globalAlpha = 1 - a * a; g.fillStyle = p.col; g.font = "700 17px Outfit, -apple-system, sans-serif";
+      var half = g.measureText(p.text).width / 2 + 4;
+      g.fillText(p.text, Math.max(half, Math.min(W - half, (ln.x + ln.w / 2) * W)), H - 26 - a * 26);
+    });
+    g.globalAlpha = 1;
     // where the notes land: the top edge of the keys
     g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(0, H - 2, W, 2);
   };
@@ -127,5 +151,31 @@
     g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
   }
 
+  // ── free play: what is played rises from the keys, as long as it was held.
+  // rise.down(midi, id) / rise.up(id); the same canvas, lanes and colours, upside down.
+  function Rise(el, kb) { Fall.call(this, el, kb); this.trail = []; }
+  Rise.prototype = Object.create(Fall.prototype);
+  Rise.prototype.down = function (m, id) { this.up(id); this.trail.push({ m: m, id: id, a: performance.now(), z: null }); if (this.trail.length > 400) this.trail.shift(); this.start(); };
+  Rise.prototype.up = function (id) { var t = performance.now(); this.trail.forEach(function (n) { if (n.z === null && n.id === id) n.z = t; }); };
+  Rise.prototype.draw = function () {
+    var el = this.el, W = el.clientWidth, H = el.clientHeight, dpr = window.devicePixelRatio || 1, c = this.canvas, g = this.g;
+    if (!W || !H) return;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + "px"; c.style.height = H + "px"; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    var lanes = this._lanes(), kb = this.kb, now = performance.now(), v = 0.09;   // pixels a millisecond
+    this.trail = this.trail.filter(function (n) { return n.z === null || (now - n.z) * v < H; });
+    this.trail.forEach(function (n) {
+      var ln = lanes[n.m]; if (!ln) return;
+      var bot = H - (n.z === null ? 0 : (now - n.z) * v), top = Math.max(-10, H - (now - n.a) * v), kw = ln.w * W, w = ln.black ? kw : kw * 0.84, x = ln.x * W + (kw - w) / 2;
+      var col = kb.colourAt(n.m);
+      g.globalAlpha = Math.max(0.12, Math.min(1, bot / H * 1.3));
+      if (n.z === null) { g.shadowColor = col; g.shadowBlur = 18; }
+      g.fillStyle = col; rr(g, x, top, w, Math.max(5, bot - top), Math.min(7, w / 3, Math.max(5, bot - top) / 2)); g.fill(); g.shadowBlur = 0;
+    });
+    g.globalAlpha = 1; g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(0, H - 2, W, 2);
+    if (!this.trail.length) this.stop();   // nothing left to move: let the phone rest
+  };
+
   root.MKFall = Fall;
+  root.MKRise = Rise;
 })(this);
