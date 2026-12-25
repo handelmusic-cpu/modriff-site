@@ -76,7 +76,9 @@ function ensure(key) {
     let buf;
     if (key.startsWith('lib:')) {
       const res = await fetch('sounds/' + key.slice(4));
-      if (!res.ok) throw new Error('Could not load ' + key.slice(4));
+      // In the iPhone and Mac app a sound file answers with status 0, not 200, although all of it arrives. Taking that
+      // for a failure left every factory pad silent. A file that is really missing still fails, when it is decoded.
+      if (!res.ok && !(NATIVE && res.status === 0)) throw new Error('Could not load ' + key.slice(4));
       buf = await audio().decodeAudioData(await res.arrayBuffer());
       // The library's files are kept as shipped; their levels are evened out here instead.
       const s = fromBuffer(buf), g = levelGain(s);
@@ -1113,7 +1115,7 @@ function buildMix() {
   } else
   $('openProj').onclick = () => $('projIn').click();
   $('projIn').onchange = () => { const f = $('projIn').files[0]; $('projIn').value = ''; if (f) openProject(f); };
-  $('newProj').onclick = () => ask('Start a new project?', 'This clears your pads, patterns and recordings from this browser. Save a project file first to keep them.', 'New project', async () => {
+  $('newProj').onclick = () => ask('Start a new project?', 'This clears your pads, patterns and recordings from this ' + (NATIVE ? 'app' : 'browser') + '. Save a project file first to keep them.', 'New project', async () => {
     stop();
     await store.clearAll();
     P = defaultProject();
@@ -1317,6 +1319,9 @@ function paintUnlock() {
 }
 function setupUnlock() {
   if (!NATIVE) return;
+  // Links leave for the site: the app holds this page alone.
+  document.querySelectorAll('a[href^="../"]').forEach(a => { a.href = 'https://modriff.com/' + a.getAttribute('href').slice(3); });
+  $('keepHelp').textContent = 'Work saves itself in the app.';
   $('unlockBtn').onclick = () => offerUnlock('');
   $('unlockBuy').onclick = async () => {
     $('unlockBuy').disabled = true;
