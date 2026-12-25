@@ -2,6 +2,8 @@ import { BarClock, Looper } from './engine.js';
 import { groove, wav } from './audio.js';
 import { buildPads } from './pads.js';
 import { setupPedals } from './midi.js';
+import { isApp, NativePort, FREE_PADS, FREE_BARS, unlocked, onUnlock, billing, buy, restore,
+  micOn, micOff, linkState, linkSettings, linkTempo, nativeMidi } from './native.js';
 
 const $ = id => document.getElementById(id);
 const pads = buildPads(perform, edit, mix);
@@ -95,7 +97,8 @@ function disconnect() {
   generation++;
   pending = null;
   source?.disconnect();
-  mic?.getTracks().forEach(track => track.stop());
+  if (isApp) { if (mic) micOff().catch(() => {}); }
+  else mic?.getTracks().forEach(track => track.stop());
   mic = source = null;
   if (state.tracks.some(taking)) send('cancel');
   paint();
@@ -108,6 +111,19 @@ function update({ data }) {
 }
 
 async function ready() {
+  if (isApp) {
+    // The app: the looper is the native engine's (native.js), not a worklet.
+    if (!starting) {
+      const port = new NativePort(pads.length, data => update({ data }), (text, error) => text && notice(text, error));
+      starting = port.start().then(() => {
+        node = port;
+        ctx = { sampleRate:port.sampleRate };
+        settings();
+        pads.forEach((_, i) => mix(i));
+      }).catch(error => { starting = null; throw error; });
+    }
+    return starting;
+  }
   if (!ctx) ctx = new AudioContext({ latencyHint:'interactive' });
   if (!ctx.audioWorklet) throw new Error('Audio worklets need a secure connection and a current browser.');
   await ctx.resume();
@@ -135,10 +151,20 @@ async function ready() {
 async function input(index) {
   if (mic) return true;
   if (pending !== null) return false;
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access needs a secure browser connection.');
+  if (!isApp && !navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access needs a secure browser connection.');
   const token = generation;
   pending = index;
   paint();
+  if (isApp) {
+    try {
+      if (!window.__modloopTestInput) await micOn();
+      if (token !== generation) { micOff().catch(() => {}); return false; }
+      mic = true;
+      return true;
+    } finally {
+      if (token === generation) { pending = null; paint(); }
+    }
+  }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1 }
@@ -193,6 +219,7 @@ async function perform(action, index) {
   }
   if (action === 'mic' && (mic || pending !== null)) return disconnect();
   if (track && taking(track)) return send('cancel', { index });
+  if (!unlocked() && index >= FREE_PADS && !(track?.hasClip)) return upsell('Pads 3 to 8');
   if (pending !== null) {
     if (pending === index) disconnect();
     return;
@@ -214,8 +241,10 @@ async function perform(action, index) {
       return send('launch', { index, grid });
     }
     if (state.tracks.some(taking)) return;
+    if (!unlocked() && index >= FREE_PADS) return upsell('Pads 3 to 8');
     if (!(await input(index)) || token !== generation) return;
     const bars = track.bars || Number($('length').value);
+    if (!unlocked() && bars > FREE_BARS) return upsell('Loops of 4 to 16 bars');
     const data = new Float32Array(framesPerBar() * bars);
     const delay = Math.round(ctx.sampleRate * Math.max(0, Math.min(300, Number($('delay').value))) / 1000);
     send('record', { index, data, delay, grid, countIn:$('count').value === '1' }, [data.buffer]);
@@ -256,7 +285,13 @@ for (const id of ['loops','mixer']) $(id).onclick = () => {
   $('pads').hidden = id !== 'loops';
   $('mix').hidden = id !== 'mixer';
 };
-$('save').onclick = () => send('export');
+$('save').onclick = () => {
+  if (!unlocked()) return upsell('Saving the mix as a WAV');
+  if (isApp) $('share').showModal();
+  else send('export');
+};
+$('shareMix').onclick = () => { $('share').close(); send('export', { stems:false }); notice('Mixing one cycle…'); };
+$('shareStems').onclick = () => { $('share').close(); send('export', { stems:true }); notice('Writing one file per pad…'); };
 $('new').onclick = () => $('confirm').showModal();
 $('reset').onclick = () => {
   send('reset');
@@ -287,8 +322,9 @@ $('expand').onclick = () => (document.fullscreenElement ? document.exitFullscree
   .catch(() => notice('Full screen is unavailable here.', true));
 document.onfullscreenchange = () => $('expand').setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
 
-function tempo(value) {
+function tempo(value, fromLink) {
   $('bpm').value = Math.max(30, Math.min(300, Math.round(value || 108)));
+  if (isApp && !fromLink && link?.enabled) linkTempo(Number($('bpm').value));
   settings();
 }
 $('bpm').onchange = () => tempo(Number($('bpm').value));
@@ -327,6 +363,61 @@ window.addEventListener('beforeunload', e => {
     e.returnValue = true;
   }
 });
-setupPedals(perform, pads);
+const midi = nativeMidi();
+if (midi) navigator.requestMIDIAccess = midi.requestMIDIAccess;
+setupPedals(perform, pads, () => unlocked() || (upsell('MIDI pedals'), false), midi?.bluetooth);
 settings();
 paint();
+if (isApp) app();
+
+// ── The app: the unlock, Ableton Link, the links out ──
+// var, not let: app() above runs before this line does.
+var link = null;
+function upsell(what) {
+  $('upsellWhat').textContent = what + ' come with the unlock.';
+  $('upsell').showModal();
+}
+function locks() {
+  const free = unlocked();
+  document.body.classList.toggle('free', !free);
+  pads.forEach((p, i) => p.panel.classList.toggle('locked', !free && i >= FREE_PADS));
+  for (const o of $('length').options) {
+    o.disabled = !free && Number(o.value) > FREE_BARS;
+    o.textContent = o.textContent.replace(' (unlock)', '') + (o.disabled ? ' (unlock)' : '');
+  }
+  if ($('length').selectedOptions[0]?.disabled) $('length').value = String(FREE_BARS);
+  $('unlockRow').hidden = free;
+}
+function paintLink() {
+  $('linkState').textContent = link?.enabled ? 'Enabled' : 'Disabled';
+  if (link?.enabled && link.tempo && !state.running && !state.tracks.some(t => t.hasClip)) tempo(link.tempo, true);
+}
+async function app() {
+  document.documentElement.classList.add('app');
+  if (window.__modMacApp) document.documentElement.classList.add('mac-app');
+  // Links leave the app for the site, not the app's own folder.
+  document.querySelectorAll('a[href^="../"]').forEach(a => { a.href = 'https://modriff.com/' + a.getAttribute('href').slice(3); });
+  $('linkRow').hidden = false;
+  $('grid').closest('label').hidden = true;     // takes and launches land on the bar in the app
+  $('count').closest('label').hidden = false;
+  onUnlock(locks);
+  locks();
+  billing().then(locks);
+  $('buy').onclick = async () => {
+    $('buy').disabled = true;
+    try { if (await buy()) { $('upsell').close(); notice('Unlocked · Thank you. mõdLoop in mõdRïff is open too.'); } }
+    catch (e) { notice(e.message, true); }
+    finally { $('buy').disabled = false; }
+  };
+  $('restore').onclick = async () => {
+    try { notice(await restore() ? 'Restored · Everything is open.' : 'No purchase to restore on this Apple Account.'); $('upsell').close(); }
+    catch (e) { notice(e.message, true); }
+  };
+  $('unlockOpen').onclick = () => upsell('Eight pads, 1 to 16 bars, WAV export and MIDI pedals');
+  $('linkOpen').onclick = async () => { try { link = await linkSettings(); paintLink(); } catch {} };
+  link = await linkState();
+  paintLink();
+  setInterval(async () => { link = await linkState(); paintLink(); }, 2000);
+  try { await ready(); } catch {}
+  if (window.__modloopSelfTest) import('./selftest.js').then(m => m.run({ perform, pads, $, state: () => state }));
+}

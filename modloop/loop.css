@@ -1,6 +1,7 @@
-@font-face {font-family:Outfit;font-weight:400;font-display:swap;src:url(../assets/fonts/outfit-latin-400-normal.woff2)}
-@font-face {font-family:Outfit;font-weight:600;font-display:swap;src:url(../assets/fonts/outfit-latin-600-normal.woff2)}
-@font-face {font-family:Outfit;font-weight:700;font-display:swap;src:url(../assets/fonts/outfit-latin-700-normal.woff2)}
+/* The app carries this folder alone, so its own copy of the fonts comes second. */
+@font-face {font-family:Outfit;font-weight:400;font-display:swap;src:url(../assets/fonts/outfit-latin-400-normal.woff2),url(fonts/outfit-latin-400-normal.woff2)}
+@font-face {font-family:Outfit;font-weight:600;font-display:swap;src:url(../assets/fonts/outfit-latin-600-normal.woff2),url(fonts/outfit-latin-600-normal.woff2)}
+@font-face {font-family:Outfit;font-weight:700;font-display:swap;src:url(../assets/fonts/outfit-latin-700-normal.woff2),url(fonts/outfit-latin-700-normal.woff2)}
 :root {
   color-scheme:dark;
   --bg:#101115; --panel:#1a1c22; --edge:#31343c; --ink:#f5f6f8;
@@ -246,3 +247,11 @@ dialog label input[type=range] {width:55%}
   .field select {min-width:60px}
 }
 @media(prefers-reduced-motion:reduce) {button:enabled:active {transform:none}}
+
+/* The app (native.js): the unlock, Ableton Link's row */
+.track.locked .ring {opacity:.42}
+.track.locked .face span::after {content:" · unlock"}
+#linkOpen {width:100%; justify-content:space-between}
+#linkOpen b {color:var(--dim); font-weight:600}
+#unlockRow button {width:100%}
+#price {font-weight:400}
