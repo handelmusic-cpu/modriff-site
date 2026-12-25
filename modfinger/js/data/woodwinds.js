@@ -11,6 +11,7 @@
    Bassoon was cross-checked against the IDRS "Heckel-System Bassoon Standard Fingerings"
    (Lisa Hoyt) up to D5. Chalumeau clarinet, sax low B-flat/A and a few others were filled
    in by the builder where the transcription was incomplete (marked "builder").
+   Re-checked against the same charts on 2026-12-25 (every row of the Basic charts).
    Every row needs a player's check: verifiedBy stays empty until then. */
 (function (root) {
   var MF = root.MF || (root.MF = {});
@@ -91,9 +92,9 @@
     'G6': ['1 2 3 Eb'],
     'G#6': ['2 3 G# Eb'],
     'A6': ['T 2 4 Eb'],
-    'A#6': ['T 4 Bbs'],                  // check: WFG side-lever notation unusual
-    'B6': ['T 1 3 Tr2'],                 // check: side key placement
-    'C7': ['1 2 3 G# 4']                 // check
+    'A#6': ['T 4 Tr1', 'T 4 Tr2 | Sharper'],   // WFG 'T ---|1D--': index finger + D trill key
+    'B6': ['T 1 3 Tr2'],
+    'C7': ['1 2 3 G# 4']
   };
 
   // ---- B♭ / E♭ / bass clarinet (Boehm) --------------------------------------------
@@ -141,7 +142,7 @@
     'G6': ['R T 2 4 5 RAb', 'R T 1 4 5 RAb | Slurs from the clarion'],
     'G#6': ['R T 2 3 LFs 4 6', 'R T 2 3 4 6 RFs'],        // check: altissimo, first-listed
     'A6': ['R T 2 3 RF', 'R T 2 3 LF'],                    // check
-    'A#6': ['R T Ab 2 3 LCs RAb', 'R T Ab 2 3 LCs S3 S4'], // check
+    'A#6': ['R T Ab 2 3 LCs RAb', 'R T Ab 2 3 LCs RFs'], // check
     'B6': ['R T Ab 1 2 4 5', 'R T 1 2 4 5 RFs'],           // check
     'C7': ['R T Ab 1 4 RFs', 'R T 1 4 RAb']                // check
   };
@@ -161,7 +162,7 @@
     'G4': ['1 2 3'],
     'G#4': ['1 2 3 G#'],
     'A4': ['1 2'],
-    'A#4': ['1 Bis | Bis B♭', '1 4 | One-and-one B♭', '1 Sb | Side B♭'],   // builder: order and side B♭ with 1 only
+    'A#4': ['1 Bis | Bis B♭', '1 4 | One-and-one B♭', '1 2 Sb | Side B♭'],   // WFG lists side B♭ first
     'B4': ['1'],
     'C5': ['2', '1 Se | Side C (chromatic)'],
     'C#5': [' | All keys open', 'O 3 4 5 6 | In tune, leading to D'],
@@ -173,7 +174,7 @@
     'G5': ['O 1 2 3'],
     'G#5': ['O 1 2 3 G#'],
     'A5': ['O 1 2'],
-    'A#5': ['O 1 Bis | Bis B♭', 'O 1 4 | One-and-one B♭', 'O 1 Sb | Side B♭'],
+    'A#5': ['O 1 Bis | Bis B♭', 'O 1 4 | One-and-one B♭', 'O 1 2 Sb | Side B♭'],
     'B5': ['O 1'],
     'C6': ['O 2', 'O 1 Se | Side C (chromatic)'],
     'C#6': ['O', 'O 4 5 6 | Steadier tone'],
@@ -224,10 +225,10 @@
 
   // ---- Bassoon (Heckel system) -----------------------------------------------------
   var BASSOON = {
-    'A#1': ['LTbb 1 2 3 RTe 4 5 6 RF'],
-    'B1': ['LTb 1 2 3 RTe 4 5 6 RF'],
-    'C2': ['LTc 1 2 3 RTe 4 5 6 RF'],
-    'C#2': ['LTc 1 2 3 LCs RTe 4 5 6 RF'],
+    'A#1': ['LTbb LTb LTc LTd 1 2 3 RTe 4 5 6 RF'],
+    'B1': ['LTb LTc LTd 1 2 3 RTe 4 5 6 RF'],
+    'C2': ['LTc LTd 1 2 3 RTe 4 5 6 RF'],
+    'C#2': ['LTc LTd 1 2 3 LCs RTe 4 5 6 RF'],
     'D2': ['LTd 1 2 3 RTe 4 5 6 RF'],
     'D#2': ['LTd 1 2 3 LEb RTe 4 5 6 RF'],
     'E2': ['W 1 2 3 RTe 4 5 6 RF', 'W 1 2 3 LCs RTe 4 5 6 RF | Lower, matches D and F'],

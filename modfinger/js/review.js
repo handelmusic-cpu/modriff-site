@@ -28,7 +28,7 @@
 
   function picker() {
     app.innerHTML = '<header class="hero"><h1>Can you check our fingerings?</h1>' +
-      '<p>mõdFïnger is a free fingering app for students. No player has checked its charts yet. Pick what you play, then tap Right or Needs a fix. Each one starts with the few notes we are unsure of, so stop whenever you like.</p></header>' +
+      '<p>mõdFïnger is a free fingering app for students. No player has checked its charts yet. Pick what you play, then tap Right or Needs a fix. Each one starts with the few notes we are unsure of, so stop whenever you like.</p><p><a href="quick.html">All the doubtful notes on one page</a></p></header>' +
       MF.FAMILIES.map(function (f) {
         return '<h2>' + esc(f.name) + '</h2><div class="picks">' + MF.PACKETS.filter(function (p) { return p.family === f.id; }).map(function (p) {
           var l = R.items(p), t = R.tally(l, Object.assign({ marks: {} }, load(p.id))), done = t.total - t.open;
@@ -72,7 +72,8 @@
       'Your answers are kept on this device. <a href="booklet.html?p=' + packet.id + '">Print this instead</a></p>'];
     packet.sections.some(function (s) { var l = S.legend(MF.byId(s.inst)); if (l) html.push('<details class="keys"><summary>What the key names mean</summary>' + l + '</details>'); return l; });
     html.push('</header>');
-    if (unsure.length) html.push(group('first', 'Start here: ' + unsure.length + ' we are unsure of', 'Short on time? Just do these.', unsure));
+    var why = packet.sections.map(function (s) { return s.why ? esc(s.why) : ''; }).filter(Boolean).join(' ');
+    if (unsure.length) html.push(group('first', 'Start here: ' + unsure.length + ' we are unsure of', why + ' Short on time? Just do these.', unsure));
     html.push('<section class="group"><h2>' + (packet.ask.length > 1 ? 'Questions' : 'One question') + '</h2>' + packet.ask.map(function (q, n) {
       return '<div class="ask"><label for="ask' + n + '">' + esc(q) + '</label><textarea id="ask' + n + '" data-ask="' + n + '" rows="2">' + esc(a.asks[n] || '') + '</textarea></div>';
     }).join('') + '</section>');

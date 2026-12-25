@@ -16,7 +16,8 @@
    the note the 1st finger sits on.
 
    Double bass (Simandl): half position (1st finger a half step up) and 1st position
-   (1st finger a whole step up), fingers 1-2-4 a half step apart. */
+   (1st finger a whole step up), fingers 1-2-4 a half step apart. On the G string 3rd position
+   covers C C♯ D and 4th position D E♭ E. */
 (function (root) {
   var MF = root.MF || (root.MF = {});
   var T = MF.theory;
@@ -124,7 +125,7 @@
       }
       if (out.length && out[0].finger === '0' && out[0].stringIndex > 0) {
         var k = out[0].stringIndex - 1, ok = note.midi - opens[k].midi;
-        if (ok === 7) out.push(sf(opens[k].letter, k, '4', '4th position', '4th finger instead of the open string'));
+        if (ok === 7) out.push(sf(opens[k].letter, k, '1', '4th position', '1st finger in 4th position instead of the open string'));
       }
       out.forEach(function (x) { x.semis = note.midi - opens[x.stringIndex].midi; });
       return out.slice(0, 3);
@@ -146,11 +147,11 @@
       var top = opens.length - 1;
       o = note.midi - opens[top].midi;
       if (o >= 5) {
-        var frames = [4, 7, 5, 6];
+        var frames = [[5, '3rd position'], [7, '4th position']];
         for (var k = 0; k < frames.length; k++) {
-          var d = o - frames[k], f = d === 0 ? '1' : d === 1 ? '2' : d === 2 ? '4' : null;
+          var d = o - frames[k][0], f = d === 0 ? '1' : d === 1 ? '2' : d === 2 ? '4' : null;
           if (f) {
-            out.push(sf(opens[top].letter, top, f, 'hand with the 1st finger on ' + T.prettyNoOctave(T.fromMidiSharp(opens[top].midi + frames[k]))));
+            out.push(sf(opens[top].letter, top, f, frames[k][1]));
             break;
           }
         }
@@ -174,7 +175,7 @@
   str({ id: 'double-bass', name: 'Double Bass', strings: ['E2', 'A2', 'D3', 'G3'], transpose: -12,
     clefs: [{ clef: 'bass', to: 'C#4' }, { clef: 'tenor', from: 'D4' }],
     range: { beginner: ['E2', 'D4'], full: ['E2', 'E4'] }, rule: bassRule(['E2', 'A2', 'D3', 'G3']),
-    source: 'Builder-made from Simandl half and 1st position fingering (1-2-4); upper notes by hand frame' });
+    source: 'Builder-made from Simandl half and 1st position fingering (1-2-4); 3rd and 4th position on the G string' });
 
   if (typeof module !== 'undefined' && module.exports) module.exports = MF;
 })(typeof window !== 'undefined' ? window : globalThis);

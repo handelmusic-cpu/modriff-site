@@ -109,3 +109,21 @@ test('strings, fretted, keyboard and harp spot checks', () => {
   assert.deepStrictEqual([h[1].letter, h[1].pedal], ['D', 'flat']);
   assert.strictEqual(s('piano', 'C4').midi, 60);
 });
+
+test('fingerings corrected against published charts on 2026-12-25', () => {
+  const all = (id, n) => MF.fingerings(MF.byId(id), n);
+  const keys = (id, n) => all(id, n).map(f => f.keys.join(' '));
+  assert.strictEqual(keys('flute', 'A#6')[0], 'T 4 Tr1');
+  assert.ok(keys('alto-sax', 'Bb4').includes('1 2 Sb') && keys('alto-sax', 'Bb5').includes('O 1 2 Sb'));
+  assert.deepStrictEqual(['A#1', 'B1', 'C2', 'C#2'].map(n => keys('bassoon', n)[0].split(' 1 ')[0]),
+    ['LTbb LTb LTc LTd', 'LTb LTc LTd', 'LTc LTd', 'LTc LTd']);
+  const bb = n => all('horn', n).find(f => f.thumb).valves;
+  assert.deepStrictEqual(['G#4', 'A4', 'A#4', 'B4', 'C5', 'C#5', 'D5', 'D#5', 'E5', 'F5', 'F#5', 'G5', 'G#5', 'A5', 'A#5'].map(bb),
+    ['23', '12', '1', '2', '0', '23', '12', '1', '2', '0', '2', '0', '23', '12', '1']);
+  assert.deepStrictEqual(all('tuba-4v', 'D1').map(f => f.valves), ['124', '234']);
+  assert.deepStrictEqual(all('euphonium-bc-4v', 'B1').map(f => f.valves), ['1234']);
+  assert.deepStrictEqual(all('cello', 'D3').map(f => f.string + f.finger), ['D0', 'G1']);
+  assert.deepStrictEqual(['C4', 'C#4', 'D4', 'D#4', 'E4'].map(n => all('double-bass', n)[0].finger), ['1', '2', '4', '2', '4']);
+  assert.strictEqual(all('bass-guitar', 'Eb5')[0].fret, 20);
+  assert.match(all('harp', T.parse('C#1'))[0].label, /by hand/);
+});

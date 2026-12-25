@@ -139,6 +139,8 @@ what's on their stand.
   Since 2026-12-20 players review on `review.html`: 21 short packets, one per kind of player, answered
   by tapping and sent from the reviewer's own share sheet or mail app. Shared fingerings are checked
   once; `booklet.html?p=<packet>` is the printed version.
+  Since 2026-12-25 `quick.html` puts every chart on one page for the owner, doubtful notes first
+  with the reason (`why` and `doubt` in `data/packets.js`).
   A small "Report a wrong fingering" link opens an email to the owner, so mistakes found after
   launch come back.
 

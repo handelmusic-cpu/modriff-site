@@ -180,7 +180,7 @@
   }
 
   function fretboard(inst, fg, label) {
-    var n = inst.strings.length, start = fg.fret <= 4 ? 0 : Math.max(1, fg.fret - 2), count = 5;
+    var n = inst.strings.length, start = fg.fret <= 4 ? 0 : Math.min(Math.max(1, fg.fret - 2), inst.frets - 5), count = 5;
     var W = 300, x0 = 34, fw = (W - x0 - 14) / count, gap = 16, y0 = 22, H = y0 + gap * (n - 1) + 50;
     var out = [open(W, H, label, 'chart-fretboard')];
     for (var i = 0; i < n; i++) {

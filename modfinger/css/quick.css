@@ -1,0 +1,17 @@
+/* quick.css — on top of review.css, for the one-page check. */
+:root { color-scheme: light; }
+.jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--paper); border: 1.5px solid var(--line); text-decoration: none; font-size: .95rem; }
+.jump a.done { border-color: var(--ok); color: var(--ok); }
+.group { scroll-margin-top: 12px; }
+.group h2 { font-size: 1.4rem; margin-top: 44px; }
+.group .sub { font-size: 1rem; color: var(--ink); }
+.tag { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: #ece4fb; font-size: .8rem; font-weight: 600; vertical-align: middle; }
+#all { margin-top: 56px; border-top: 2px solid var(--line); }
+#rest details { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; padding: 0 16px; }
+#rest summary { cursor: pointer; padding: 14px 0; font-weight: 700; }
+#rest summary span { color: var(--muted); font-weight: 400; margin-left: 8px; }
+#rest .in { padding-bottom: 16px; }
+.alt-pics { display: flex; gap: 8px; margin-top: 8px; }
+.alt-pics figure { flex: 0 1 33%; margin: 0; text-align: center; font-size: .84rem; color: var(--muted); }
+.alt-pics svg { width: 100%; height: auto; display: block; }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mõdFïnger quick check</title>
+<meta name="claude:search" content="One page for checking the mõdFïnger fingering charts. It shows the doubtful notes first, grouped by instrument with the reason each is doubtful, then every other chart. Tap Right or Needs a fix under each picture. Also called a fingering chart review.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/review.css">
+<link rel="stylesheet" href="css/quick.css">
+</head>
+<body>
+<main id="app">
+  <header class="hero">
+    <h1>mõdFïnger quick check</h1>
+    <p>The doubtful notes come first, with the reason. If a group looks right, tap the green button under it and move on. Stop whenever you like.</p>
+    <p class="hint">Notes are as written for the instrument, and middle C is C4. Filled keys are pressed. The big picture is what students see first; the small numbered lines are alternates.</p>
+  </header>
+  <nav id="jump" class="jump" aria-label="Instruments with doubtful notes"></nav>
+  <div id="doubts"></div>
+  <section id="all"><h2>Every other chart</h2><p class="sub">We are confident in these. Open an instrument to look through it.</p><div id="rest"></div></section>
+</main>
+<div id="bar" class="bar">
+  <div class="bar-in"><div class="prog"><p id="count" aria-live="polite">Loading your answers</p><div class="track"><i id="fill"></i></div></div>
+  <button id="copy" class="go" type="button">Copy answers</button></div>
+</div>
+<dialog id="out" aria-labelledby="out-h">
+  <h2 id="out-h">Your answers</h2>
+  <p id="out-note" class="hint" aria-live="polite"></p>
+  <textarea id="out-text" rows="12" readonly aria-label="Your answers as text"></textarea>
+  <button id="out-close" class="plain" type="button">Keep checking</button>
+</dialog>
+<script src="js/theory.js"></script>
+<script src="js/clefs.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/data/woodwinds.js"></script>
+<script src="js/data/brass.js"></script>
+<script src="js/data/strings.js"></script>
+<script src="js/data/fretted.js"></script>
+<script src="js/data/keyboards.js"></script>
+<script src="js/data/packets.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/review-core.js"></script>
+<script src="js/quick.js"></script>
+</body>
+</html>

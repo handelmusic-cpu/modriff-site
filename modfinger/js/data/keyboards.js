@@ -16,8 +16,11 @@
   var PEDAL = { '-1': 'flat', '0': 'natural', '1': 'sharp' };
   var HARP_LO = T.parse('Cb1').midi, HARP_HI = T.parse('G#7').midi;
 
+  // The lowest C and D and the top G have no pedal; they are tuned by hand.
+  var NO_PEDAL = ['C1', 'D1', 'G7'];
   function harpEntry(n, label) {
-    return { kind: 'harp', letter: n.letter, pedal: PEDAL[String(n.acc)], acc: n.acc, string: T.pretty(n), label: label || '' };
+    return { kind: 'harp', letter: n.letter, pedal: PEDAL[String(n.acc)], acc: n.acc, string: T.pretty(n),
+      label: n.acc && NO_PEDAL.indexOf(n.letter + n.octave) >= 0 ? 'No pedal on this string: tune it by hand before playing' : label || '' };
   }
   function harpRule(note) {
     var out = [harpEntry(note)];

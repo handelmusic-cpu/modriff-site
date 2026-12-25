@@ -24,6 +24,11 @@
   var COMBO = { 0: '0', 1: '2', 2: '1', 3: '12', 4: '23', 5: '13', 6: '123',
     7: '14', 8: '124', 9: '234', 10: '134', 11: '1234' };
 
+  // Below 2-4, the 4th valve makes the horn so long that the other valves come out sharp. A
+  // compensating instrument corrects that; without it players use the next longer combination,
+  // and the lowest note is out of reach. (Micah Everett's charts, olemiss.edu/lowbrass.)
+  var COMP = { '14': '124', '124': '234', '234': '134', '134': '1234', '1234': '' };
+
   function midis(list) { return list.map(function (n) { return T.parse(n).midi; }); }
 
   // Trumpet-family written partials: C4 G4 C5 E5 G5 C6 E6 G6 (2nd 3rd 4th 5th 6th 8th 10th 12th;
@@ -36,15 +41,20 @@
   // B♭ side of a double horn, written in F: F3 C4 F4 A4 C5 F5 G5 A5 C6
   var HORN_BB = midis(['F3', 'C4', 'F4', 'A4', 'C5', 'F5', 'G5', 'A5', 'C6']);
 
-  function valveFor(midi, partials, maxOffset) {
+  // The B♭ side's A4 and A5 (5th and 10th partials) are flat, so charts never use them open or
+  // with valve 2: written A4 is thumb 1-2 and G♯4 thumb 2-3, from the C above.
+  var HORN_FLAT = midis(['A4', 'A5']);
+
+  function valveFor(midi, partials, maxOffset, flat) {
     for (var i = 0; i < partials.length; i++) {
       var off = partials[i] - midi;
+      if (flat && off < 2 && flat.indexOf(partials[i]) >= 0) continue;
       if (off >= 0 && off <= maxOffset) return COMBO[off];
     }
     return null;
   }
 
-  function valveSet(midi, primary, extra, fourValve) {
+  function valveSet(midi, primary, extra, fourValve, comp) {
     var out = [], seen = {};
     function add(v, label) {
       if (v == null || seen[v]) return;
@@ -55,6 +65,10 @@
     // Four-valve charts teach 4 for 1-3 and 2-4 for 1-2-3; the 3-valve fingering stays as an alternate.
     if (fourValve && first === '13') { add('4'); add('13', 'Without the 4th valve'); }
     else if (fourValve && first === '123') { add('24'); add('123', 'Without the 4th valve'); }
+    else if (fourValve && COMP[first] !== undefined && comp) {
+      add(first, COMP[first] ? 'Compensating instruments' : 'Compensating instruments only');
+      if (COMP[first]) add(COMP[first], 'Non-compensating instruments');
+    }
     else add(first);
     if (first === '12') add('3', 'Third valve instead of 1-2');
     var others = 0;
@@ -73,9 +87,9 @@
     opts = opts || {};
     return function (note) {
       var m = note.midi + (opts.shift || 0);
-      var list = valveSet(m, primary, extra, opts.fourValve);
+      var list = valveSet(m, primary, extra, opts.fourValve, opts.comp);
       if (opts.hornBb) {
-        var bb = valveFor(m, HORN_BB, 6);
+        var bb = valveFor(m, HORN_BB, 6, HORN_FLAT);
         if (bb != null && note.midi >= T.parse('C4').midi) {
           list.push({ kind: 'valves', valves: bb, thumb: true, label: 'B♭ side of a double horn (thumb valve)' });
         }
@@ -110,16 +124,16 @@
     var why = four ? '; 4-valve chart (4 for 1-3, 2-4 for 1-2-3), low range to 1-2-3-4 (compensating)' : '; 3-valve chart';
     brass({ id: 'euphonium-tc' + vid, name: 'Baritone / Euphonium, ' + tag + ' (treble clef)', chart: 'valves', valveCount: v, transpose: -14,
       clefs: [{ clef: 'treble' }], range: { beginner: ['G3', 'G5'], full: [four ? 'C#3' : 'F#3', 'D6'] },
-      rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { fourValve: four }),
+      rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { fourValve: four, comp: true }),
       source: RULE_SRC + ' (treble-clef baritone/euphonium reads trumpet fingerings)' + why });
     brass({ id: 'euphonium-bc' + vid, name: 'Baritone / Euphonium, ' + tag + ' (bass clef)', chart: 'valves', valveCount: v, clefs: [{ clef: 'bass' }],
-      range: { beginner: ['F2', 'F4'], full: [four ? 'B1' : 'E2', 'C5'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 14, fourValve: four }),
+      range: { beginner: ['F2', 'F4'], full: [four ? 'B1' : 'E2', 'C5'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 14, fourValve: four, comp: true }),
       source: RULE_SRC + ' (concert pitch: B♭2 F3 B♭3 D4 F4 B♭4 D5 partials)' + why });
   });
   [3, 4].forEach(function (v) {
     var four = v === 4;
     brass({ id: 'tuba-' + v + 'v', name: 'Tuba (BB♭), ' + v + ' valves', chart: 'valves', valveCount: v, clefs: [{ clef: 'bass' }],
-      range: { beginner: ['F1', 'D3'], full: [four ? 'B0' : 'E1', 'F4'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 26, fourValve: four }),
+      range: { beginner: ['F1', 'D3'], full: [four ? 'B0' : 'E1', 'F4'] }, rule: valveRule(TPT_PRIMARY, TPT_EXTRA, { shift: 26, fourValve: four, comp: true }),
       source: RULE_SRC + ' (concert pitch: B♭1 F2 B♭2 D3 F3 B♭3 D4 partials)' +
         (four ? '; 4-valve chart (4 for 1-3, 2-4 for 1-2-3), low range to 1-2-3-4 (compensating); no 5th valve' : '; 3-valve chart') });
   });
