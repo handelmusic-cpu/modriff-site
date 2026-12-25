@@ -278,7 +278,9 @@ function updateFrequencyLabels(speedOnly = false) {
   if (speedOnly === true) {
     $("#window-end").textContent = formatTime(length);
     frequencyMap.querySelectorAll(".frequency-value b").forEach((value, lane) => {
-      value.textContent = formatHz(state.frequency.notes[lane][state.tuning] * cyclesPerSecond() / state.frequency.referenceHz) + " Hz";
+      // Between a chord change and the rows being redrawn there can be more rows than notes.
+      const note = state.frequency.notes[lane];
+      if (note) value.textContent = formatHz(note[state.tuning] * cyclesPerSecond() / state.frequency.referenceHz) + " Hz";
     });
   } else {
     state.shownWindow = -1;

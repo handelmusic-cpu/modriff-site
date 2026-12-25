@@ -11,7 +11,7 @@
   var N = root.MKNative = {
     app: inApp,
     locked: function () { return false; },
-    offer: function () {}, haptic: function () {}, awake: function () {},
+    offer: function () {}, haptic: function () {}, awake: function () {}, share: function () {},
     onChange: null, micBlocked: null
   };
   if (!inApp) return;
@@ -41,6 +41,12 @@
   // ── haptics and the screen staying on ──
   // Never on a note from a piano or the microphone: the buzz would be heard as a strike.
   N.haptic = function (kind) { quiet(call("ModHaptics", "fire", { kind: kind })); };
+  // A take saved as MIDI goes out through the system's share sheet (a save panel on the Mac).
+  N.share = function (file) {
+    var r = new FileReader();
+    r.onload = function () { quiet(call("ModEngine", "shareFile", { name: file.name, data: r.result.slice(r.result.indexOf(",") + 1) })); };
+    r.readAsDataURL(file);
+  };
   var awake = false;
   N.awake = function (on) { if (on === awake) return; awake = on; quiet(call("ModWake", "set", { on: on })); };
 
