@@ -29,7 +29,8 @@
 #                Only with `lab-score`, never with `all`. See lab/index.html.
 # viz/ (mõdRatio) is no longer copied: it is written in this repo (it was synced from the pulse-lab
 # repo until December 2026). Only its copy of the handoff code is still refreshed here.
-# Run: build/sync-apps.sh [score|playground|modsinth|modfxy|lab-score], then commit. Never edit score/ or
+#   modchords/mod-core.js  mõdChörds' chord theory (modSuite, packages/mod-core). The page is hand-written here.
+# Run: build/sync-apps.sh [score|playground|modsinth|modfxy|modchords|lab-score], then commit. Never edit score/ or
 # playground/: change their repos and sync again.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -141,6 +142,13 @@ if 'posthog.init' in s2: sys.exit('PostHog still in dist/music-playground.html')
 p.write_text(s2, encoding='utf-8')
 PY
   install_suite playground/js/suite.js
+fi
+if [ "$want" = all ] || [ "$want" = modchords ]; then
+  # mõdChörds' chord theory is mod-core, the file mõdRïff's chords and the Live devices share.
+  src="$src_root/modSuite/packages/mod-core/mod-core.js"
+  [ -f "$src" ] || { echo "missing $src (clone modSuite next to this repo, or set APPS_SRC)" >&2; exit 1; }
+  cp "$src" "$here/modchords/mod-core.js"
+  echo "modchords/mod-core.js <- modSuite@$(git -C "$src_root/modSuite" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 fi
 if [ "$want" = all ] || [ "$want" = modsinth ]; then
   # The web mõdSïnth plays the app's own engine: the JavaScript worklet mõdRïff runs in the

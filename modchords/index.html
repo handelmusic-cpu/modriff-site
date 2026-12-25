@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- mõdChörds: a piano whose keys are chords. index.html, style.css, chords.js (theory and timing), audio.js, app.js
+     and native.js (the App Store app's layer) are written here. mod-core.js is a copy of modSuite's
+     packages/mod-core/mod-core.js (build/sync-apps.sh modchords; never edit it by hand), and the sound is mõdSïnth's
+     engine next door, ../modsinth/engine/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="mõdChörds">
+<meta name="theme-color" content="#161b34">
+<title>mõdChörds</title>
+<meta name="description" content="A piano whose keys are chords. Pick a key, play the chords that belong to it and the borrowed ones between them, keep the ones you like and hear them as a song. Free, no account.">
+<link rel="canonical" href="https://modriff.com/modchords/">
+<link rel="icon" type="image/png" href="../assets/favicon-32.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>mõd<i>Chörds</i></h1>
+    <button class="btn" id="key" type="button" aria-haspopup="dialog"></button>
+    <label class="pick"><span class="sr">Sound</span><select class="btn" id="sound"></select></label>
+    <button class="btn icon" id="more" type="button" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+  </header>
+
+  <section id="stage" aria-label="What is sounding">
+    <canvas id="tape" aria-hidden="true"></canvas>
+    <div id="now" role="status" aria-live="polite"><b id="name"></b><span id="what"></span></div>
+  </section>
+
+  <section id="song" aria-label="Your chords">
+    <div class="line"><h2>Your chords</h2>
+      <button class="btn small" id="ideas" type="button" aria-haspopup="dialog">Ideas</button>
+      <button class="btn small" id="export" type="button" aria-haspopup="dialog">Export</button></div>
+    <div id="strip"></div>
+    <div id="transport" class="line">
+      <button class="btn main" id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-shape" d="M8 5v14l11-7z"/></svg><span id="play-label">Play</span></button>
+      <label class="pick"><span class="sr">Rhythm</span><select class="btn" id="rhythm"></select></label>
+      <div class="tempo"><button class="btn icon" id="slower" type="button" aria-label="Slower">&minus;</button><output id="bpm" aria-label="Tempo"></output><button class="btn icon" id="faster" type="button" aria-label="Faster">+</button></div>
+    </div>
+    <div id="edit" class="line" hidden>
+      <div class="seg" id="beats" role="group" aria-label="Length in beats"></div>
+      <button class="btn icon" id="left" type="button" aria-label="Move earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="btn icon" id="right" type="button" aria-label="Move later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="btn" id="remove" type="button">Remove</button>
+      <button class="btn main" id="done" type="button">Done</button>
+    </div>
+  </section>
+
+  <section id="hands" aria-label="Chord keyboard">
+    <div class="seg" id="flavours" role="group" aria-label="Flavour"></div>
+    <div class="line">
+      <button class="btn grow" id="flip" type="button" aria-pressed="false">Flip major and minor</button>
+      <button class="btn main grow" id="keep" type="button">Keep</button>
+    </div>
+    <div id="keys"></div>
+  </section>
+</div>
+
+<dialog id="sheet"><div class="card"><div class="line"><h2 id="sheet-title"></h2><button class="btn" id="close" type="button">Done</button></div><div id="sheet-body"></div></div></dialog>
+<div id="toast" role="status" hidden><span></span><button class="btn small" type="button">Undo</button></div>
+
+<script src="mod-core.js"></script>
+<script src="chords.js"></script>
+<script src="../modsinth/engine/params.js"></script>
+<script src="../modsinth/engine/fx.js"></script>
+<script src="../modsinth/engine/engine.js"></script>
+<script src="../modsinth/engine/patches.js"></script>
+<script src="../modsinth/engine/patches-extra.js"></script>
+<script src="../modsinth/levels.js"></script>
+<script src="../suite/mod-suite.js"></script>
+<script src="native.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

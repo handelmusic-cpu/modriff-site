@@ -70,6 +70,12 @@ modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from s
                 and modsampler/test/browser.cjs (see its header). Design: docs/superpowers/specs/.
 modvision/      mõdVision music video studio. Static files from audio-visualizer with
                 local lyric recognition. See modvision/README.md before syncing.
+modchords/      mõdChörds: a piano whose keys are chords. White keys are the chords of the key, black keys the
+                borrowed ones between them; flavours, Flip, a song strip, rhythms, MIDI in and out, MIDI files,
+                and Open in mõdStäff. Direct-link preview, kept off the home page and sitemap. Hand-written
+                here, except mod-core.js (modSuite's, copied by build/sync-apps.sh modchords); it plays
+                through mõdSïnth's engine next door (modsinth/engine/, modsinth/levels.js).
+                Tests: node --test modchords/test/chords.test.js; node modchords/test/play.test.cjs (see its header).
 modfxy/         mõdFXY: mõdRïff's X/Y effects pad for your own songs and the microphone. Direct-link
                 preview, kept off the home page and sitemap. Hand-written here, except engine/
                 (build/sync-apps.sh modfxy). Test: node modfxy/test/play.test.cjs (see its header).
