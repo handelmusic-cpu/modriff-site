@@ -15,7 +15,7 @@ export class BarClock {
   }
 }
 
-export const bins = 96;
+export const bins = 192;   // as the app's engine keeps: 48 a bar on a four-bar loop
 export const limit = x => Math.max(-1, Math.min(1, x));
 export const audible = (t, solo) => !t.mute && (!solo || t.solo);
 export const wrap = (i, n) => ((i % n) + n) % n;
@@ -238,6 +238,7 @@ export class Looper {
           : t.queued !== null ? t.active ? 'stopping' : 'queued'
           : !t.clip ? 'empty' : t.active ? 'playing' : 'stopped';
         return { state, active: t.active, hasClip: !!t.clip, recorded: !!t.clip?.recorded, bars: length / c.bar,
+          origin: (pass ? pass.origin : t.origin) / c.bar,
           peaks: pass && c.position < pass.start ? t.clip?.peaks : clip?.peaks,
           wait: pass ? Math.max(0, pass.start - c.position) : 0,
           fraction: pass ? Math.max(0, Math.min(1, (c.position - pass.start) / length))

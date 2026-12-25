@@ -7,16 +7,17 @@ const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT || path.join(process.env.HOME, 'modriff/node_modules/playwright-core'));
 const url = process.argv[2] || 'http://127.0.0.1:8777/modloop/';
 
-async function open(browser, owned) {
+async function open(browser, owned, session) {
   const page = await browser.newPage({ viewport:{ width:390, height:844 } });
   const errors = [];
   page.on('pageerror', e => { errors.push(e.message); console.log('pageerror', e.message); });
   page.setDefaultTimeout(6000);
+  if (session) await page.addInitScript(s => localStorage.setItem('modloop-session', JSON.stringify(s)), session);
   await page.addInitScript(owned => {
     window.__modOwnedCached = owned;
     const calls = window.calls = [];
     const listeners = {};
-    const pads = Array.from({ length:8 }, () => ({ state:0, bars:0, phase:0, level:.8, mute:false }));
+    const pads = Array.from({ length:8 }, () => ({ state:0, bars:0, phase:0, level:.8, mute:false, origin:0, shape:0, peaks:Array(192).fill(0) }));
     let have = owned.slice(), running = false;
     const snap = () => ({ pads, undo:-1, error:0, peak:0, mic:false, clock:{ running, bar:running ? 1 : 0, beat:0, phase:0, beats:4, bpm:108, origin:0 } });
     window.Capacitor = {
@@ -36,6 +37,8 @@ async function open(browser, owned) {
         if (method === 'liveLoop') {
           if (o.action === 'clockStart') running = true;
           if (o.action === 'clockStop') running = false;
+          if (o.action === 'load') o.pads.forEach((p, i) => { if (p) Object.assign(pads[i], { state:1, bars:p.bars, shape:i + 1, peaks:Array.from({ length:192 }, (_, k) => k % 48 < 6 ? 800 : 0) }); });
+          if (o.action === 'save') return { ...snap(), saved:{ pads:pads.map(p => p.bars ? { bars:p.bars, level:1, frames:1 } : null), rate:48000 } };
           if (o.action === 'pad') Object.assign(pads[o.pad], { state:3, bars:o.bars || pads[o.pad].bars });
           if (o.action === 'export') return { ...snap(), files:[o.stems ? 'x pad 1.wav' : 'x.wav'] };
           return snap();
@@ -51,7 +54,7 @@ async function open(browser, owned) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ channel:'chrome', args:['--mute-audio'] });
+  const browser = await chromium.launch({ channel:process.env.PLAYWRIGHT ? undefined : 'chrome', args:['--mute-audio'] });
   try {
     // Free: two pads, 1 or 2 bars, no WAV, no pedal.
     const free = await open(browser, []);
@@ -102,7 +105,22 @@ async function open(browser, owned) {
     assert.equal(await p.textContent('#linkState'), 'Disabled');
     assert.ok(await p.isVisible('#linkOpen'));
     console.log('Unlocked: 16 bars on pad 8, stems through the share sheet, CoreMIDI pedals, the Ableton Link row.');
-    assert.deepEqual(free.errors.concat(full.errors), []);
+
+    // The session comes back: loops, tempo, names and mix, and a changed name is kept.
+    const back = await open(browser, ['unlock'], { bpm:93, pads:[{ bars:2 }, null, { bars:4 }], names:['Shakers'], mix:[{ mute:true, solo:false, level:.5 }] });
+    p = back.page;
+    await p.waitForSelector('.track:nth-child(3)[data-state=stopped]');
+    assert.equal(await p.inputValue('#bpm'), '93');
+    assert.equal(await p.textContent('.track:nth-child(1) .title span'), 'Shakers');
+    assert.ok((await back.calls()).some(c => c.action === 'level' && c.pad === 0 && c.level === 0), 'the muted loop comes back muted');
+    await p.click('#timeline');
+    assert.ok(await p.isVisible('.lane:nth-of-type(2) .bed') && !(await p.isVisible('#pads')));
+    await p.click('.lane .title >> nth=2');
+    await p.fill('#name', 'Rhodes');
+    await p.click('#rename');
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('modloop-session')).names[2] === 'Rhodes');
+    console.log('Session: loops, tempo, names and mute restored at launch; a new name is kept.');
+    assert.deepEqual(free.errors.concat(full.errors, back.errors), []);
   } finally {
     await browser.close();
   }

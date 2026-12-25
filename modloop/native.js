@@ -47,6 +47,7 @@ export async function restore() {
 }
 
 // ── The engine ──
+const SESSION = 'modloop-session';
 const STATES = ['empty', 'stopped', 'queued', 'armed', 'record', 'playing', 'overdub', 'stopping'];
 const ERRORS = ['', 'That take is too long for this tempo. Choose fewer bars or a faster tempo.',
   'No sound reached the looper. Check the microphone and try again.',
@@ -54,16 +55,17 @@ const ERRORS = ['', 'That take is too long for this tempo. Choose fewer bars or 
 const ROUTES = { both: 0, left: 1, right: 2 };
 
 export class NativePort {
-  constructor(count, onstate, onerror) {
+  constructor(count, onstate, onerror, names = () => []) {
     this.count = count;
     this.onstate = onstate;
     this.onerror = onerror;
+    this.names = names;
+    this.shapes = Array(count).fill(-1);   // the number of each pad's drawing: the engine sends the points when it changes
     this.mix = Array.from({ length: count }, () => ({ mute: false, solo: false, level: .8, sent: -1 }));
     this.had = Array(count).fill(false);   // the pad holds a take (the engine's Armed hides it)
     this.peaks = Array(count).fill(null);
     this.settings = { bpm: 108, click: false, route: 'both', clickLevel: .7 };
     this.snap = null;
-    this.polls = 0;
     this.sampleRate = 48000;
     this.port = { postMessage: msg => this.receive(msg) };
   }
@@ -71,11 +73,42 @@ export class NativePort {
   async start() {
     const r = await call('ModEngine', 'start');
     if (r.sampleRate) this.sampleRate = r.sampleRate;
-    // Eight pads of up to 16 bars; 64 s holds 16 bars down to 60 BPM.
-    await loop({ action: 'setup', pads: this.count, maxBars: 16, seconds: 64 });
+    // Loops of up to 16 bars; 64 s holds 16 bars down to 60 BPM.
+    await loop({ action: 'setup', maxBars: 16, seconds: 64 });
+    const kept = await this.reopen();
     await this.apply();
     this.poll();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.poll();
+      else if (this.saving) this.save();
+    });
+    return kept;
+  }
+
+  // The session: the engine writes the takes to the app's own storage, the page keeps the rest.
+  async reopen() {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(SESSION)); } catch {}
+    if (!kept?.pads?.some(Boolean)) return null;
+    try { await loop({ action: 'load', key: SESSION, pads: kept.pads }); } catch { return null; }
+    this.settings.bpm = kept.bpm;
+    kept.mix?.forEach((m, i) => Object.assign(this.mix[i], m));
+    this.kept = true;   // the first state after this is what is on disk already
+    return kept;
+  }
+  // A few seconds after the last change, so a run of quick edits is written once.
+  keep() {
+    clearTimeout(this.saving);
+    this.saving = setTimeout(() => this.save(), 3000);
+  }
+  async save() {
+    clearTimeout(this.saving);
+    this.saving = 0;
+    try {
+      const { saved } = await loop({ action: 'save', key: SESSION });
+      localStorage.setItem(SESSION, JSON.stringify({ bpm: this.settings.bpm, pads: saved.pads, names: this.names(),
+        mix: this.mix.map(({ mute, solo, level }) => ({ mute, solo, level })) }));
+    } catch { this.keep(); }   // a take is running: once it has closed
   }
 
   // While the page is drawn, the engine is read every frame; its rings move with the music.
@@ -85,8 +118,7 @@ export class NativePort {
     const tick = async () => {
       if (document.hidden) { this.polling = false; return; }
       try {
-        const peaks = this.polls++ % 6 === 0 || this.snap?.pads?.some(p => p.state === 4 || p.state === 6);
-        this.state(await loop({ action: 'state', peaks }));
+        this.state(await loop({ action: 'state', shapes: this.shapes }));
       } catch {}
       requestAnimationFrame(tick);
     };
@@ -142,6 +174,7 @@ export class NativePort {
       case 'mix':
         Object.assign(this.mix[msg.index], { mute: msg.mute, solo: msg.solo, level: msg.level });
         await this.levels(false);
+        this.keep();
         return loop({ action: 'state' });
       case 'play':
         if (this.running()) return loop({ action: 'state' });
@@ -178,7 +211,6 @@ export class NativePort {
         for (const { index, clip } of msg.parts) {
           await loop({ action: 'install', pad: index, data: base64(clip.samples), rate: this.sampleRate,
             bars: Math.max(1, Math.round(clip.samples.length / this.framesPerBar())), level: 1 });
-          this.peaks[index] = Array.from(clip.peaks);
         }
         await this.levels(true);
         await this.clock(false);
@@ -190,9 +222,8 @@ export class NativePort {
         for (let i = 0; i < this.count; i++) await loop({ action: 'install', pad: i, data: '' });
         this.mix.forEach(m => Object.assign(m, { mute: false, solo: false, level: .8 }));
         this.had.fill(false);
-        this.peaks.fill(null);
         await this.levels(true);
-        return loop({ action: 'state', peaks: true });
+        return loop({ action: 'state' });
       case 'export': return this.share(!!msg.stems);
     }
     return loop({ action: 'state' });
@@ -214,7 +245,17 @@ export class NativePort {
     if (!r || !r.pads) return;
     this.snap = r;
     if (r.error) this.onerror(ERRORS[r.error] || 'The looper stopped that take.', true);
-    if (r.peaks) r.peaks.forEach((p, i) => { this.peaks[i] = p; });
+    r.pads.forEach((p, i) => {
+      if (p.peaks) this.peaks[i] = p.peaks.map(v => v / 1000);
+      this.shapes[i] = p.shape;
+    });
+    // A pad that was recorded, layered, cleared or undone, once no take is running.
+    if (!r.pads.some(p => p.state === 3 || p.state === 4 || p.state === 6)) {
+      const drawn = this.shapes.join();
+      if (this.drawn !== undefined && drawn !== this.drawn && !this.kept) this.keep();
+      this.drawn = drawn;
+      this.kept = false;
+    }
     const c = r.clock || {};
     const position = c.running ? ((c.bar || 0) - 1) * 4 + (c.phase || 0) * 4 : 0;
     const tracks = r.pads.map((p, i) => {
@@ -226,7 +267,7 @@ export class NativePort {
       // Armed: the engine's phase is the count to the take (the bar for a new
       // take, the loop for an overdub, which starts at the loop's head).
       const wait = state === 'armed' ? Math.max(.01, (1 - p.phase) * (hasClip ? p.bars : 1) * 4) : 0;
-      return { state, hasClip, recorded: hasClip, bars: p.bars || 0, peaks: this.peaks[i] && (hasClip || taking) ? this.peaks[i] : null,
+      return { state, hasClip, recorded: hasClip, bars: p.bars || 0, origin: (p.origin || 0) - 1, peaks: this.peaks[i] && (hasClip || taking) ? this.peaks[i] : null,
         active: ['playing', 'overdub', 'stopping'].includes(state), wait,
         fraction: state === 'armed' ? 0 : p.phase || 0 };
     });

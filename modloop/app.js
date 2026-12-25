@@ -1,12 +1,14 @@
 import { BarClock, Looper } from './engine.js';
 import { groove, wav } from './audio.js';
 import { buildPads } from './pads.js';
+import { buildLanes } from './lanes.js';
 import { setupPedals } from './midi.js';
 import { isApp, NativePort, FREE_PADS, FREE_BARS, unlocked, onUnlock, billing, buy, restore,
   micOn, micOff, linkState, linkSettings, linkTempo, nativeMidi } from './native.js';
 
 const $ = id => document.getElementById(id);
 const pads = buildPads(perform, edit, mix);
+const lanes = buildLanes($('lanes'), pads);
 const lights = [...document.querySelectorAll('.lights i')];
 const taking = t => ['armed', 'record', 'overdub'].includes(t.state);
 let state = new Looper(48000, pads.length, Number($('bpm').value)).state();
@@ -38,6 +40,7 @@ function paint() {
   lights.forEach((light, i) => light.classList.toggle('lit', running && (beat + 4) % 4 === i));
   const solo = pads.some(p => p.solo);
   tracks.forEach((track, i) => pads[i].paint(track, solo, bar));
+  lanes(state);
   const meter = $('mic').querySelector('meter');
   if (mic || meter.value) meter.value = mic ? Math.min(1, Math.sqrt(state.peak || 0)) : 0;
   // The rings move every frame. Avoid repeatedly invalidating the controls
@@ -61,7 +64,7 @@ function paint() {
   $('mic').setAttribute('aria-label', micLabel);
   $('mic').querySelector('span').textContent = micLabel;
   let text = 'Tap a ring to record. Use headphones.';
-  if (filled) text = running ? 'Tap a playing ring to overdub.' : 'Press play for all loops, or tap one to start it.';
+  if (filled) text = running ? 'Tap a playing loop to overdub.' : 'Press play for all loops, or tap one to start it.';
   else if (running) text = 'Tap an empty ring to record.';
   if (pending !== null) text = 'Allow microphone access to continue.';
   if (pass >= 0) {
@@ -114,8 +117,10 @@ async function ready() {
   if (isApp) {
     // The app: the looper is the native engine's (native.js), not a worklet.
     if (!starting) {
-      const port = new NativePort(pads.length, data => update({ data }), (text, error) => text && notice(text, error));
-      starting = port.start().then(() => {
+      const port = new NativePort(pads.length, data => update({ data }), (text, error) => text && notice(text, error),
+        () => pads.map(p => p.name));
+      starting = port.start().then(kept => {
+        if (kept) reopen(kept);
         node = port;
         ctx = { sampleRate:port.sampleRate };
         settings();
@@ -188,6 +193,15 @@ async function input(index) {
       paint();
     }
   }
+}
+
+// The app keeps the session: its loops, tempo, names and mix come back at the next launch.
+function reopen({ bpm, names, mix }) {
+  $('bpm').value = bpm;
+  pads.forEach((p, i) => {
+    if (names?.[i]) p.name = names[i];
+    if (mix?.[i]) p.set(mix[i]);
+  });
 }
 
 function framesPerBar() {
@@ -279,12 +293,22 @@ function download(clips) {
 }
 
 for (const id of ['play','stop','demo','mic','click','undo']) $(id).onclick = () => perform(id);
-for (const id of ['loops','mixer']) $(id).onclick = () => {
-  $('loops').setAttribute('aria-pressed', id === 'loops');
-  $('mixer').setAttribute('aria-pressed', id === 'mixer');
-  $('pads').hidden = id !== 'loops';
-  $('mix').hidden = id !== 'mixer';
-};
+// A window with room shows the rings above the timeline; the rest have a view each.
+const views = { loops:'pads', timeline:'lanes', mixer:'mix' };
+const roomy = matchMedia('(min-width:900px) and (min-height:760px), (min-width:700px) and (min-height:1000px)');
+function show(id) {
+  const both = roomy.matches;
+  if (both && id === 'timeline') id = 'loops';
+  document.body.classList.toggle('both', both);
+  $('timeline').hidden = both;
+  for (const view in views) {
+    $(view).setAttribute('aria-pressed', view === id);
+    $(views[view]).hidden = view !== id && !(both && id === 'loops' && view === 'timeline');
+  }
+  paint();
+}
+for (const id in views) $(id).onclick = () => show(id);
+roomy.onchange = () => show(Object.keys(views).find(v => $(v).getAttribute('aria-pressed') === 'true'));
 $('save').onclick = () => {
   if (!unlocked()) return upsell('Saving the mix as a WAV');
   if (isApp) $('share').showModal();
@@ -302,6 +326,7 @@ $('reset').onclick = () => {
 };
 $('rename').onclick = () => {
   pads[editIndex].name = $('name').value.trim() || pads[editIndex].name;
+  node?.keep?.();
   $('edit').close();
   paint();
 };
@@ -367,7 +392,7 @@ const midi = nativeMidi();
 if (midi) navigator.requestMIDIAccess = midi.requestMIDIAccess;
 setupPedals(perform, pads, () => unlocked() || (upsell('MIDI pedals'), false), midi?.bluetooth);
 settings();
-paint();
+show('loops');
 if (isApp) app();
 
 // ── The app: the unlock, Ableton Link, the links out ──
@@ -380,7 +405,7 @@ function upsell(what) {
 function locks() {
   const free = unlocked();
   document.body.classList.toggle('free', !free);
-  pads.forEach((p, i) => p.panel.classList.toggle('locked', !free && i >= FREE_PADS));
+  pads.forEach((p, i) => [p.panel, p.lane].forEach(el => el.classList.toggle('locked', !free && i >= FREE_PADS)));
   for (const o of $('length').options) {
     o.disabled = !free && Number(o.value) > FREE_BARS;
     o.textContent = o.textContent.replace(' (unlock)', '') + (o.disabled ? ' (unlock)' : '');
@@ -397,6 +422,7 @@ async function app() {
   if (window.__modMacApp) document.documentElement.classList.add('mac-app');
   // Links leave the app for the site, not the app's own folder.
   document.querySelectorAll('a[href^="../"]').forEach(a => { a.href = 'https://modriff.com/' + a.getAttribute('href').slice(3); });
+  $('keeps').textContent = 'Your loops are kept when you close the app, until you tap New.';
   $('linkRow').hidden = false;
   $('grid').closest('label').hidden = true;     // takes and launches land on the bar in the app
   $('count').closest('label').hidden = false;

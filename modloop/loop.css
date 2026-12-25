@@ -1,7 +1,6 @@
-/* The app carries this folder alone, so its own copy of the fonts comes second. */
-@font-face {font-family:Outfit;font-weight:400;font-display:swap;src:url(../assets/fonts/outfit-latin-400-normal.woff2),url(fonts/outfit-latin-400-normal.woff2)}
-@font-face {font-family:Outfit;font-weight:600;font-display:swap;src:url(../assets/fonts/outfit-latin-600-normal.woff2),url(fonts/outfit-latin-600-normal.woff2)}
-@font-face {font-family:Outfit;font-weight:700;font-display:swap;src:url(../assets/fonts/outfit-latin-700-normal.woff2),url(fonts/outfit-latin-700-normal.woff2)}
+@font-face {font-family:Outfit;font-weight:400;font-display:swap;src:url(../assets/fonts/outfit-latin-400-normal.woff2)}
+@font-face {font-family:Outfit;font-weight:600;font-display:swap;src:url(../assets/fonts/outfit-latin-600-normal.woff2)}
+@font-face {font-family:Outfit;font-weight:700;font-display:swap;src:url(../assets/fonts/outfit-latin-700-normal.woff2)}
 :root {
   color-scheme:dark;
   --bg:#101115; --panel:#1a1c22; --edge:#31343c; --ink:#f5f6f8;
@@ -225,7 +224,7 @@ dialog label input[type=range] {width:55%}
   .transport button {height:44px}
   #undo span,#click {font-size:0; gap:0}
   #time {display:none}
-  #pads,#mix,footer {grid-column:1/-1}
+  #pads,#lanes,#mix,footer {grid-column:1/-1}
   #pads {grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,1fr); gap:5px}
   .track .ring {width:min(100%,clamp(84px,calc((100svh - 215px)/2),144px))}
   .track {grid-template-rows:31px 1fr; padding-bottom:3px}
@@ -255,3 +254,61 @@ dialog label input[type=range] {width:55%}
 #linkOpen b {color:var(--dim); font-weight:600}
 #unlockRow button {width:100%}
 #price {font-weight:400}
+
+/* The timeline (lanes.js) */
+#lanes {
+  --name:132px; --keys:168px;
+  display:grid; grid-template-rows:20px repeat(8,minmax(44px,1fr)); gap:6px; position:relative; min-width:0;
+}
+.lane,.ruler {display:grid; grid-template-columns:var(--name) minmax(0,1fr) var(--keys); column-gap:8px}
+.ruler {grid-template-columns:var(--name) repeat(var(--span),minmax(0,1fr)) var(--keys); column-gap:0; padding:0 8px 0 8px; font-size:.78rem; font-weight:600; color:var(--dim); font-variant-numeric:tabular-nums}
+.ruler span:first-child {grid-column:2}
+.lane {grid-template-columns:var(--name) minmax(0,1fr) repeat(3,calc((var(--keys) - 16px)/3))}
+.lane button {min-height:44px; background:#24262e; border:0; border-radius:9px; color:var(--dim); font-size:.84rem; padding:0}
+.lane button.title {display:grid; grid-template-columns:auto 1fr; align-content:center; gap:1px 7px; padding:0 9px; text-align:left; font-size:.94rem; color:var(--ink); background:color-mix(in srgb,var(--c) 15%,#1b1d23)}
+.lane button.title::after {content:none}
+.lane .title small {font:600 .74rem/1.2 ui-monospace,monospace}
+.lane .title small:last-child {grid-column:2; font:600 .74rem/1.15 Outfit,system-ui,sans-serif; color:var(--dim)}
+.lane.live button.title {background:color-mix(in srgb,var(--c) 36%,#1b1d23)}
+.lane.live .title small:last-child {color:var(--ink)}
+.lane.recording {--c:var(--red)!important}
+.lane .bed {
+  position:relative; overflow:hidden; background:var(--panel);
+  background-image:repeating-linear-gradient(to right,#3b3f4b 0 1px,transparent 1px calc(100%/var(--span,4)));
+}
+.lane .bed:enabled:hover {background-color:#20232a}
+.lane .bed:enabled:active {transform:none}
+.bed canvas {position:absolute; inset:0; width:100%; height:100%}
+.bed span {position:relative; font-weight:600; background:var(--panel); padding:2px 8px; border-radius:6px}
+.bed span:empty {display:none}
+.lane[data-state=armed] .bed span,.lane[data-state=queued] .bed span {color:var(--c)}
+.lane.silent canvas,.lane.locked canvas {opacity:.35}
+.lane.locked .bed span::after {content:" · unlock"}
+.lane button[aria-pressed=true] {background:var(--c); color:#15161c}
+.lane .mute svg {display:none}
+.lane .stop svg {width:18px; height:18px}
+.head {position:absolute; top:20px; bottom:0; left:calc(var(--name) + 8px); right:calc(var(--keys) + 8px); pointer-events:none}
+.head i {position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; border-radius:1px; background:#fff}
+/* Room for both: the rings in one row, small, with the timeline under them. */
+.both main {grid-template-rows:auto auto auto 1fr auto}
+.both main:has(#mix:not([hidden])) {grid-template-rows:auto auto 1fr auto}
+.both #pads {grid-template-columns:repeat(8,minmax(0,1fr)); grid-template-rows:auto; gap:8px}
+.both .track {grid-template-columns:minmax(0,1fr); grid-template-rows:auto; padding:9px}
+.both .track .title,.both .strip {display:none}
+.both .track .ring {width:min(100%,132px); max-width:none}
+.both .face strong {font-size:1.05rem}
+.both .face strong.plus {font-size:26px; margin:0}
+.both .face span {font-size:.55rem; letter-spacing:.3px; margin-top:1px}
+@media(max-width:1050px) {.both #pads {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:740px), (max-height:530px) {
+  #lanes {--name:88px; --keys:92px; gap:5px}
+  .lane .solo {display:none}
+  .lane {column-gap:4px; grid-template-columns:var(--name) minmax(0,1fr) 44px 44px}
+  .lane .mute svg {display:block; width:19px}
+  .lane .mute span {display:none}
+  .lane button.title {padding:0 6px; font-size:.84rem; column-gap:5px}
+  .ruler {padding:0 4px}
+  .head {left:calc(var(--name) + 4px); right:calc(var(--keys) + 4px)}
+  nav button {min-width:44px}
+  .bed span {font-size:.8rem; padding:2px 5px}
+}
