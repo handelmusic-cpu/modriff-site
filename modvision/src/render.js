@@ -1,24 +1,27 @@
 import { readFrame } from './analysis.js?v=913a268c';
 import { camera, home } from './camera.js?v=f7997471';
-import { inks, palettes } from './colour.js?v=420af194';
+import { inks, palettes } from './colour.js?v=5a426882';
+import { deepStyles } from './deep.js?v=d6ddf28f';
+import { finish } from './gpu.js?v=d1d671ea';
 import { lyricAt } from './lyrics.js?v=5b719dc7';
 import { morph } from './morph.js?v=13958261';
 import { flat, orbit } from './orbit.js?v=69d89dcb';
 import { sceneAt } from './scenes.js?v=56637a15';
-import { styles } from './styles.js?v=25cfb256';
+import { styles } from './styles.js?v=98c025b4';
 
 export function settingsFor(title, artist = '', style = 'Bloom') {
   return {
     title, artist, seed: 11, view: home(), keys: [], background: { view: home(), keys: [] }, punch: false,
     scenes: [{ index: 0, style, morph: 0 }], palette: [...palettes.Studio], lyrics: [],
-    reaction: 1, art: null, blur: 0, dim: 0.55, motion: 0.3
+    reaction: 1, art: null, blur: 0, dim: 0.55, motion: 0.3,
+    era: null, finish: 'Clean', glow: 0, chaos: 0
   };
 }
 
 // 9:16 posts are seen under the platform's buttons and captions, so text sits higher there.
 export const isTall = (w, h) => h / w > 1.5;
 
-const ownCamera = new Set(['Julia', 'Fern']);
+const ownCamera = new Set(['Julia', 'Fern', ...Object.keys(deepStyles)]);
 const layers = {};
 function layer(name, w, h) {
   let surface = layers[name];
@@ -156,6 +159,8 @@ export function renderFrame(ctx, table, index, settings) {
     ctx.drawImage(source.canvas, -w / 2, -h / 2);
     ctx.restore();
   }
+  // Before the words, so they stay sharp whatever the picture is seen through.
+  finish(ctx, frame, settings);
   const tall = isTall(w, h);
   if (settings.title || settings.artist) drawTitles(ctx, w, h, settings, tall);
   const line = lyricAt(settings.lyrics, index / table.fps);

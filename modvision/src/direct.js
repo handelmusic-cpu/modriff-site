@@ -1,12 +1,13 @@
 import { BANDS } from './analysis.js?v=913a268c';
-import { palettes } from './colour.js?v=420af194';
+import { palettes } from './colour.js?v=5a426882';
+import { eras } from './eras.js?v=ba00ec36';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Styles grouped by how much they ask of the music. Quiet parts get the slow ones.
 const moods = [
-  ['Tide', 'Canopy', 'Fern', 'Field', 'Tape', 'Halo', 'Ribbon', 'Water', 'Strings', 'Chladni', 'Spectrogram'],
-  ['Bloom', 'Murmuration', 'Pendulums', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia', 'VU meters', 'Lissajous', 'Chladni', 'Strings'],
-  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope', 'Speaker', 'Laser', 'VU meters', 'Pendulums']
+  ['Tide', 'Canopy', 'Fern', 'Field', 'Tape', 'Halo', 'Ribbon', 'Water', 'Strings', 'Chladni', 'Spectrogram', 'Ink', 'Oil Lamp', 'Starfield', 'Black Hole', 'Drift Lines'],
+  ['Bloom', 'Murmuration', 'Pendulums', 'Ribbon', 'Orbit', 'Scope', 'Halo', 'Julia', 'VU meters', 'Lissajous', 'Chladni', 'Strings', 'Kaleido', 'Swarm', 'Chrome', 'Pipes', 'Night Drive'],
+  ['Pulse', 'Prism', 'Meter bridge', 'Waveform', 'Bloom', 'Julia', 'Scope', 'Speaker', 'Laser', 'VU meters', 'Pendulums', 'Meltdown', 'Cathedral', 'Plasma', 'Chrome', 'Night Drive']
 ];
 const C = [-0.745, 0.113];
 
@@ -100,18 +101,20 @@ export function edgePoint(random, depth) {
 }
 
 // Pictures of objects look wrong raised by their own brightness, so they only turn.
-const solid = new Set(['VU meters', 'Meter bridge', 'Speaker', 'Strings', 'Tape', 'Waveform', 'Scope', 'Lissajous']);
+const solid = new Set(['VU meters', 'Meter bridge', 'Speaker', 'Strings', 'Tape', 'Waveform', 'Scope', 'Lissajous',
+  'Black Hole', 'Cathedral', 'Chrome', 'Swarm', 'Pipes', 'Starfield', 'Night Drive']);
 
 // One press: parts, styles, morphs, camera moves and colours, all from the song itself.
 // The seed changes on every press, so pressing again offers a different cut.
-export function direct(table, seed) {
+export function direct(table, seed, era) {
+  const pools = eras[era]?.moods ?? moods;
   const random = mulberry32(seed), { fps } = table, parts = sections(table);
   const energies = parts.map(p => p.energy).sort((a, b) => a - b);
   const rank = e => energies.length < 2 ? 1 : Math.min(2, Math.floor(3 * energies.indexOf(e) / energies.length));
   const scenes = [], keys = [];
   let previous = null, dived = false;
   for (const [i, part] of parts.entries()) {
-    const pool = moods[rank(part.energy)].filter(s => s !== previous && (s !== 'Julia' || !dived));
+    const pool = pools[rank(part.energy)].filter(s => s !== previous && (s !== 'Julia' || !dived));
     const style = pool[Math.floor(random() * pool.length)];
     const jump = previous && part.energy > parts[i - 1].energy * 1.35;
     scenes.push({ index: part.start, style, morph: i === 0 ? 0 : jump || random() < 0.2 ? 0 : +(1 + 2 * random()).toFixed(1) });
@@ -140,7 +143,7 @@ export function direct(table, seed) {
       keys.push({ index: last, z: out ? 1 : push, x: drift(), y: drift(), ...pose(1), ease: 'hold' });
     }
   }
-  const names = Object.keys(palettes);
+  const names = eras[era]?.palettes ?? Object.keys(palettes);
   return { scenes, keys, palette: [...palettes[names[Math.floor(random() * names.length)]]], punch: true };
 }
 
@@ -173,7 +176,8 @@ export function beatGrid(table) {
 // Auto cut: hard cuts between styles, on the beat. Calm parts change every two bars,
 // busier parts every bar, loud parts every two beats, and a drop (a part much louder
 // than the one before) opens with a cut on every beat of its first bar.
-export function autoCut(table, seed) {
+export function autoCut(table, seed, era) {
+  const pools = eras[era]?.moods ?? moods;
   const random = mulberry32(seed), { fps, hits } = table, parts = sections(table);
   const { beats } = beatGrid(table);
   const energies = parts.map(p => p.energy).sort((a, b) => a - b);
@@ -195,10 +199,10 @@ export function autoCut(table, seed) {
   for (const [i, part] of parts.entries()) {
     const level = rank(part.energy), drop = i > 0 && part.energy > parts[i - 1].energy * 1.35;
     const every = [8, 4, 2][level];
-    add(part.start, moods[drop ? 2 : level]);
+    add(part.start, pools[drop ? 2 : level]);
     const inside = beats.filter(b => b > part.start + 2 && b < part.end - 2);
     inside.forEach((b, n) => {
-      if ((drop && n < 4) || (n + 1) % every === 0) add(snap(b), moods[drop && n < 4 ? 2 : level]);
+      if ((drop && n < 4) || (n + 1) % every === 0) add(snap(b), pools[drop && n < 4 ? 2 : level]);
     });
   }
   scenes[0].index = 0;

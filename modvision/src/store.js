@@ -1,7 +1,7 @@
 // Work is kept per song on this device, keyed by its name and length, so reopening
 // the same file brings back its edits. The background image isn't kept: it can be large.
 const PREFIX = 'modvision:';
-const kept = ['title', 'artist', 'seed', 'view', 'keys', 'background', 'punch', 'scenes', 'palette', 'reaction', 'blur', 'dim', 'motion'];
+const kept = ['title', 'artist', 'seed', 'view', 'keys', 'background', 'punch', 'scenes', 'palette', 'reaction', 'blur', 'dim', 'motion', 'era', 'finish', 'glow', 'chaos'];
 
 export const songKey = (name, duration) => PREFIX + name + ':' + Math.round(duration * 10);
 

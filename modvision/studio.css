@@ -338,3 +338,38 @@ dialog textarea { margin-top: 6px; }
   .direct svg { flex: none; }
   .direct button { padding-inline: 8px; }
 }
+
+/* One press at the top, detail further down. */
+#eras button { min-height: 40px; font-size: 13px; }
+.dials { display: grid; gap: 4px; margin-top: 12px; }
+.look output, .more output { flex: 0 0 44px; text-align: right; font-variant-numeric: tabular-nums; color: #e7e3d4; font-size: 13px; }
+#surprise { flex: 1; min-height: 40px; color: var(--gold); border-color: #655132; background: #2b261c; }
+#surprise:enabled:hover { border-color: var(--gold); }
+#undoEdit { width: auto; min-height: 40px; }
+#redoEdit { min-height: 40px; }
+#watchOpen { color: var(--gold); font-size: 13px; }
+.more summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.more .control { margin-top: 8px; }
+.more select { flex: 1; }
+.cats button { flex: 1 1 auto; padding: 0 4px; font-size: 11.5px; }
+#watch { position: fixed; inset: 0; z-index: 6; background: #000; }
+#watch canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; cursor: pointer; }
+#watch .bar2 {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+  padding: 40px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background: linear-gradient(transparent, #000c); transition: opacity 0.4s;
+}
+#watch .seg { margin: 0; }
+#watch button { min-height: 44px; padding: 0 14px; }
+#watchName { min-width: 90px; text-align: center; color: #d7d5cc; font-size: 13px; }
+#watchNote { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 16px; right: 16px; margin: 0; text-align: center; color: var(--gold); }
+#watch.idle { cursor: none; }
+#watch.idle canvas { cursor: none; }
+#watch.idle .bar2 { opacity: 0; pointer-events: none; }
+body.watching { overflow: hidden; }
+@media (max-width: 680px) {
+  #watch .bar2 { gap: 8px; }
+  #watchEras { order: 3; width: 100%; }
+  #watchName { order: 4; }
+  #watchEras button { padding: 0; }
+}
