@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mõdFïnger — check our fingerings</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="css/review.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="bar" class="bar" hidden>
+  <div class="bar-in"><div class="prog"><p id="count" aria-live="polite"></p><div class="track"><i id="fill"></i></div></div>
+  <button id="finish" class="go">Finish</button></div>
+</div>
+<dialog id="send" aria-labelledby="send-h">
+  <h2 id="send-h">Send your answers</h2>
+  <p id="send-sum"></p>
+  <label for="name">Your name</label>
+  <input id="name" autocomplete="name" placeholder="So we know who to thank">
+  <div class="send-btns">
+    <button id="share" class="go">Share…</button>
+    <a id="mail" class="go alt" href="#">Email</a>
+    <button id="copy" class="go alt">Copy text</button>
+  </div>
+  <p class="hint" id="send-note" aria-live="polite">Nothing is sent until you press send in your own messages or mail app.</p>
+  <details><summary>See the message</summary><pre id="msg"></pre></details>
+  <button id="close" class="plain">Keep checking</button>
+</dialog>
+<script src="js/theory.js"></script>
+<script src="js/clefs.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/data/woodwinds.js"></script>
+<script src="js/data/brass.js"></script>
+<script src="js/data/strings.js"></script>
+<script src="js/data/fretted.js"></script>
+<script src="js/data/keyboards.js"></script>
+<script src="js/data/packets.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/review-core.js"></script>
+<script src="js/review.js"></script>
+</body>
+</html>

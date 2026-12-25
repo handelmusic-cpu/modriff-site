@@ -1,0 +1,35 @@
+:root { --ink: #2b2140; --muted: #6f6585; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff; }
+main { padding: 14px; }
+h1 { font-size: 1.2rem; margin: 0 0 4px; } h1 .sub { font-weight: 400; color: var(--muted); font-size: .9rem; }
+h2 { font-size: 1rem; margin: 18px 0 6px; }
+.intro, .meta { font-size: .78rem; color: var(--muted); margin: 2px 0; }
+.index { columns: 2; padding-left: 18px; font-size: .9rem; } .index .n { color: var(--muted); font-size: .75rem; }
+.grid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3px; margin-top: 8px; }
+.cell { border: 1px solid #cfc6dd; border-radius: 4px; padding: 3px; display: flex; flex-direction: column; min-height: 120px; break-inside: avoid; }
+.cell.beg { background: #f3eefb; }
+.cell-top { display: flex; align-items: baseline; gap: 3px; }
+.mid { flex: 1 1 0; display: flex; gap: 2px; min-height: 80px; }
+.mini-staff { flex: 0 0 34%; position: relative; }
+.pair .mini-staff { flex-basis: 44%; }
+.mini-staff svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nm { flex: 1; font-size: 9px; line-height: 1.2; } .nm b { font-size: 11px; } .nm span { color: var(--muted); }
+.ok { font-size: 8px; color: var(--muted); white-space: nowrap; }
+.ch { flex: 1 1 0; position: relative; }
+.cell.tall .mid { min-height: 150px; }
+.ch svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tx { font-size: 7.5px; text-align: center; font-weight: 600; line-height: 1.15; }
+.al { font-size: 6.5px; color: var(--muted); line-height: 1.2; margin-top: 1px; }
+.legend { font-size: 6.5px; color: var(--muted); margin: 4px 0 0; line-height: 1.3; }
+.noprint button { font: inherit; font-size: .75rem; }
+@page { size: letter portrait; margin: 0.35in; }
+@media print {
+  main { padding: 0; }
+  .noprint { display: none; }
+  .grid { height: 9.1in; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 2px; }
+  .has-legend .grid { height: 8.6in; }
+  .cell { min-height: 0; overflow: hidden; padding: 2px; }
+  .mid, .cell.tall .mid { min-height: 0; }
+  .cell.beg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

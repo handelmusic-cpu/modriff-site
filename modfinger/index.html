@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mõdFïnger — fingering charts</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Fingering charts for band, orchestra, percussion, guitar, bass, piano and ukulele.">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <h1 class="brand">mõdFïnger</h1>
+    <label class="picker">
+      <span class="sr">Instrument</span>
+      <select id="instrument" aria-label="Instrument"></select>
+    </label>
+    <div class="seg" role="group" aria-label="Range">
+      <button id="mode-beginner" class="seg-btn" aria-pressed="true">Beginner</button>
+      <button id="mode-full" class="seg-btn" aria-pressed="false">Full range</button>
+    </div>
+  </header>
+
+  <p id="unchecked" class="unchecked" hidden>Not checked yet: a teacher hasn't reviewed this chart. <a id="report" href="#">Report a wrong fingering</a></p>
+
+  <section class="staff-row">
+    <div id="staff" class="staff" tabindex="0" aria-label="Staff. Drag the note or use the arrow keys."></div>
+    <div class="movers">
+      <button id="up" class="mv" aria-label="Note up">▲</button>
+      <button id="down" class="mv" aria-label="Note down">▼</button>
+      <div class="accs" role="group" aria-label="Accidental">
+        <button class="acc" data-acc="1" aria-label="Sharp">♯</button>
+        <button class="acc" data-acc="0" aria-label="Natural">♮</button>
+        <button class="acc" data-acc="-1" aria-label="Flat">♭</button>
+      </div>
+    </div>
+  </section>
+  <div class="clef-row">
+    <span id="clef-name" class="clef-name"></span>
+    <label id="pin-wrap" class="pin" hidden><input type="checkbox" id="pin"> Keep this clef</label>
+  </div>
+
+  <section class="names">
+    <div class="name-line"><span class="lbl">Written</span> <strong id="written"></strong> <button id="enh" class="enh" hidden></button> <span class="hint">your part</span> <span id="outside" class="outside" hidden>beyond beginner range</span></div>
+    <div class="name-line" id="concert-line"><span class="lbl">Concert</span> <strong id="concert"></strong> <span id="concert-hint" class="hint">sounds</span></div>
+    <div class="play-row">
+      <button id="play" class="play" aria-label="Hear it">▶ Hear it</button>
+      <div class="seg small" role="group" aria-label="Sound">
+        <button class="seg-btn wave" data-wave="sine" aria-pressed="true">Sine</button>
+        <button class="seg-btn wave" data-wave="square" aria-pressed="false">Square</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart-box">
+    <div id="chart" class="chart-main"></div>
+    <p id="chart-text" class="chart-text"></p>
+    <div id="alts-wrap" class="alts-wrap" hidden>
+      <span class="lbl">Alternate fingerings</span>
+      <div id="alts" class="alts"></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <a id="sheet" href="check.html">Printable check sheet</a> ·
+    <a id="report2" href="#">Report a wrong fingering</a>
+    <p id="source" class="source"></p>
+  </footer>
+</main>
+<script src="js/theory.js"></script>
+<script src="js/clefs.js"></script>
+<script src="js/staff.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/data/woodwinds.js"></script>
+<script src="js/data/brass.js"></script>
+<script src="js/data/strings.js"></script>
+<script src="js/data/fretted.js"></script>
+<script src="js/data/keyboards.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/appcore.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

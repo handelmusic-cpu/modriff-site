@@ -1,0 +1,25 @@
+/* booklet.css — fixed US Letter pages, on top of check.css */
+main { padding: 0; }
+.page { width: 7.8in; height: 10.28in; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; padding-right: 1px; break-after: page; }
+.page:last-child { break-after: auto; }
+.page h1 { font-size: 20px; margin: 0; }
+.page h2 { font-size: 13px; margin: 4px 0 0; }
+.who { font-size: 11px; margin: 5px 0; }
+.first { font-size: 11px; line-height: 1.35; margin: 0; padding: 5px 8px; border: 1.5px solid var(--ink); border-radius: 4px; }
+.page .grid { flex: 1 1 0; height: auto; min-height: 0; margin-top: 6px; gap: 4px; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
+.page .cell { min-height: 0; overflow: hidden; padding: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page .mid, .page .cell.tall .mid { min-height: 0; }
+.nm { font-size: 9px; } .nm b { font-size: 14px; }
+.ok { font-size: 10px; color: var(--ink); }
+.tx { font-size: 9.5px; } .al { font-size: 8px; color: #574d6d; }
+.page .legend { font-size: 7.5px; color: #574d6d; }
+.q { font-size: 11px; margin: 7px 0 0; } .q span { display: block; height: 22px; border-bottom: 1px solid var(--muted); }
+.facts { width: 100%; border-collapse: collapse; font-size: 10px; margin: 8px 0 4px; } .facts th, .facts td { text-align: left; border-bottom: 1px solid #cfc6dd; padding: 2px 4px; }
+.page .pair .mini-staff { flex-basis: 44%; }
+.unsure { border: 2px solid var(--ink); } .unsure .nm b::before { content: '★ '; }
+.stack { flex: 1; } .page .grid.short { height: 1.5in; flex: none; }
+.foot { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted); margin: 5px 0 0; }
+.k-slide .mini-staff, .k-fretboard .mini-staff, .k-keyboard .mini-staff, .k-mallet .mini-staff, .k-harp .mini-staff, .k-timpani .mini-staff { flex-basis: 26%; }
+@media screen { body { background: #e9e5f0; } .page { background: #fff; padding: .35in; box-sizing: content-box; margin: 14px auto; } }
+.tools { text-align: center; }
+.k-slide .pair .mini-staff, .k-fretboard .pair .mini-staff, .k-keyboard .pair .mini-staff, .k-mallet .pair .mini-staff, .k-harp .pair .mini-staff, .k-timpani .pair .mini-staff { flex-basis: 34%; }
