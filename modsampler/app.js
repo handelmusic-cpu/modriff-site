@@ -1462,8 +1462,8 @@ async function boot() {
   if (NATIVE) {
     await nativeDocuments();
     // What the app's debug self-test drives (ios/apps/modsampler, AppViewController): the same
-    // functions the buttons call.
-    Object.assign(window.modsampler, {
+    // functions the buttons call. Object.assign would read the getters once and freeze them at their first values.
+    Object.defineProperties(window.modsampler, Object.getOwnPropertyDescriptors({
       native: true, unlocked: isUnlocked, debugUnlock: () => { const ok = debugUnlock(); paintUnlock(); return ok; },
       select, trigger, setBank: b => document.querySelector('[data-bank="' + b + '"]').click(),
       get bank() { return P.bank; }, setSource: s => { recSource = s; }, startRecording, stopRecording,
@@ -1471,7 +1471,7 @@ async function boot() {
       saveProject: name => { projectName = name; return saveProjectFile(); }, get saved() { return saveProjectFile.last; },
       get opened() { return openProjectBytes.last; }, newProject: () => { P = defaultProject(); projectName = ''; syncStrips(); syncSeq(); return loadAll(); },
       soundOf: i => sounds.get(keyOf(P.pads[i])), position: () => sampler('position'),
-    });
+    }));
   }
 }
 boot();
