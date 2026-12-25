@@ -160,15 +160,19 @@ body { font-family:-apple-system,BlinkMacSystemFont,sans-serif; background:var(-
        padding-left:env(safe-area-inset-left,0px); padding-right:env(safe-area-inset-right,0px); }
 
 /* The staff is the point of the app, so it gets a guaranteed floor rather
-   than being the only flexible box in a stack of unshrinkable ones. */
+   than being the only flexible box in a stack of unshrinkable ones.
+   Upright it is also the top of the page, so the space for the phone's clock is
+   its to keep (--score-top); the deck kept it instead, halfway down the screen. */
+:root { --score-top:env(safe-area-inset-top,0px); }
 #score-wrap { position:relative; flex:1 1 auto; min-height:38vh; background:var(--paper); overflow:auto; -webkit-overflow-scrolling:touch; padding:8px; cursor:pointer; touch-action:pan-x pan-y; }
+#score-wrap { padding-top:calc(8px + var(--score-top)); }
 
 /* Frozen clef + key signature. Once you scroll right the real ones leave the
    screen, and a staff with no clef tells you nothing about what pitch a
    notehead is — so this redraws them pinned to the left edge, the way every
    desktop notation editor does. Positioned in JS on scroll (see
    syncClefGutter); it only appears once you've actually scrolled off them. */
-#clef-gutter { position:absolute; top:0; left:0; display:none; overflow:hidden; pointer-events:none; background:var(--paper); box-shadow:7px 0 9px -5px rgba(0,0,0,.28); }
+#clef-gutter { position:absolute; top:var(--score-top); left:0; display:none; overflow:hidden; pointer-events:none; background:var(--paper); box-shadow:7px 0 9px -5px rgba(0,0,0,.28); }
 
 /* Everything between the toolbar and the note grid. This wrapper is what
    makes the layout survive a short screen: previously #tab-bar, .panel and
@@ -198,7 +202,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,sans-serif; background:var(-
    off the right edge where nobody knew to look. Now it holds only what fits
    and is reached for mid-take; everything else is one tap behind ···, the
    way mõdRïff keeps its transport sheet. It no longer scrolls. */
-#toolbar { position:relative; z-index:5; display:flex; gap:4px; padding:calc(5px + env(safe-area-inset-top,0px)) 7px 5px; background:var(--surf3); flex-shrink:0; align-items:center; flex-wrap:nowrap; }
+#toolbar { position:relative; z-index:5; display:flex; gap:4px; padding:5px 7px; background:var(--surf3); flex-shrink:0; align-items:center; flex-wrap:nowrap; }
 .tb,#menu-btn{flex-shrink:0;}
 /* Name on top, any status line under it. */
 .song-chip{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1px;}
@@ -315,7 +319,9 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
        two share the one bottom row instead of stacking two. */
     grid-template-areas:"tbar tbar" "qedit qedit" "banner banner" "score rail" "ngrid tabs";
   }
-  #toolbar{ grid-area:tbar; }
+  /* Sideways the deck is the top row, so the space above is its own. */
+  :root{ --score-top:0px; }
+  #toolbar{ grid-area:tbar; padding-top:calc(5px + env(safe-area-inset-top,0px)); }
   /* The rail is too narrow for a label column: each label sits over its
      row, and the buttons share the width. */
   body #panel-notes .row{ flex-wrap:wrap; }
