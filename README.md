@@ -28,7 +28,13 @@ piano/          mõdKeys: a piano teacher. Watch a tune, then play it on a real 
                 Play on the screen: the first keys glow, and touching one starts Your turn
                 (several fingers at once for chords). The screen keys always count; phones
                 and tablets start on This screen, and the keys scroll into view.
-                Tests: node --test piano/test/*.test.js
+                The song map (js/map.js) shows every bar and how well it is known; bars picked on it
+                loop, and "Fix bars 3-4" drills the shaky ones from finding the notes to full speed.
+                Finger numbers, the backing under one hand, a metronome, a daily three-item plan with
+                a streak, new pieces to sight-read (#read), play by ear (#ear), and in free play chord
+                names, a sustain pedal and takes saved as MIDI. The logic is js/practice.js.
+                Tests: node --test piano/test/*.test.js, and in a browser node piano/test/play.test.cjs
+                (see its header).
                 Hand-written here. Listed on the home page and in the sitemap.
 playground/     Music Playground, copied from the General-Music repo by build/sync-apps.sh
                 (without its analytics snippet). Do not edit either copy by hand.

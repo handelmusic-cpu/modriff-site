@@ -257,6 +257,7 @@
     { n: 4, name: "Arranged piano", tip: "A mõdKeys piano arrangement with harmony and accompaniment" }
   ];
   function levels(song) {
+    if (song.reading) return [{ n: song.lh ? 2 : 1, name: "Read", tip: song.lh ? "Read both hands" : "Read the notes" }];
     if (song.imported) return [{ n: 1, name: "Play", tip: "The part from your file" }];
     if (song.edition) return LEVELS.slice(0, 3).concat([{ n: 4, name: "Full piano", tip: "Play the published score for both hands" }]);
     if (song.ch) return LEVELS;

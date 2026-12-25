@@ -41,7 +41,7 @@
 })();
 </script>
 <title>mõdKeys: play piano along with famous tunes</title>
-<meta name="description" content="Watch a tune played, then play it yourself on your own piano. mõdKeys listens, waits for each note, and gives stars. Free, no account.">
+<meta name="description" content="Watch a tune played, then play it yourself on your own piano. mõdKeys listens, waits for each note, finds the bars you trip on and drills them with you. Free, no account.">
 <meta name="theme-color" content="#05060c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="mõdKeys">
@@ -65,11 +65,13 @@
   </header>
   <h1 class="brand">mõd<i>Keys</i></h1>
   <p class="lede">Watch a tune, then play it on your piano. mõdKeys listens and waits for each note.</p>
+  <section id="today" class="today" aria-labelledby="today-h"></section>
   <div class="starts">
-    <a class="freeplay" href="#free"><span class="fp-keys" aria-hidden="true"></span><span><b>Free play</b><br>Play the piano on the screen, or with your computer keys</span></a>
-    <a class="freeplay" href="#scales"><span class="fp-keys scl" aria-hidden="true"></span><span><b>Scales</b><br>Every scale from mõdRïff, shown on the keys</span></a>
+    <a class="freeplay" href="#free"><span class="fp-keys" aria-hidden="true"></span><span><b>Free play</b><br>See your notes, name your chords, record</span></a>
+    <a class="freeplay" href="#scales"><span class="fp-keys scl" aria-hidden="true"></span><span><b>Scales</b><br>Every scale from mõdRïff, on the keys</span></a>
+    <a class="freeplay" href="#read"><span class="fp-pic" aria-hidden="true"><svg viewBox="0 0 92 54"><path d="M4 11h84M4 19h84M4 27h84M4 35h84M4 43h84" stroke="#8f8a7c"/><g fill="#17161d"><ellipse cx="20" cy="43" rx="6" ry="4.4" transform="rotate(-20 20 43)"/><ellipse cx="45" cy="35" rx="6" ry="4.4" transform="rotate(-20 45 35)"/><ellipse cx="70" cy="27" rx="6" ry="4.4" transform="rotate(-20 70 27)"/><path d="M25 42h1.6V14H25zM50 34h1.6V6H50zM75 26h1.6V3H75z"/></g></svg></span><span><b>Read music</b><br>A new piece every time, at your level</span></a>
+    <a class="freeplay" href="#ear"><span class="fp-pic dark" aria-hidden="true"><svg viewBox="0 0 92 54" fill="none" stroke-width="5" stroke-linecap="round"><path d="M14 22v10" stroke="#ff6a65"/><path d="M27 14v26" stroke="#fdac00"/><path d="M40 20v14" stroke="#6fbd2a"/><path d="M53 9v36" stroke="#00c8bc"/><path d="M66 17v20" stroke="#00adff"/><path d="M79 23v8" stroke="#b485ff"/></svg></span><span><b>Play by ear</b><br>Hear a phrase, then play it back</span></a>
   </div>
-  <p class="lede small">Start with the tune and work up to both hands. Level 4 uses a published score where available.</p>
   <div id="tunes"></div>
   <section class="charts" aria-labelledby="mine-h">
     <h2 class="shelf-h" id="mine-h">Your songs</h2>
@@ -99,8 +101,37 @@
     <br>Part of the mõd apps: <a href="../play/">mõdRïff</a> · <a href="../score/">mõdStäff</a> · <a href="../playground/">Music Playground</a> · <a href="../viz/">mõdRatio</a></footer>
 </main>
 
+<!-- ───────── read music ───────── -->
+<main id="read" class="screen" hidden>
+  <header class="bar">
+    <a class="back" href="#shelf" aria-label="Back to the tunes">‹ Tunes</a>
+    <h1 class="bar-title">Read music</h1>
+  </header>
+  <p class="lede">A new piece each time, so there is nothing to remember: only the notes to read. Play it at your own pace, or in time.</p>
+  <ol id="read-levels" class="readlist"></ol>
+</main>
+
+<!-- ───────── play by ear ───────── -->
+<main id="ear" class="screen stage" hidden>
+  <header class="bar">
+    <a class="back" href="#shelf" aria-label="Back to the tunes">‹ Tunes</a>
+    <h1 class="bar-title">Play by ear</h1>
+    <span id="ear-best" class="total"></span>
+  </header>
+  <div class="ear-mid">
+    <p id="ear-round" class="ear-round"></p>
+    <div id="ear-dots" class="ear-dots" aria-hidden="true"></div>
+    <p id="ear-say" class="say" aria-live="polite"></p>
+    <div class="row center">
+      <button id="ear-go" class="mode main"><span class="lbl">Start</span></button>
+      <button id="ear-skip" class="seg" hidden>Show me</button>
+    </div>
+  </div>
+  <div id="ear-kb" class="kb"></div>
+</main>
+
 <!-- ───────── free play ───────── -->
-<main id="free" class="screen" hidden>
+<main id="free" class="screen stage" hidden>
   <header class="bar">
     <a class="back" href="#shelf" aria-label="Back to the tunes">‹ Tunes</a>
     <h1 class="bar-title">Free play</h1>
@@ -110,32 +141,34 @@
     <label class="pick"><span>Key</span><select id="sc-root"></select></label>
     <label class="pick wide"><span>Scale</span><select id="sc-type"></select></label>
     <button id="sc-hear" class="seg" disabled>Hear it</button>
-    <a id="sc-play" class="seg" aria-disabled="true">Play it ›</a>
+    <a id="sc-play" class="seg" aria-disabled="true">Practise it ›</a>
   </div>
   <p id="sc-notes" class="sc-notes" aria-live="polite"></p>
-  <div class="free-stage"><div id="free-note" class="free-note" aria-live="polite">Play!</div></div>
-  <div class="row center">
-    <button id="free-down" class="seg">‹ Lower</button>
-    <button id="free-up" class="seg">Higher ›</button>
+  <div class="row freebar">
+    <button id="free-down" class="seg" aria-label="Move the keys an octave lower">‹ Lower</button>
+    <button id="free-up" class="seg" aria-label="Move the keys an octave higher">Higher ›</button>
+    <button id="free-pedal" class="seg" aria-pressed="false">Sustain</button>
+    <button id="free-rec" class="seg rec" aria-pressed="false">Record</button>
+    <button id="free-hear" class="seg" hidden>Play it back</button>
+    <button id="free-save" class="seg" hidden>Save as MIDI</button>
   </div>
-  <p id="type-hint" class="hint center-t" hidden>Computer keys play too: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> … and <kbd>Z</kbd> <kbd>X</kbd> move an octave.</p>
-  <div id="free-kb" class="kb big"></div>
+  <p id="type-hint" class="hint" hidden>Computer keys play too: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> … <kbd>Z</kbd> <kbd>X</kbd> move an octave, <kbd>Space</kbd> sustains.</p>
+  <div id="free-rise" class="fall"><div id="free-note" class="free-note" aria-live="polite">Play something</div></div>
+  <div id="free-kb" class="kb"></div>
 </main>
 
 <!-- ───────── a tune ───────── -->
-<main id="song" class="screen" hidden>
+<main id="song" class="screen stage" hidden>
   <header class="bar">
     <a class="back" href="#shelf" aria-label="Back to the tunes">‹ Tunes</a>
     <div class="bar-title"><h1 id="song-title"></h1><span id="song-by" class="by"></span></div>
     <span id="best"></span>
   </header>
-
   <div class="levelrow">
     <div id="levels" class="levels" role="group" aria-label="Level"></div>
     <div id="hands" class="segs" role="group" aria-label="Which hand"></div>
   </div>
   <p id="edition-credit" class="hint" hidden><a id="edition-source" target="_blank" rel="noopener"></a></p>
-  <div class="paper" id="paper"><div id="staff" class="staff"></div></div>
 
   <div class="controls">
     <div class="modes">
@@ -144,16 +177,33 @@
       <button id="intime" class="mode" data-label="In time"><span class="ic" aria-hidden="true">♩</span><span class="lbl">In time</span></button>
       <span id="beatdot" class="beatdot" aria-hidden="true"></span>
     </div>
-    <div class="opts">
-      <div id="views" class="segs" role="group" aria-label="What to read">
-        <button class="seg" data-view="fall">Falling notes</button><button class="seg" data-view="sheet">Sheet music</button>
-      </div>
-      <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
-      <button id="speed" class="seg"></button>
+    <div class="speed" role="group" aria-label="Speed">
+      <button id="slower" class="seg" aria-label="Slower">−</button><output id="speed"></output><button id="faster" class="seg" aria-label="Faster">+</button>
+    </div>
+    <button id="more" class="seg" aria-expanded="false" aria-controls="opts">Options</button>
+  </div>
+  <div id="opts" class="opts">
+    <div id="views" class="segs" role="group" aria-label="What to read">
+      <button class="seg" data-view="fall">Falling notes</button><button class="seg" data-view="sheet">Sheet music</button>
+    </div>
+    <div id="inputs" class="segs" role="group" aria-label="What you play on"></div>
+    <div class="segs" role="group" aria-label="Help">
       <button id="names" class="seg" aria-pressed="false">Note names</button>
+      <button id="fingers" class="seg" aria-pressed="false" title="Suggested fingers, 1 is the thumb">Finger numbers</button>
+      <button id="band" class="seg" aria-pressed="false" title="mõdKeys plays the other hand quietly under yours">Play along</button>
+      <button id="click" class="seg" aria-pressed="false">Metronome</button>
+      <button id="echo" class="seg" aria-pressed="false" title="For a keyboard that makes no sound of its own" hidden>Sound my keyboard</button>
     </div>
   </div>
+
+  <div class="maprow">
+    <div id="map" class="map" tabindex="0" role="slider" aria-label="Bars to practise. Arrow keys choose a bar, Shift adds more, Escape clears."></div>
+    <button id="fix" class="seg fix" hidden></button>
+    <button id="whole" class="seg" hidden>Whole tune</button>
+  </div>
+  <div id="drill" class="drill" hidden><ol id="drill-steps"></ol></div>
   <p id="say" class="say" aria-live="polite"></p>
+  <div class="paper" id="paper"><div id="staff" class="staff"></div></div>
   <div id="fall" class="fall"></div>
   <div id="kb" class="kb"></div>
 </main>
@@ -164,7 +214,9 @@
     <div id="cheer-stars" class="cheer-stars"></div>
     <h2 id="cheer-title"></h2>
     <p id="cheer-text"></p>
+    <div id="cheer-map" class="map still" aria-hidden="true"></div>
     <div class="row center">
+      <button id="cheer-fix" class="mode main" hidden><span class="lbl"></span></button>
       <button id="cheer-again" class="mode main"><span class="lbl">Play again</span></button>
       <button id="cheer-next" class="mode"><span class="lbl">Next tune ›</span></button>
       <button id="cheer-shelf" class="seg">All tunes</button>
@@ -186,13 +238,16 @@
 <script src="js/editions.js"></script>
 <script src="js/songs.js"></script>
 <script src="js/music.js"></script>
+<script src="js/practice.js"></script>
 <script src="js/ireal.js"></script>
 <script src="js/import.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/keyboard.js"></script>
 <script src="js/fall.js"></script>
+<script src="js/map.js"></script>
 <script src="js/staff.js"></script>
+<script src="../suite/mod-suite.js"></script>
 <script src="js/native.js"></script>
 <script src="js/app.js"></script>
 </body>
