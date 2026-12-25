@@ -1,10 +1,12 @@
 import { BANDS, WAVE } from './analysis.js?v=913a268c';
-import { color, mix } from './colour.js?v=420af194';
+import { color, mix } from './colour.js?v=5a426882';
 import { BIRDS, flockAt } from './flock.js?v=befda665';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
-import { glowStyles } from './glow.js?v=ee7c036c';
+import { deepStyles } from './deep.js?v=d6ddf28f';
+import { glowStyles } from './glow.js?v=41c35fbf';
 import { julia } from './julia.js?v=ef8cb815';
-import { physicalStyles } from './physical.js?v=1dca2db1';
+import { physicalStyles } from './physical.js?v=a40b7d67';
+import { saverStyles } from './savers.js?v=aa5cb21d';
 
 const white = [255, 255, 255];
 const circle = Math.PI * 2;
@@ -448,11 +450,13 @@ function murmuration(ctx, frame, t, { w, h, side, ink }) {
 const all = {
   Bloom: bloom, Tide: tide, Murmuration: murmuration, Canopy: canopy, Fern: fern, Julia: julia,
   Waveform: waveform, Halo: halo, Scope: scope, 'Meter bridge': meterBridge, Tape: tape, Field: field,
-  ...glowStyles, ...physicalStyles
+  ...glowStyles, ...physicalStyles, ...deepStyles, ...saverStyles
 };
 
 // The order here is the order of the tiles, so each group sits together under "All".
 export const categories = {
+  Deep: ['Black Hole', 'Cathedral', 'Chrome', 'Swarm', 'Ink', 'Kaleido', 'Oil Lamp'],
+  Classic: ['Meltdown', 'Starfield', 'Pipes', 'Drift Lines', 'Plasma', 'Night Drive'],
   Nature: ['Bloom', 'Tide', 'Murmuration', 'Canopy', 'Fern', 'Field'],
   Physical: ['Speaker', 'Pendulums', 'Chladni', 'Water', 'Strings'],
   Light: ['Julia', 'Ribbon', 'Pulse', 'Prism', 'Orbit', 'Halo', 'Laser'],

@@ -1,5 +1,5 @@
 import { WAVE } from './analysis.js?v=913a268c';
-import { color, mix } from './colour.js?v=420af194';
+import { color, mix } from './colour.js?v=5a426882';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Ribbon, Pulse, Prism and Orbit come from the first mõdVision (now mõdVïd) on modriff.com. They

@@ -9,10 +9,10 @@
   <title>mõdVïd · Music video studio</title>
   <link rel="icon" href="icon.svg">
   <link rel="canonical" href="https://modriff.com/modvision/">
-  <meta name="description" content="Create music videos on your device: twenty-five styles from fractal deep dives to VU meters and sand on a speaker, spin and zoom keyframes, Auto-direct, Auto cut, timed lyrics and export in four shapes.">
-  <link rel="stylesheet" href="studio.css?v=9235470b">
+  <meta name="description" content="Create music videos on your device: thirty-eight scenes in four eras, from oil lamps and starfields to black holes, spin and zoom keyframes, Auto-direct, Auto cut, timed lyrics and export in four shapes.">
+  <link rel="stylesheet" href="studio.css?v=414aa421">
   <script src="vendor/mp4-muxer.js?v=a982dd51"></script>
-  <script type="module" src="src/boot.js?v=21c7007e"></script>
+  <script type="module" src="src/boot.js?v=ed979551"></script>
   <script defer src="/assets/site.js"></script>
 </head>
 <body>
@@ -35,6 +35,7 @@
     <symbol id="picture" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.5"/></symbol>
     <symbol id="wand" viewBox="0 0 24 24"><path d="m4 20 11-11m-2-2 4 4M17 3v3m-1.5-1.5h3M20 9v2m-1-1h2M9 3v2M8 4h2"/></symbol>
     <symbol id="cut" viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18M3 8h3m6 0h6M3 16h3m6 0h6"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
   </svg>
   <header>
@@ -221,41 +222,71 @@
         </div>
       </div>
       <aside aria-label="Visual settings">
-        <section data-tab="style" class="director">
-          <h2>Director</h2>
+        <section data-tab="style" class="look">
+          <div class="heading">
+            <h2>Era</h2>
+            <button id="watchOpen" class="quiet" title="Full screen, drifting from scene to scene with your song or the microphone" disabled><svg><use href="#eye"/></svg>Watch</button>
+          </div>
+          <div class="seg" id="eras" role="group" aria-label="Era"></div>
+          <div class="dials">
+            <div class="control" title="How hard the music pushes the picture">
+              <label for="reaction">React</label>
+              <input type="range" id="reaction" min="0" max="200" step="5" value="100">
+              <output id="reactionValue" for="reaction">100%</output>
+            </div>
+            <div class="control" title="How far each hit bends and breaks the picture">
+              <label for="chaos">Chaos</label>
+              <input type="range" id="chaos" min="0" max="100" step="1" value="0">
+              <output id="chaosValue" for="chaos">0%</output>
+            </div>
+            <div class="control" title="Light spilling out of the bright parts">
+              <label for="glow">Glow</label>
+              <input type="range" id="glow" min="0" max="100" step="1" value="0">
+              <output id="glowValue" for="glow">0%</output>
+            </div>
+          </div>
           <div class="direct">
-            <button id="direct" title="Find the parts of the song and give each a style, a move and a morph"><svg><use href="#wand"/></svg>Auto-direct</button>
-            <button id="autoCut" title="Cut between styles on the beat: slower in calm parts, faster in loud ones, every beat at a drop"><svg><use href="#cut"/></svg>Auto cut</button>
-            <button id="undoEdit" class="icon" title="Undo (Cmd+Z)" aria-label="Undo" disabled><svg><use href="#undo"/></svg></button>
+            <button id="surprise" title="A new look for the whole song" disabled><svg><use href="#wand"/></svg>Surprise me</button>
+            <button id="undoEdit" title="Undo (Cmd+Z)" disabled><svg><use href="#undo"/></svg>Back</button>
             <button id="redoEdit" class="icon" title="Redo (Shift+Cmd+Z)" aria-label="Redo" disabled><svg class="flip"><use href="#undo"/></svg></button>
           </div>
-          <p class="hint">Auto-direct plans the song in parts; Auto cut switches styles on the beat. Press either again for another take, or undo to go back.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch style live and record the change.</span><span class="touch"> While playing, tap a style to switch live and record the change.</span></p>
         </section>
         <section data-tab="style" class="styles">
-          <h2>Visual style</h2>
-          <div class="seg cats" id="cats" role="group" aria-label="Style groups">
+          <h2>Scene</h2>
+          <div class="seg cats" id="cats" role="group" aria-label="Scene groups">
             <button data-cat="All" aria-pressed="true">All</button>
+            <button data-cat="Deep">Deep</button>
+            <button data-cat="Classic">Classic</button>
+            <button data-cat="Light">Light</button>
             <button data-cat="Nature">Nature</button>
-            <button data-cat="Physical">Physical</button>
-            <button data-cat="Light" title="Light and fractals">Light</button>
-            <button data-cat="Gear" title="Studio gear">Gear</button>
+            <button data-cat="Physical">Physics</button>
+            <button data-cat="Gear">Gear</button>
           </div>
-          <div id="styles" role="group" aria-label="Visual style"></div>
-          <div class="part">
-            <span id="partName">Whole song</span>
-            <button id="split" title="Start a new part at the playhead (S)">Change here <kbd>S</kbd></button>
-            <button id="join" title="Remove this style change">Join</button>
-          </div>
-          <div class="control">
-            <label for="morph">Morph</label>
-            <input type="range" id="morph" min="0" max="8" step="0.1" value="2">
-            <span class="field zoom"><output id="morphTime" for="morph">2.0 s</output></span>
-          </div>
-          <div class="control">
-            <label for="reaction">Reaction</label>
-            <input type="range" id="reaction" min="0" max="200" step="5" value="100">
-            <span class="field zoom"><output id="reactionValue" for="reaction">100%</output></span>
-          </div>
+          <div id="styles" role="group" aria-label="Scene"></div>
+        </section>
+        <section data-tab="style" class="more">
+          <details>
+            <summary>More</summary>
+            <div class="direct">
+              <button id="direct" title="Find the parts of the song and give each a scene, a move and a morph"><svg><use href="#wand"/></svg>Auto-direct</button>
+              <button id="autoCut" title="Cut between scenes on the beat: slower in calm parts, faster in loud ones, every beat at a drop"><svg><use href="#cut"/></svg>Auto cut</button>
+            </div>
+            <p class="hint">Auto-direct plans the song in parts; Auto cut switches scenes on the beat. Both keep to the era you chose.<span class="perform"> While playing, keys <kbd>1</kbd>–<kbd>9</kbd> and <kbd>0</kbd> switch scene live and record the change.</span><span class="touch"> While playing, tap a scene to switch live and record the change.</span></p>
+            <div class="part">
+              <span id="partName">Whole song</span>
+              <button id="split" title="Start a new part at the playhead (S)">Change here <kbd>S</kbd></button>
+              <button id="join" title="Remove this scene change">Join</button>
+            </div>
+            <div class="control">
+              <label for="morph">Morph</label>
+              <input type="range" id="morph" min="0" max="8" step="0.1" value="2">
+              <output id="morphTime" for="morph">2.0 s</output>
+            </div>
+            <div class="control">
+              <label for="finish">Finish</label>
+              <select id="finish" title="What the whole picture is seen through"></select>
+            </div>
+          </details>
         </section>
         <section data-tab="look" class="colours">
           <h2>Colours</h2>
@@ -297,6 +328,20 @@
     <button data-show="look">Look</button>
     <button data-show="export">Export</button>
   </nav>
+  <div id="watch" hidden>
+    <canvas id="watchPicture" aria-label="Visualizer. Tap for another scene."></canvas>
+    <p id="watchNote" role="status" hidden></p>
+    <div class="bar2">
+      <div class="seg" role="group" aria-label="Listen to">
+        <button id="watchSong" aria-pressed="true">Song</button>
+        <button id="watchMic" aria-pressed="false">Microphone</button>
+      </div>
+      <div class="seg" id="watchEras" role="group" aria-label="Era"></div>
+      <span id="watchName"></span>
+      <button id="watchNext">Next</button>
+      <button id="watchClose">Close</button>
+    </div>
+  </div>
   <div id="drop" hidden>Drop audio to open</div>
   <dialog id="queue" aria-labelledby="queueHeading">
     <div class="heading">

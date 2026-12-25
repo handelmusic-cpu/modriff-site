@@ -1,5 +1,5 @@
 import { BANDS, WAVE } from './analysis.js?v=913a268c';
-import { color, mix } from './colour.js?v=420af194';
+import { color, mix } from './colour.js?v=5a426882';
 import { mulberry32 } from './random.js?v=2ff7d3c5';
 
 // Styles that show sound the way it shows up in the world: meters, cones, water, strings,

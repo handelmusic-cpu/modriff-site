@@ -1,25 +1,28 @@
 import { frameAt } from './analysis.js?v=913a268c';
 import { decodeFile } from './audiofile.js?v=dd57e56c';
 import { camera, clamp, home, keyAtOrBefore, maxZoom, MIN_ZOOM, POSE } from './camera.js?v=f7997471';
-import { palettes } from './colour.js?v=420af194';
+import { palettes } from './colour.js?v=5a426882';
 import { demoTrack } from './demo.js?v=daf704c9';
-import { autoCut, direct } from './direct.js?v=3da00d80';
-import { exportQueue } from './export.js?v=ad4106ad';
+import { autoCut, direct } from './direct.js?v=0d7b4f03';
+import { dress, eras } from './eras.js?v=ba00ec36';
+import { exportQueue } from './export.js?v=37f3d4f9';
 import { formats } from './formats.js?v=15cb2a06';
+import { finishes } from './gpu.js?v=d1d671ea';
 import { cameraGestures } from './gestures.js?v=9e29174d';
 import { clearFrom, lyricLines, nextLine, parseLyrics, stampNext } from './lyrics.js?v=5b719dc7';
 import { Player } from './player.js?v=31ab79f9';
-import { renderFrame, settingsFor } from './render.js?v=e28bed82';
+import { renderFrame, settingsFor } from './render.js?v=d85ed5bc';
 import { sceneAt } from './scenes.js?v=56637a15';
-import { forget, restore, save, songKey } from './store.js?v=9f9612b1';
-import { categories, styles } from './styles.js?v=25cfb256';
+import { forget, restore, save, songKey } from './store.js?v=71701bb7';
+import { categories, styles } from './styles.js?v=98c025b4';
 import { Timeline, timecode } from './timeline.js?v=b60a4915';
+import { watcher } from './watch.js?v=d77702c7';
 
 const el = id => document.getElementById(id);
 const preview = el('preview');
 const ctx = preview.getContext('2d', { alpha: false });
 const context = new AudioContext();
-const player = new Player(context, () => refresh(true));
+const player = new Player(context, () => watch.running ? watch.ended() : refresh(true));
 const lane = new Timeline(el('lane'), {
   pause, play, seek, changed, track: () => activeTrack(), curve: () => el('curve').value, snap: () => el('snap').checked
 });
@@ -130,7 +133,7 @@ function install(audio, next, { lyrics = '', at = 0, restored = false } = {}) {
   el('title').value = settings.title;
   el('artist').value = settings.artist;
   el('punch').checked = settings.punch;
-  el('reaction').value = Math.round(settings.reaction * 100);
+  showDials();
   el('lyrics').value = lyrics;
   el('restored').hidden = !restored;
   showLyrics();
@@ -144,11 +147,12 @@ function install(audio, next, { lyrics = '', at = 0, restored = false } = {}) {
   player.seek(at);
   refresh(true);
   enable(true);
+  for (const button of el('eras').children) button.disabled = false;
   resetHistory();
 }
 
 function enable(on) {
-  for (const id of ['fps', 'direct', 'autoCut', 'generate', 'open']) el(id).disabled = !on;
+  for (const id of ['fps', 'direct', 'surprise', 'watchOpen', 'autoCut', 'generate', 'open']) el(id).disabled = !on;
   updateFormats();
 }
 
@@ -251,7 +255,6 @@ function createStyles() {
     try {
       paintTile(tile, style);
     } catch (error) {
-      if (style !== 'Julia') throw error;
       button.disabled = true;
       button.title = error.message;
       button.setAttribute('aria-label', error.message);
@@ -348,14 +351,16 @@ function updateCamera() {
 }
 
 function refresh(force = false) {
-  if (!table || queue.running) return;
+  if (!table || queue.running || watch.running) return;
   const seconds = player.seconds;
   const next = frameAt(table, seconds);
   if (!force && next === index) return;
+  const missed = next - index;
   index = next;
   const started = performance.now();
   renderFrame(ctx, table, index, settings);
-  if (player.playing) adapt(performance.now() - started);
+  // The GPU works on after the call returns, so its slowness shows only as frames that never came.
+  if (player.playing && !force) adapt(Math.max(performance.now() - started, missed > 1 && missed < 10 ? 1000 / table.fps : 0));
   lane.draw(index);
   meter();
   updateCamera();
@@ -467,7 +472,7 @@ function chooseStyle(style) {
 el('direct').onclick = () => {
   if (!table) return;
   pause();
-  Object.assign(settings, direct(table, directSeed++ * 7919 + settings.seed));
+  Object.assign(settings, direct(table, directSeed++ * 7919 + settings.seed, settings.era));
   el('punch').checked = settings.punch;
   showPalette();
   repaintTiles();
@@ -475,10 +480,53 @@ el('direct').onclick = () => {
   status(`Directed ${settings.scenes.length} part${settings.scenes.length === 1 ? '' : 's'}. Press again for another cut.`);
 };
 
+// An era dresses the whole song in one press; Surprise me picks one, or keeps to the one chosen.
+function wear(name) {
+  if (!table) return;
+  pause();
+  const seed = Math.floor(Math.random() * 1e9), { palette, ...look } = dress(name, seed);
+  Object.assign(settings, direct(table, seed, name), look, { palette: [...palettes[palette]] });
+  el('punch').checked = settings.punch;
+  showPalette();
+  showDials();
+  repaintTiles();
+  edited();
+  status('');
+}
+let surprised = null;
+for (const name of Object.keys(eras)) {
+  const button = document.createElement('button');
+  button.dataset.era = button.textContent = name;
+  button.onclick = () => { surprised = null; wear(name); };
+  el('eras').append(button);
+}
+el('surprise').onclick = () => {
+  // A press on an era is a choice; one that Surprise me made itself isn't, so it moves on.
+  const others = Object.keys(eras).filter(name => name !== settings.era);
+  const chosen = settings.era && settings.era !== surprised;
+  const name = chosen ? settings.era : others[Math.floor(Math.random() * others.length)];
+  if (!chosen) surprised = name;
+  wear(name);
+};
+function showDials() {
+  for (const id of ['reaction', 'chaos', 'glow']) {
+    el(id).value = Math.round(settings[id] * 100);
+    el(id + 'Value').textContent = el(id).value + '%';
+    updateSlider(el(id));
+  }
+  el('finish').value = settings.finish;
+  for (const button of el('eras').children) button.setAttribute('aria-pressed', button.dataset.era === settings.era);
+}
+for (const id of ['chaos', 'glow']) {
+  el(id).oninput = () => { settings[id] = el(id).value / 100; showDials(); changed(); refresh(true); };
+}
+for (const name of Object.keys(finishes)) el('finish').add(new Option(name));
+el('finish').onchange = () => { settings.finish = el('finish').value; changed(); refresh(true); };
+
 el('autoCut').onclick = () => {
   if (!table) return;
   pause();
-  Object.assign(settings, autoCut(table, directSeed++ * 7919 + settings.seed));
+  Object.assign(settings, autoCut(table, directSeed++ * 7919 + settings.seed, settings.era));
   repaintTiles();
   edited();
   status(`Cut ${settings.scenes.length - 1} times on the beat. Press again for another take.`);
@@ -486,7 +534,7 @@ el('autoCut').onclick = () => {
 
 // Undo keeps whole edits, not keystrokes: changes less than 0.7 s apart (a slider drag,
 // typing a title) go back together. The image itself is not part of it.
-const remembered = ['title', 'artist', 'view', 'keys', 'background', 'scenes', 'palette', 'punch', 'reaction', 'blur', 'dim', 'motion'];
+const remembered = ['title', 'artist', 'view', 'keys', 'background', 'scenes', 'palette', 'punch', 'reaction', 'blur', 'dim', 'motion', 'seed', 'era', 'finish', 'glow', 'chaos'];
 let past = [], future = [], present = null, lastEdit = 0, lastControl;
 const snapshot = () => JSON.stringify({
   ...Object.fromEntries(remembered.map(k => [k, settings[k]])), lyricText: el('lyrics').value
@@ -530,7 +578,7 @@ function travel(from, to) {
   el('title').value = settings.title;
   el('artist').value = settings.artist;
   el('punch').checked = settings.punch;
-  el('reaction').value = Math.round(settings.reaction * 100);
+  showDials();
   showLyrics();
   showArt();
   showPalette();
@@ -773,8 +821,6 @@ function showArt() {
     el(name).value = name === 'blur' ? settings.blur : Math.round(settings[name] * 100);
     updateSlider(el(name));
   }
-  el('reactionValue').textContent = el('reaction').value + '%';
-  updateSlider(el('reaction'));
 }
 el('image').onclick = () => el('artFile').click();
 el('artFile').onchange = async () => {
@@ -872,6 +918,11 @@ const queue = exportQueue({
 });
 el('export').onclick = () => queue.open();
 el('queue').onclose = () => refresh(true);
+const watch = watcher({
+  context, player, song: () => table, opened: pause,
+  closed: () => { player.seek(index / table.fps); refresh(true); el('watchOpen').focus({ preventScroll: true }); }
+});
+el('watchOpen').onclick = () => { if (table && !queue.running) watch.open(); };
 previewFormat(format);
 
 document.body.dataset.tab = 'style';
