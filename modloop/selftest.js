@@ -92,6 +92,9 @@ export async function run({ perform, $, state }) {
     const master = clicks.length ? clicks[0] : NaN;
     a.dev = a.dev.map(d => d - master); b.dev = b.dev.map(d => d - master);
     const worst = d => d.length ? Math.max(...d.map(Math.abs)) : NaN;
+    // Each part's channel (its effects and strip) adds a small delay of its own, the same for every
+    // hit. A late but steady loop is that delay; a spread is a loop off the grid.
+    const devs = a.dev.concat(b.dev), steady = Math.max(...devs) - Math.min(...devs) <= 2 && worst(devs) <= 8;
     log('rate', sr, 'bpm', last.bpm, 'frames per beat', spb, 'onsets', onsets.length);
     log('count-in clicks:', clicks.length, 'at', clicks.join(' '), 'frames from the beat (the master\'s delay, taken off below)');
     log('take looped:', a.on, 'beats,', a.off, 'off-beats in 2 bars; offset from the grid', a.dev.join(' '), '| worst', worst(a.dev), 'frames');
@@ -99,7 +102,7 @@ export async function run({ perform, $, state }) {
     // Export without the share sheet: the files the WAV button would hand over.
     const x = await loop({ action: 'export', name: 'selftest' });
     log('export files:', (x.files || []).join(', '));
-    const pass = clicks.length === 4 && clicks.every(c => c === master) && a.on === 8 && a.off === 0 && b.on === b.off && b.on >= 4 * (last.bar - dubbed.bar - 1) && worst(a.dev.concat(b.dev)) <= 2;
+    const pass = clicks.length === 4 && clicks.every(c => c === master) && a.on === 8 && a.off === 0 && b.on === b.off && b.on >= 4 * (last.bar - dubbed.bar - 1) && steady;
     await perform('stop');
     // The demo: four parts, playing without a microphone.
     $('reset').click();

@@ -249,7 +249,9 @@ dialog label input[type=range] {width:55%}
 
 /* The app (native.js): the unlock, Ableton Link's row */
 .track.locked .ring {opacity:.42}
-.track.locked .face span::after {content:" · unlock"}
+/* "Record · unlock" ran over the ring's edge, and Record is not what the tap does. */
+.track.locked .plus + span {font-size:0}
+.track.locked .plus + span::after {content:"Unlock"; font-size:.7rem}
 #linkOpen {width:100%; justify-content:space-between}
 #linkOpen b {color:var(--dim); font-weight:600}
 #unlockRow button {width:100%}
