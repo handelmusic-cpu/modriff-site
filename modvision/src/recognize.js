@@ -3,12 +3,12 @@
 async function recognize() {
   try {
     const { pipeline, env } = await import(
-      './vendor/transformers.min.js'
+      '../vendor/transformers.min.js?v=0e360f52'
     );
     env.allowLocalModels = true;
     env.allowRemoteModels = false;
-    env.localModelPath = new URL('./', self.location.href).href;
-    env.backends.onnx.wasm.wasmPaths = new URL('./vendor/', self.location.href).href;
+    env.localModelPath = new URL('../', self.location.href).href;
+    env.backends.onnx.wasm.wasmPaths = new URL('../vendor/', self.location.href).href;
     env.backends.onnx.wasm.numThreads = 1;
     const model = await pipeline(
       'automatic-speech-recognition',

@@ -105,7 +105,7 @@ async function run(config, host, pagePath) {
     await browser.close();
   }
 
-  // Every public page carries the script, and the strict-CSP page (mõdVision) lets the beacon in.
+  // Every public page carries the script, and the strict-CSP page (mõdVïd) lets the beacon in.
   {
     for (const p of ['/support.html', '/privacy.html', '/terms.html', '/piano/', '/viz/', '/modharp/', '/modsinth/', '/modsampler/', '/modvision/', '/score/', '/modloop/']) {
       const { browser, seen } = await run(on, 'modriff.com', p);

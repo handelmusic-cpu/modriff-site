@@ -68,7 +68,7 @@ modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from s
                 the mic or the page, load files, chop, a pattern sequencer with songs, effects, WAV
                 and project files. Hand-written here. Tests: node --test modsampler/test/*.test.mjs,
                 and modsampler/test/browser.cjs (see its header). Design: docs/superpowers/specs/.
-modvision/      mõdVision music video studio. Static files from audio-visualizer with
+modvision/      mõdVïd (formerly mõdVision) music video studio. /modvid/ forwards here. Static files from audio-visualizer with
                 local lyric recognition. See modvision/README.md before syncing.
 modfxy/         mõdFXY: mõdRïff's X/Y effects pad for your own songs and the microphone. Direct-link
                 preview, kept off the home page and sitemap. Hand-written here, except engine/
