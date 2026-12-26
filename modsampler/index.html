@@ -86,6 +86,7 @@
       <button data-view="mix" aria-pressed="false"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
     </nav>
     <div class="tools">
+      <button id="unlockBtn" class="small primary" hidden>Unlock</button>
       <button id="helpBtn" aria-label="How to play" title="How to play"><svg><use href="#i-help"/></svg></button>
     </div>
   </header>
@@ -183,15 +184,17 @@
       <div class="actions wrapline">
         <button id="saveProj"><svg><use href="#i-file"/></svg>Save project</button>
         <button id="openProj"><svg><use href="#i-open"/></svg>Open project</button>
+        <button id="shareProj" hidden><svg><use href="#i-save"/></svg>Share project</button>
         <button id="newProj" class="danger">New project</button>
         <input id="projIn" type="file" accept=".modsampler" hidden>
       </div>
-      <p class="note">Your project saves itself in this browser as you work. A project file carries it, recordings included, to another browser or device.</p>
+      <p class="note" id="keepNote">Your project saves itself in this browser as you work. A project file carries it, recordings included, to another browser or device.</p>
     </div>
     <div class="panel">
       <h2>MIDI</h2>
       <button id="midiBtn">Connect MIDI</button>
       <p class="note" id="midiStatus">Channel 10 notes 36 to 51 play pads 1 to 16. Other notes play the keyboard.</p>
+      <div class="row" id="linkRow" hidden><button id="linkBtn">Ableton Link</button><span id="linkState" class="info">Disabled</span></div>
     </div>
   </section>
 
@@ -225,6 +228,19 @@
   <p class="note">Tap a sound to put it on the selected pad.</p>
 </dialog>
 
+<dialog id="unlockDlg" aria-labelledby="unlockTitle">
+  <div class="heading"><h2 id="unlockTitle">Unlock mõdSämpler</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p id="unlockWhy" class="note"></p>
+  <p>One purchase, yours on every iPhone, iPad and Mac signed in to the same Apple account:</p>
+  <ul>
+    <li>Bank B: sixteen more pads, and chopping loops onto them</li>
+    <li>Recordings kept with the project</li>
+    <li>Projects saved to Files and shared by AirDrop, and WAVs of a pad, a pattern or the song</li>
+  </ul>
+  <p class="note">It also opens the Sampler Engine in mõdRïff on the same Apple account.</p>
+  <div class="actions"><button id="unlockRestore">Restore purchase</button><button id="unlockBuy" class="primary"><span>Unlock</span></button></div>
+</dialog>
+
 <dialog id="askDlg" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>
   <p id="askText"></p>
@@ -238,7 +254,7 @@
   <p><strong>Chop.</strong> Cut a loop or a phrase at its hits, or into equal slices. The slices land on the other bank, the tempo can follow the loop, and the pattern can rebuild it, so it plays at any tempo you set.</p>
   <p><strong>Sequence.</strong> Tap steps on or off. Turn on Rec and play the pads or keys while the pattern runs, and they are written in, pitch included. Chain patterns into a song.</p>
   <p><strong>Shape.</strong> Each pad has pitch, level, pan, attack, release, a filter, delay and reverb, and plays once or for as long as you hold it. The Mix view has the master delay, reverb and compressor.</p>
-  <p><strong>Keep it.</strong> Work saves itself in this browser. Save WAV for a pad, the pattern or the song, or save a project file to carry everything, recordings too.</p>
+  <p><strong>Keep it.</strong> <span id="keepHelp">Work saves itself in this browser.</span> Save WAV for a pad, the pattern or the song, or save a project file to carry everything, recordings too.</p>
   <p class="note">The starter sounds are the free recordings mõdRïff uses, released to the public domain (CC0) by the Versilian Community Sample Library, VSCO-2 Community Edition, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you.</p>
   <p class="note"><a href="../">More mõd apps</a> · <a href="../play/">mõdRïff</a> · <a href="../privacy.html">Privacy</a>. Nothing leaves your device: no accounts, no tracking.</p>
 </dialog>
