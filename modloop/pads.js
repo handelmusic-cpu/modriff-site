@@ -42,10 +42,14 @@ function draw(canvas, color, track, muted) {
   if (track.peaks) {
     const scale = 1 / Math.max(.08, ...track.peaks);
     ctx.beginPath();
-    for (const value of track.peaks) {
+    // 96 marks round the ring, whatever the loop keeps: more run together.
+    const each = track.peaks.length / 96;
+    for (let i = 0; i < 96; i++) {
+      let value = 0;
+      for (let k = Math.floor(i * each); k < (i + 1) * each; k++) value = Math.max(value, track.peaks[k]);
       ctx.moveTo(76, 0);
       ctx.lineTo(74 - 20 * Math.sqrt(value * scale), 0);
-      ctx.rotate(tau / track.peaks.length);
+      ctx.rotate(tau / 96);
     }
     ctx.globalAlpha = muted ? .45 : .9;
     ctx.lineWidth = 2.5;
@@ -67,6 +71,7 @@ export function buildPads(perform, edit, mix) {
   const pads = instruments.map((name, i) => {
     const panel = document.createElement('article');
     const row = document.createElement('div');
+    const lane = document.createElement('div');
     const title = '<button class="title"><small>0' + (i + 1) + '</small><span></span></button>';
     const buttons = '<button class="mute"><svg><use href="#i-speaker"/></svg><span>Mute</span></button>' +
       '<button class="solo">Solo</button><button class="stop"><svg><use href="#i-stop"/></svg></button>';
@@ -80,10 +85,14 @@ export function buildPads(perform, edit, mix) {
     row.innerHTML = title + '<input type="range" min="0" max="100" value="80"><output>80%</output>' + buttons;
     row.querySelector('.mute svg').remove();
     byId('mix').append(row);
-    const pad = { name, mute: false, solo: false, level: .8, panel, row };
-    const ring = panel.querySelector('.ring');
-    ring.onclick = () => perform('pad', i);
-    for (const el of [panel, row]) {
+    lane.className = 'lane';
+    lane.innerHTML = title + '<button class="bed"><canvas></canvas><span></span></button>' + buttons;
+    lane.querySelector('.title').append(document.createElement('small'));
+    byId('lanes').append(lane);
+    const pad = { name, mute: false, solo: false, level: .8, color: colors[i], panel, row, lane };
+    const ring = panel.querySelector('.ring'), bed = lane.querySelector('.bed');
+    ring.onclick = bed.onclick = () => perform('pad', i);
+    for (const el of [panel, row, lane]) {
       el.style.setProperty('--c', colors[i]);
       el.querySelector('.title').onclick = () => edit(i);
       el.querySelector('.stop').onclick = () => perform('stopPad', i);
@@ -100,10 +109,14 @@ export function buildPads(perform, edit, mix) {
       row.querySelector('output').textContent = range.value + '%';
       mix(i);
     };
+    pad.set = ({ mute, solo, level }) => {
+      Object.assign(pad, { mute:!!mute, solo:!!solo, level });
+      range.value = Math.round(level * 100);
+      row.querySelector('output').textContent = range.value + '%';
+    };
     pad.reset = () => {
-      Object.assign(pad, { mute:false, solo:false, level:.8, name });
-      range.value = 80;
-      row.querySelector('output').textContent = '80%';
+      pad.name = name;
+      pad.set({ level:.8 });
     };
     pad.paint = (track, solo, bar) => {
       const { state, fraction, bars, wait } = track;
@@ -115,7 +128,7 @@ export function buildPads(perform, edit, mix) {
       const key = [state, readout, silent, pad.mute, pad.solo, pad.name].join('|');
       const changed = key !== pad.last;
       if (changed) {
-        for (const el of [panel, row]) {
+        for (const el of [panel, row, lane]) {
           el.querySelector('.title span').textContent = pad.name;
           el.querySelector('.title').setAttribute('aria-label', 'Edit ' + pad.name);
           for (const prop of ['mute','solo','stop']) {
@@ -126,12 +139,21 @@ export function buildPads(perform, edit, mix) {
           }
         }
         range.setAttribute('aria-label', pad.name + ' level');
-        panel.classList.toggle('silent', silent);
-        panel.classList.toggle('live', track.active);
-        panel.classList.toggle('recording', taking);
-        panel.dataset.state = state;
-        ring.setAttribute('aria-label', actions[state] + ' ' + pad.name);
-        ring.title = actions[state] + ' ' + pad.name + ' (' + (i + 1) + ')';
+        for (const el of [panel, lane]) {
+          el.classList.toggle('silent', silent);
+          el.classList.toggle('live', track.active);
+          el.classList.toggle('recording', taking);
+          el.dataset.state = state;
+        }
+        for (const el of [ring, bed]) {
+          el.setAttribute('aria-label', actions[state] + ' ' + pad.name);
+          el.title = actions[state] + ' ' + pad.name + ' (' + (i + 1) + ')';
+        }
+        lane.querySelector('.title small:last-child').textContent = silent && track.active && !taking ? 'Muted'
+          : state === 'empty' ? 'Empty' : ['playing', 'stopped'].includes(state) ? readout : captions[state];
+        bed.querySelector('span').textContent = state === 'empty' ? '+ Record' : state === 'armed'
+          ? (track.hasClip ? 'Layer in ' : 'Starts in ') + readout : state === 'queued' ? 'Starts on the bar'
+          : state === 'stopping' ? 'Stops on the bar' : '';
         const center = panel.querySelector('.face strong');
         center.classList.toggle('plus', state === 'empty');
         center.textContent = readout;

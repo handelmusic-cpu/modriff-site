@@ -1,6 +1,8 @@
 // The OS pairs the pedal. Learn only channel note/CC messages from
 // already connected MIDI inputs, never system-exclusive data.
-export function setupPedals(perform, pads) {
+// `allowed()` gates Connect (the app's unlock); `bluetooth` opens the system's
+// Bluetooth MIDI pairing, where there is one (the app).
+export function setupPedals(perform, pads, allowed = () => true, bluetooth = null) {
   const $ = id => document.getElementById(id);
   const status = text => $('midiStatus').textContent = text;
   if (!navigator.requestMIDIAccess) {
@@ -46,6 +48,7 @@ export function setupPedals(perform, pads) {
     }
   }
   $('connect').onclick = async () => {
+    if (!allowed()) return;
     try {
       const access = await navigator.requestMIDIAccess({ sysex:false });
       const bind = () => {
@@ -54,12 +57,14 @@ export function setupPedals(perform, pads) {
         $('learnRow').hidden = !access.inputs.size;
         if (access.inputs.size) describe();
         else status('Waiting for a MIDI input. Pair or connect a controller to this device.');
+        $('pair').hidden = !bluetooth;
       };
       $('connect').hidden = true;
       access.onstatechange = bind;
       bind();
     } catch { status('MIDI access was unavailable. Check permissions and reconnect.'); }
   };
+  if (bluetooth) $('pair').onclick = bluetooth;
   $('assignment').onchange = describe;
   $('learn').onclick = () => {
     if (learning) return describe();
