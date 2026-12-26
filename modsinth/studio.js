@@ -216,7 +216,10 @@
   // Must run inside a user gesture: it makes the AudioContext.
   function start() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return starting; }
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // iOS: past the silent switch
+    // In a browser: 'playback', which sounds with the silent switch on. In the app that would stop the music another
+    // app is playing (WebKit's playback session never mixes), and the app's own engine, which plays every synth but
+    // Mega, has a session that mixes and ignores the switch. So the page's session is 'ambient' there: it mixes too.
+    try { if (navigator.audioSession) navigator.audioSession.type = window.__modApp ? 'ambient' : 'playback'; } catch (e) {}
     status('Waking the synths…');
     var AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC({ latencyHint: 'interactive' });
@@ -289,6 +292,16 @@
 
   /* ── Sounds ─────────────────────────────────────────────────────────── */
 
+  // In the app Mega is the one voice the page plays, and a page that lets other apps' music play obeys the silent
+  // switch. Said once a visit, or a silent phone looks like a broken sound.
+  var megaTold = false;
+  function megaHint() {
+    if (!window.__modApp || window.__modMacApp || megaTold) return;
+    megaTold = true;
+    var text = 'If you hear nothing, turn silent mode off: Mega sounds follow it.';
+    status(text); setTimeout(function () { if ($('status') && $('status').textContent === text) status(''); }, 5000);
+  }
+
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
     govHush();
@@ -300,7 +313,7 @@
       makeEngine(tr);
       if (ctx) wire(tr).then(refreshAll);
     }
-    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); }
+    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); megaHint(); }
     else if (spec.kind === 'user') {
       var u = user[spec.i]; tr.name = u.name;
       if (u.kind === 'mega') { tr.mega = JSON.parse(JSON.stringify(u.mega)); tr.eng.load(tr.mega); (u.macros || []).forEach(function (v, i) { if (i) tr.eng.setMacro(i, v); }); }
