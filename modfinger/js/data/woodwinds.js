@@ -12,6 +12,7 @@
    (Lisa Hoyt) up to D5. Chalumeau clarinet, sax low B-flat/A and a few others were filled
    in by the builder where the transcription was incomplete (marked "builder").
    Re-checked against the same charts on 2026-12-25 (every row of the Basic charts).
+   Checked against a 13-page school band chart PDF on 2026-12-26 (test/bandchart.test.js holds it).
    Every row needs a player's check: verifiedBy stays empty until then. */
 (function (root) {
   var MF = root.MF || (root.MF = {});
@@ -68,7 +69,7 @@
     'G4': ['T 1 2 3 Eb'],
     'G#4': ['T 1 2 3 G# Eb'],
     'A4': ['T 1 2 Eb'],
-    'A#4': ['Bb 1 Eb | Thumb B♭', 'T 1 4 Eb | One-and-one B♭', 'T 1 Bbs Eb | Side-lever B♭'],
+    'A#4': ['T 1 4 Eb | One-and-one B♭', 'Bb 1 Eb | Thumb B♭', 'T 1 Bbs Eb | Side-lever B♭'],
     'B4': ['T 1 Eb'],
     'C5': ['1 Eb'],
     'C#5': ['Eb'],
@@ -80,7 +81,7 @@
     'G5': ['T 1 2 3 Eb'],
     'G#5': ['T 1 2 3 G# Eb'],
     'A5': ['T 1 2 Eb'],
-    'A#5': ['Bb 1 Eb | Thumb B♭', 'T 1 4 Eb | One-and-one B♭', 'T 1 Bbs Eb | Side-lever B♭'],
+    'A#5': ['T 1 4 Eb | One-and-one B♭', 'Bb 1 Eb | Thumb B♭', 'T 1 Bbs Eb | Side-lever B♭'],
     'B5': ['T 1 Eb'],
     'C6': ['1 Eb'],
     'C#6': ['Eb'],                       // check: WFG Basic shows only E♭ closed
@@ -99,10 +100,10 @@
 
   // ---- B♭ / E♭ / bass clarinet (Boehm) --------------------------------------------
   var CLARINET = {
-    'D#3': ['T 1 2 3 LE 4 5 6 LowEb | Low E♭ key (bass clarinet)'],   // builder
-    'E3': ['T 1 2 3 LE 4 5 6', 'T 1 2 3 4 5 6 RE | Right pinky E'],    // builder: RH added
+    'D#3': ['T 1 2 3 LE 4 5 6 LowEb | Low E♭ key (bass clarinet)'],
+    'E3': ['T 1 2 3 LE 4 5 6', 'T 1 2 3 4 5 6 RE | Right pinky E', 'T 1 2 3 LE 4 5 6 RF | Left pinky E with right pinky F'],
     'F3': ['T 1 2 3 4 5 6 RF', 'T 1 2 3 LF 4 5 6 | Left pinky F'],
-    'F#3': ['T 1 2 3 LFs 4 5 6', 'T 1 2 3 4 5 6 RFs | Right pinky F♯'],
+    'F#3': ['T 1 2 3 LFs 4 5 6', 'T 1 2 3 4 5 6 RFs | Right pinky F♯', 'T 1 2 3 LFs 4 5 6 RF | Left pinky F♯ with right pinky F'],
     'G3': ['T 1 2 3 4 5 6'],
     'G#3': ['T 1 2 3 4 5 6 RAb', 'T 1 2 3 LAb 4 5 6 | Left pinky A♭ (some clarinets)'],
     'A3': ['T 1 2 3 4 5'],
@@ -111,7 +112,7 @@
     'C4': ['T 1 2 3'],
     'C#4': ['T 1 2 3 LCs'],
     'D4': ['T 1 2'],
-    'D#4': ['T 1 2 S4', 'T 1 Ebs | Sliver E♭ (chromatic)'],
+    'D#4': ['T 1 2 S4', 'T 1 2 Ebs | Sliver E♭ (chromatic)', 'T 1 4 | One-and-one E♭'],
     'E4': ['T 1'],
     'F4': ['T'],
     'F#4': ['1', 'T S3 S4 | Chromatic F♯ (with F4)'],
@@ -119,9 +120,9 @@
     'G#4': ['Ab', 'T Ab S3 S4 | With F♯4'],
     'A4': ['A', 'A 5 6 RF | Fuller sound'],
     'A#4': ['R A', 'R A 3 6 RF | In tune, fuller'],
-    'B4': ['R T 1 2 3 LE 4 5 6', 'R T 1 2 3 4 5 6 RE | Right pinky B'],
+    'B4': ['R T 1 2 3 LE 4 5 6', 'R T 1 2 3 4 5 6 RE | Right pinky B', 'R T 1 2 3 LE 4 5 6 RF | Left pinky B with right pinky C'],
     'C5': ['R T 1 2 3 4 5 6 RF', 'R T 1 2 3 LF 4 5 6 | Left pinky C'],
-    'C#5': ['R T 1 2 3 LFs 4 5 6', 'R T 1 2 3 4 5 6 RFs | Right pinky C♯'],
+    'C#5': ['R T 1 2 3 LFs 4 5 6', 'R T 1 2 3 4 5 6 RFs | Right pinky C♯', 'R T 1 2 3 LFs 4 5 6 RF | Left pinky C♯ with right pinky C'],
     'D5': ['R T 1 2 3 4 5 6'],
     'D#5': ['R T 1 2 3 4 5 6 RAb', 'R T 1 2 3 LAb 4 5 6 | Left pinky E♭ (some clarinets)'],
     'E5': ['R T 1 2 3 4 5'],
@@ -130,7 +131,7 @@
     'G5': ['R T 1 2 3'],
     'G#5': ['R T 1 2 3 LCs', 'R T 1 2 4 5 | With right-hand fingers'],
     'A5': ['R T 1 2'],
-    'A#5': ['R T 1 2 S4', 'R T 1 2 Ebs | Sliver B♭ (chromatic)'],
+    'A#5': ['R T 1 2 S4', 'R T 1 2 Ebs | Sliver B♭ (chromatic)', 'R T 1 4 | One-and-one B♭'],
     'B5': ['R T 1'],
     'C6': ['R T', 'R T 4 5 6 | Large skips, soft'],
     'C#6': ['R T 2 3 4 5', 'R T S3 S4 | Trill with C6'],
@@ -162,7 +163,7 @@
     'G4': ['1 2 3'],
     'G#4': ['1 2 3 G#'],
     'A4': ['1 2'],
-    'A#4': ['1 Bis | Bis B♭', '1 4 | One-and-one B♭', '1 2 Sb | Side B♭'],   // WFG lists side B♭ first
+    'A#4': ['1 2 Sb | Side B♭', '1 4 | One-and-one B♭', '1 Bis | Bis B♭'],
     'B4': ['1'],
     'C5': ['2', '1 Se | Side C (chromatic)'],
     'C#5': [' | All keys open', 'O 3 4 5 6 | In tune, leading to D'],
@@ -174,7 +175,7 @@
     'G5': ['O 1 2 3'],
     'G#5': ['O 1 2 3 G#'],
     'A5': ['O 1 2'],
-    'A#5': ['O 1 Bis | Bis B♭', 'O 1 4 | One-and-one B♭', 'O 1 2 Sb | Side B♭'],
+    'A#5': ['O 1 2 Sb | Side B♭', 'O 1 4 | One-and-one B♭', 'O 1 Bis | Bis B♭'],
     'B5': ['O 1'],
     'C6': ['O 2', 'O 1 Se | Side C (chromatic)'],
     'C#6': ['O', 'O 4 5 6 | Steadier tone'],
@@ -194,7 +195,7 @@
     'D4': ['1 2 3 4 5 6'],
     'D#4': ['1 2 3 4 5 6 REb', '1 2 3 LEb 4 5 6 | Left E♭ (with C or C♯)'],
     'E4': ['1 2 3 4 5'],
-    'F4': ['1 2 3 4 5 FR | Regular F', '1 2 3 4 6 | Forked F', '1 2 3 LF 4 5 | Left F'],
+    'F4': ['1 2 3 4 5 FR | Regular F', '1 2 3 4 6 | Forked F', '1 2 3 4 6 REb | Forked F with E♭ key', '1 2 3 LF 4 5 | Left F'],
     'F#4': ['1 2 3 4'],
     'G4': ['1 2 3'],
     'G#4': ['1 2 3 G#', '1 2 3 SG# | Side G♯ (trill)'],
@@ -206,7 +207,7 @@
     'D5': ['H 2 3 4 5 6'],
     'D#5': ['H 2 3 4 5 6 REb'],
     'E5': ['O1 1 2 3 4 5'],
-    'F5': ['O1 1 2 3 4 5 FR | Regular F', 'O1 1 2 3 4 6 | Forked F', 'O1 1 2 3 LF 4 5 | Left F'],
+    'F5': ['O1 1 2 3 4 5 FR | Regular F', 'O1 1 2 3 4 6 | Forked F', 'O1 1 2 3 4 6 REb | Forked F with E♭ key', 'O1 1 2 3 LF 4 5 | Left F'],
     'F#5': ['O1 1 2 3 4'],
     'G5': ['O1 1 2 3'],
     'G#5': ['O1 1 2 3 G#', 'O1 1 2 3 SG# | Side G♯ (trill)'],

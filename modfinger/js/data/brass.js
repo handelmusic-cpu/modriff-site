@@ -15,7 +15,7 @@
    (F♯3 … E6). Horn alternates add the B♭ side of a double horn (thumb valve "T").
 
    Trombone positions are a literal table (concert pitch), checked against the partials
-   B♭2 F3 B♭3 D4 F4 (A♭4) B♭4 C5 D5 F5. Bass trombone with an F trigger uses T1…T6
+   B♭2 F3 B♭3 D4 F4 (A♭4) B♭4 C5 D5 F5 and a 13-page school band chart PDF (2026-12-26). Bass trombone with an F trigger uses T1…T6
    for the F side. */
 (function (root) {
   var MF = root.MF || (root.MF = {});
@@ -90,7 +90,7 @@
       var list = valveSet(m, primary, extra, opts.fourValve, opts.comp);
       if (opts.hornBb) {
         var bb = valveFor(m, HORN_BB, 6, HORN_FLAT);
-        if (bb != null && note.midi >= T.parse('C4').midi) {
+        if (bb != null && note.midi >= T.parse('F3').midi) {
           list.push({ kind: 'valves', valves: bb, thumb: true, label: 'B♭ side of a double horn (thumb valve)' });
         }
       }
@@ -143,7 +143,7 @@
   var TROMBONE = {
     'E2': ['7'], 'F2': ['6'], 'F#2': ['5'], 'G2': ['4'], 'G#2': ['3'], 'A2': ['2'], 'A#2': ['1'],
     'B2': ['7'], 'C3': ['6'], 'C#3': ['5'], 'D3': ['4'], 'D#3': ['3'], 'E3': ['2'], 'F3': ['1', '6'],
-    'F#3': ['5'], 'G3': ['4'], 'G#3': ['3'], 'A3': ['2'], 'A#3': ['1', '5'], 'B3': ['4'],
+    'F#3': ['5'], 'G3': ['4'], 'G#3': ['3'], 'A3': ['2', '6'], 'A#3': ['1', '5'], 'B3': ['4'],
     'C4': ['3', '6'], 'C#4': ['2', '5'], 'D4': ['1', '4'], 'D#4': ['3'], 'E4': ['2', '5'], 'F4': ['1', '4'],
     'F#4': ['3', '5'], 'G4': ['2', '4'], 'G#4': ['3'], 'A4': ['2'], 'A#4': ['1'], 'B4': ['2', '4'],
     'C5': ['1', '3'], 'C#5': ['2'], 'D5': ['1', '4'], 'D#5': ['3'], 'E5': ['2'], 'F5': ['1']
