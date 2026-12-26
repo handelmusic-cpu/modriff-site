@@ -85,6 +85,7 @@ async function run(config, host, pagePath) {
   {
     const { browser, page } = await run({ cfToken: '', kitNews: '111', kitTeachers: '' }, 'modriff.com', '/');
     const r = await page.evaluate(() => ({ who: document.querySelector('[data-signup-who]').hidden, box: document.getElementById('news').hidden }));
+    check(await page.evaluate(() => document.getElementById('news-shop').hidden), 'form set: the shop sign-up link steps aside');
     check(!r.box && r.who, 'one form only: the sign-up shows without the teacher choice', JSON.stringify(r));
     await browser.close();
   }
@@ -94,6 +95,7 @@ async function run(config, host, pagePath) {
     const { browser, page, seen } = await run(null, 'modriff.com', '/');
     const tok = await page.evaluate(() => { const s = document.querySelector('script[data-cf-beacon]'); return s && JSON.parse(s.getAttribute('data-cf-beacon')).token; });
     check(seen.cf.length === 1 && /^[0-9a-f]{32}$/.test(tok || ''), 'as committed: modriff.com is counted with the real token', tok);
+    check(await page.evaluate(() => !document.getElementById('news-shop').hidden), 'as committed: the shop sign-up link shows instead');
     check(await page.evaluate(() => document.getElementById('news').hidden), 'as committed: the sign-up stays hidden until a Kit form is set');
     await browser.close();
   }

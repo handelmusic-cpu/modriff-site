@@ -150,6 +150,12 @@ th { color: var(--dim); font-weight: 600; }
 .demo video { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #000; }
 .top nav a[aria-current="page"] { color: var(--text); }
 
+/* The film on the home page: portrait video beside its caption, stacked on a phone. */
+.film { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px 56px; align-items: center; justify-content: center; max-width: 860px; padding-top: 32px; }
+.film video { width: 100%; height: auto; border-radius: 22px; border: 1px solid var(--line); background: #000; }
+@media (max-width: 680px) { .film { grid-template-columns: minmax(0, 300px); text-align: center; } .film .lede { margin-bottom: 0; } }
+.badges.start { justify-content: flex-start; }
+
 /* The email sign-up (index.html#news). Hidden until assets/site.js has a Kit form to post to. */
 .signup { padding: 48px 16px 8px; }
 .signup form { display: grid; gap: 16px; max-width: 520px; }

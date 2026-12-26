@@ -38,6 +38,8 @@ var MODRIFF_SITE = {
       if (!C.kitNews) return;
       var box = f.closest('[data-signup-box]') || f;
       box.hidden = false;
+      var shop = document.querySelector('[data-signup-fallback]');
+      if (shop) shop.hidden = true;
       function target() {
         var t = f.querySelector('input[name=signup-who]:checked');
         var id = t && t.value === 'teacher' && C.kitTeachers ? C.kitTeachers : C.kitNews;
