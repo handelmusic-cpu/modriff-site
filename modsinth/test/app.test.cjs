@@ -19,7 +19,9 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   const on = {
     'ModEngine.start': () => ({ sampleRate: 48000 }),
     'ModEngine.ensurePart': () => ({}),
-    'ModEngine.post': (o) => { N.msgs.push(...o.msgs); return { queued: o.msgs.length }; },
+    'ModEngine.patternSet': (o) => { N.pattern = o; return {}; },
+    'ModEngine.patternBack': () => N.back ? { step: N.back, atMs: Date.now() + 200 } : {},
+    'ModEngine.post': (o) => { if (o.mark) N.mark = o.mark; N.msgs.push(...o.msgs); return { queued: o.msgs.length }; },
     'ModEngine.meters': () => ({ rms: [] }),
     'ModEngine.shareFile': (o) => { N.shared.push(o); return {}; },
     'ModEngine.captureStart': () => { N.capturing = true; return { sampleRate: 48000 }; },
@@ -202,6 +204,26 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   // ── Another app's music keeps playing: the page never takes a session that stops it.
   page = await open(false); await page.keyboard.press('KeyA'); await page.waitForTimeout(300);
   ok(await N(page, () => navigator.audioSession.type) === 'ambient', "the page's sound mixes with other apps' music");
+  await page.context().close();
+
+  // ── Leaving with a sequence playing: the app has the pattern and the place, and hands the place back.
+  page = await open(false);
+  await N(page, () => { const t = window.modSinth.cur(); t.pat.len = 16; t.pat.notes = [[0, 60, 2, 0.9], [6, 67, 1, 0.8]]; t.pat.moves = { 1: Object.assign(new Array(16).fill(null), { 4: 0.5 }) }; });
+  await page.click('#play'); await page.waitForTimeout(900);
+  const r1 = await N(page, () => ({ p: window.__native.pattern, m: window.__native.mark, now: Date.now(), step: window.modSinth.seq.step }));
+  ok(r1.p.on && r1.p.tracks.length === 1 && r1.p.tracks[0].notes.length === 2 && r1.p.tracks[0].moves[1][4] === 0.5, 'playing: the app holds the pattern');
+  ok(r1.m && r1.m.step > 2 && r1.m.step <= r1.step && Math.abs(r1.m.atMs - r1.now) < 400, 'and how far the page has got (step ' + (r1.m || {}).step + ')');
+  const hide = (h) => page.evaluate(h => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  await hide(true); const s0 = await N(page, () => window.modSinth.seq.step); await page.waitForTimeout(400);
+  ok(await N(page, () => window.modSinth.seq.step) === s0, 'left: the page schedules nothing');
+  await N(page, () => { window.__native.back = 1003; }); await hide(false); await page.waitForTimeout(700);
+  const s1 = await N(page, () => window.modSinth.seq.step);
+  ok(s1 > 1003 && s1 < 1010, 'back: the page goes on from where the app got to (' + s1 + ')');
+  await N(page, () => { window.__native.back = 0; }); await hide(true); const s2 = await N(page, () => window.modSinth.seq.step); await hide(false); await page.waitForTimeout(400);
+  const s3 = await N(page, () => window.modSinth.seq.step);
+  ok(s3 > s2 && s3 < s2 + 8, 'back when nothing was carried on: it goes on from its own step');
+  await page.click('#play'); await page.waitForTimeout(50);
+  ok(await N(page, () => window.__native.pattern.on === false && !window.modSinth.seq.playing), 'Stop: leaving is quiet again');
   await page.context().close();
 
   // ── iPad and Mac sizes.

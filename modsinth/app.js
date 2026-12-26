@@ -27,7 +27,7 @@
     return P;
   }
   var ENG = plugin('ModEngine', ['start', 'ensurePart', 'post', 'meters', 'stats', 'captureStart', 'captureRead', 'captureStop',
-    'shareFile', 'fileAppend', 'shareFiles', 'fileDelete', 'linkState', 'linkSettings', 'linkTempo']);
+    'shareFile', 'fileAppend', 'shareFiles', 'fileDelete', 'patternSet', 'patternBack', 'linkState', 'linkSettings', 'linkTempo']);
   var BILL = plugin('ModBilling', ['status', 'purchase', 'restore']);
   var MIDI = plugin('ModMidi', ['start', 'list', 'send', 'openBluetooth']);
   var MS = window.MS;
@@ -73,11 +73,13 @@
     if (batch.length === 1) Promise.resolve().then(flush);
     else if (batch.length >= 128) flush();   // the host's queue holds 256; a burst is sent early rather than dropped
   }
+  var mark = null;   // how far the page's sequencer has got, sent with the notes it scheduled (below)
   function flush() {
-    if (!batch.length) return;
-    var msgs = batch; batch = [];
+    if (!batch.length && !mark) return;
+    var msgs = batch, o = { msgs: msgs }; batch = [];
+    if (mark) { o.mark = mark; mark = null; }
     NAT.posted += msgs.length;
-    ENG.post({ msgs: msgs }).then(function (r) { if (r && r.queued != null && r.queued < msgs.length) NAT.refused += msgs.length - r.queued; },
+    ENG.post(o).then(function (r) { if (r && r.queued != null && r.queued < msgs.length) NAT.refused += msgs.length - r.queued; },
       function () { NAT.failed += msgs.length; });
   }
   var FIELDS = ['i', 'n', 'note', 'vel', 'lane', 'bpm', 'beat', 'uni', 'poly', 'rows'];
@@ -194,6 +196,49 @@
     if (want && scoped !== want) { try { want.eng.node.connect(want.an); scoped = want; } catch (e) {} }
   }
   setInterval(scopeSync, 300);
+
+  /* ── The sequence plays on when the app is left ──────────────────────────
+     iOS freezes the page then, not the app's own engine. So while the sequencer plays, the app holds a copy of the
+     patterns and of how far the page has got (modSinthMark, from studio.js's pump), carries on from there when the app
+     is left or the phone locked (ModPatternLoop), and hands back on return. The Macs' page is never frozen, so not there.
+     Mega is the page's own sound and stops; a recording is read by the page, so it pauses with the app as before. */
+  var KEEP = 'modsinth-keep', keep = true, sentPattern = '';
+  try { keep = localStorage.getItem(KEEP) !== '0'; } catch (e) {}
+  if (!window.__modMacApp) ENG.patternSet({ on: false }).catch(function () {});   // a page loaded afresh owns nothing that still plays
+  function pattern() {
+    if (!keep || REC || window.__modMacApp) return null;
+    var list = app.tracks().filter(function (tr) { return tr.eng._nat && tr.eng._nat.live && app.audible(tr) && tr.pat.notes.length; });
+    return list.length ? { on: true, bpm: app.bpm(), swing: app.swing(), tracks: list.map(function (tr) {
+      return { part: tr.eng._nat.part, len: tr.pat.len, moves: tr.pat.moves || {},
+        notes: tr.pat.notes.map(function (n) { return [n[0], n[1], n[2], n[3] || 0.85]; }) };
+    }) } : null;
+  }
+  window.modSinthMark = function (step, t) {
+    var p = step < 0 ? null : pattern(), s = p ? JSON.stringify(p) : '';
+    if (s !== sentPattern) { sentPattern = s; ENG.patternSet(p || { on: false }).catch(function () { sentPattern = ''; }); }
+    if (!p) return;
+    mark = { step: step, atMs: Date.now() + (t - app.ctx().currentTime) * 1000 };
+    if (!batch.length) Promise.resolve().then(flush);
+  };
+  function comeBack() {
+    function onHere() { if (app.seq.away) app.resync(app.seq.step, c.currentTime + 0.08); }
+    var c = app.ctx(), was = c.currentTime;
+    if (c.state !== 'running') c.resume();
+    // Handed back only once the page's clock runs again; until then the app goes on playing.
+    setTimeout(function () {
+      if (!app.seq.away || document.hidden) return;
+      if (c.state !== 'running' || c.currentTime <= was) { comeBack(); return; }
+      ENG.patternBack().then(function (r) {
+        if (!app.seq.away) return;
+        if (r && r.step != null) app.resync(r.step, c.currentTime + (r.atMs - Date.now()) / 1000);
+        else onHere();   // it went quiet instead (a call, say): on from the step it stopped at
+      }, onHere);
+    }, 60);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!app || !app.seq.playing) return;
+    if (document.hidden) { if (sentPattern) app.seq.away = true; } else if (app.seq.away) comeBack();
+  });
 
   /* ── MIDI: CoreMIDI as navigator.requestMIDIAccess ───────────────────────
      WKWebView has no Web MIDI. studio.js only assigns onmidimessage and reads .data, so plain objects will do
@@ -474,6 +519,13 @@
       ENG.linkSettings().then(function (st) { linkTake(st); link.lastChild.textContent = LINK.on ? 'Enabled' : 'Disabled'; }, function () {});
     });
     card.appendChild(link);
+    if (!window.__modMacApp) {
+      var kp = row('Keep playing when you leave', keep ? 'On' : 'Off', function () {
+        keep = !keep; try { localStorage.setItem(KEEP, keep ? '1' : '0'); } catch (e) {}
+        kp.lastChild.textContent = keep ? 'On' : 'Off';
+      });
+      card.appendChild(kp);
+    }
     card.appendChild(row('Privacy', 'nothing leaves this device', function () { window.open('https://modriff.com/privacy.html', '_blank'); }));
     var cr = el('details'); cr.appendChild(el('summary', {}, 'Credits')); cr.appendChild(el('pre', {}, CREDITS));
     card.appendChild(cr);

@@ -363,7 +363,8 @@
   }
   function stop() {
     if (!seq.playing) return;
-    seq.playing = false; clearInterval(seq.timer); seq.queue = [];
+    seq.playing = false; seq.away = false; clearInterval(seq.timer); seq.queue = [];
+    if (window.modSinthMark) window.modSinthMark(-1);
     seq.timers.forEach(clearTimeout); seq.timers.clear();
     // Notes already handed to the engines (up to the lookahead) still play and end on their own;
     // this catches anything left held.
@@ -371,7 +372,8 @@
     paintTransport(); drawGrid();
   }
   function pump() {
-    var ahead = ctx.currentTime + 0.12;
+    if (seq.away) return;   // the app plays it while the page is off the screen (app.js), and says where it got to
+    var ahead = ctx.currentTime + 0.12, from = seq.step;
     while (seq.nextT < ahead) {
       var gs = seq.step, t = seq.nextT + (gs % 2 ? swing * stepDur() * 0.5 : 0), sd = stepDur();
       tracks.forEach(function (tr) {
@@ -390,7 +392,15 @@
       if (seq.queue.length > 64) seq.queue.shift();
       seq.step++; seq.nextT += sd;
     }
+    if (seq.step !== from && window.modSinthMark) window.modSinthMark(seq.step, seq.nextT);
     if (seq.movesDirty) { seq.movesDirty = false; save(); if (view === 'seq') drawGrid(); }
+  }
+  // Back on the screen: go on from `step`, sounding at `t`. The step before it is put on the playhead's list, which
+  // the grid and recording read before the next one is scheduled.
+  function resync(step, t) {
+    seq.step = step; seq.nextT = t; seq.away = false;
+    seq.queue = [{ step: Math.max(0, step - 1), t: t - stepDur() }];
+    pump();
   }
   // Notes need lookahead, but a touch, an edit or Clear can arrive before the beat.
   // Sample the controls and read the lanes together, once per sounding step.
@@ -1253,7 +1263,7 @@
     play: play, stop: stop, seq: seq, light: function () { return LIGHT; }, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips,
     // For the app layer (app.js): the free tier's sound set, a repaint after an unlock, the tempo Link follows,
     // the sound on the focused synth as a file, starting the audio, and the status line.
-    featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, setBpm: setBpm, start: start, status: status,
+    featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, swing: function () { return swing; }, audible: audible, resync: resync, setBpm: setBpm, start: start, status: status,
     updateSlots: updateSlots, refresh: function () { refreshAll(); if (!$('lib').hidden) paintLibrary(); },
     soundFile: function () { var tr = cur(); collect(tr); return tr.kind === 'mega' ? { v: 1, name: shown(tr.name), kind: 'mega', mega: tr.mega, macros: tr.macros }
       : { v: 1, name: shown(tr.name), kind: 'ms', patchName: tr.patchName, edits: tr.edits, motion: tr.motion }; },
