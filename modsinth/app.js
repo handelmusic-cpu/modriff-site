@@ -10,8 +10,7 @@
    - Share: a sound as a file, the project file and an audio recording, through the share sheet.
    - Ableton Link (tempo), switched on in Ableton's own pane.
    - The free tier and the one unlock (ModBilling; buying it also writes the record that opens the mõdSïnth Engine in
-     mõdRïff). Free: one synth, the Featured sounds, the keyboard and the knobs. The unlock opens six synths, Mega,
-     every sound set, the morph pad, the step sequencer and mixer, and saving and sharing sounds and projects.
+     mõdRïff). Every tool is free on one synth. The unlock adds five more slots.
 
    Plugins are called by name (Capacitor.nativePromise): only ModEngine is in Capacitor.Plugins in this app. */
 (function () {
@@ -235,22 +234,15 @@
     if (Array.isArray(r.owned)) owned = r.owned.indexOf('unlock') >= 0;
     if (r.products && r.products.unlock && r.products.unlock.price) price = r.products.unlock.price;
     paintUnlock();
-    if (was !== owned && app) app.refresh();
+    if (was !== owned && app) app.updateSlots();
   }
   BILL.status().then(take, function () {});
   BILL.addListener('entitlement', take);
 
-  var FREE_CATS = { Featured: 1, Yours: 1 };
   window.modSinthGate = function (what, arg, quiet) {
-    if (owned) return true;
-    var ok;
-    if (what === 'slot') ok = arg <= 1;
-    else if (what === 'sound') ok = arg && ((arg.kind === 'ms' && app && app.featured.indexOf(arg.name) >= 0) || arg.kind === 'user');
-    else if (what === 'cat') ok = !!FREE_CATS[arg];
-    else if (what === 'view') ok = arg === 'play' || arg === 'edit';
-    else ok = false;   // seq, pad, save
-    if (!ok && !quiet) openSheet(what);
-    return ok;
+    if (owned || what !== 'slot' || arg <= 1) return true;
+    if (!quiet) openSheet();
+    return false;
   };
 
   var css = document.createElement('style');
@@ -259,7 +251,6 @@
     'html.in-app header nav a, html.in-app footer a{display:none}',
     '#app-more.btn, #app-unlock.btn{margin-left:6px}',
     '#app-unlock{border-color:var(--lit); color:var(--lit)}',
-    '.cat.locked{opacity:.65}',
     '.app-sheet{position:fixed; inset:0; z-index:30; background:rgba(5,7,16,.72); display:flex; align-items:center; justify-content:center; padding:16px}',
     '.app-sheet[hidden]{display:none}',
     '.app-sheet .card{width:min(460px,100%); max-height:100%; overflow:auto; background:var(--body); border:1px solid var(--edge); border-radius:16px; padding:20px; box-sizing:border-box}',
@@ -293,19 +284,13 @@
     return s;
   }
 
-  var WHY = { slot: 'More synths at once', sound: 'This sound', cat: 'This sound set', view: 'The step sequencer and the mixer',
-    seq: 'The step sequencer', pad: 'The morph pad', save: 'Saving and sharing sounds and projects' };
-  function openSheet(what) {
+  function openSheet() {
     var s = sheet('app-unlock-sheet'), card = s.firstChild;
     card.innerHTML = '';
-    card.appendChild(el('h2', {}, 'Unlock mõdSïnth'));
-    if (WHY[what]) card.appendChild(el('p', {}, WHY[what] + ': part of the unlock.'));
-    var ul = el('ul');
-    ['Six synths at once, Mega among them', 'Every sound set: over 350 sounds, and the Macro Osc models', 'The morph pad',
-      'The step sequencer and the mixer', 'Saving your sounds and projects, and sharing them']
-      .forEach(function (t) { ul.appendChild(el('li', {}, t)); });
-    card.appendChild(ul);
-    card.appendChild(el('p', {}, 'One purchase, yours for good, shared with your family. It also opens the mõdSïnth Engine in mõdRïff, on this device and your others signed in to the same iCloud: open mõdSïnth once after buying and mõdRïff sees it.'));
+    card.appendChild(el('h2', {}, 'Play up to six synths together'));
+    card.appendChild(el('p', {}, 'One synth is free with every sound and tool, including Mega, the morph pad, sequencing, recording and sharing.'));
+    card.appendChild(el('p', {}, 'Add five more synths to layer sounds, write separate parts and mix them together. One purchase, no subscription.'));
+    card.appendChild(el('p', {}, 'Also unlocks the mõdSïnth Engine in mõdRïff. Open mõdSïnth after buying, then open mõdRïff with the same iCloud account.'));
     var buy = el('button', { type: 'button', class: 'btn buy', onclick: function () {
       buy.disabled = true; buy.textContent = 'Waiting for the App Store…';
       BILL.purchase({ key: 'unlock' }).then(function (r) {
@@ -342,12 +327,10 @@
   window.modSinthShareText = function (name, text) { return shareBytes(name, utf8(text)); };
   function fileName(n) { return (String(n || 'sound').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'sound').slice(0, 60); }
   function shareSound() {
-    if (!window.modSinthGate('save')) return;
     var f = app.soundFile();
     shareBytes(fileName(f.name) + '.modsinth.json', utf8(JSON.stringify(f)));
   }
   function openSoundFile() {
-    if (!window.modSinthGate('save')) return;
     var inp = el('input', { type: 'file', accept: '.json,application/json' });
     inp.addEventListener('change', function () {
       var f = inp.files && inp.files[0]; if (!f) return;

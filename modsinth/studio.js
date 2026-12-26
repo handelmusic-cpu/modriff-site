@@ -75,7 +75,7 @@
 
   /* ── Tracks ─────────────────────────────────────────────────────────── */
 
-  var tracks = [], focus = 0;
+  var tracks = [], parked = [], focus = 0;
   var ctx = null, master = null, starting = null;
   var bpm = 110, swing = 0;
 
@@ -158,16 +158,17 @@
     tr.motion = mo;
   }
 
+  function trackSpec(t) {
+    return { kind: t.kind, name: t.name, patchName: t.patchName, edits: t.edits, motion: t.motion, mega: t.mega,
+      macros: t.macros, vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo, kb: t.kb, grid: t.grid, pat: t.pat, colour: t.colour };
+  }
   var saveT = 0;
   function save() {
     clearTimeout(saveT);
     saveT = setTimeout(function () {
       tracks.forEach(collect);
       var out = { v: 2, bpm: bpm, swing: swing, focus: focus, view: view, user: user, cat: libCat, master: saved.master, midi: saved.midi,
-        tracks: tracks.map(function (t) {
-          return { kind: t.kind, name: t.name, patchName: t.patchName, edits: t.edits, motion: t.motion, mega: t.mega,
-            macros: t.macros, vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo, kb: t.kb, grid: t.grid, pat: t.pat, colour: t.colour };
-        }) };
+        tracks: tracks.map(trackSpec).concat(parked) };
       try { localStorage.setItem(STORE, JSON.stringify(out)); } catch (e) {}
     }, 400);
   }
@@ -290,7 +291,6 @@
 
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
-    if (!may('sound', spec)) return;
     govHush();
     var kind = spec.kind === 'mega' ? 'mega' : (spec.kind === 'user' && user[spec.i] && user[spec.i].kind === 'mega') ? 'mega' : 'ms';
     if (tr.held) Array.from(tr.held).forEach(function (n) { noteOff(tr, n); });
@@ -340,7 +340,6 @@
   function stepDur() { return 60 / bpm / 4; }
 
   function play() {
-    if (!may('seq')) return;
     govHush();
     start().then(function () {
       if (seq.playing) return;
@@ -436,7 +435,6 @@
   var VIEWS = ['play', 'edit', 'seq', 'mix'];
   function setView(v, quiet) {
     v = VIEWS.indexOf(v) >= 0 ? v : 'play';
-    if (!may('view', v, quiet)) { if (!quiet) return; v = 'play'; }
     view = v;
     document.body.dataset.view = view;
     setTimeout(buildKeys, 0);   // the keyboard is shorter outside Play
@@ -565,7 +563,6 @@
     var cb = $('lib-cats'); cb.innerHTML = '';
     cats.forEach(function (c) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'cat'; b.textContent = c;
-      if (!may('cat', c, true)) { b.classList.add('locked'); b.textContent = c + ' \uD83D\uDD12'; }
       b.style.setProperty('--c', CAT_COLOUR[c] || '#9aa0bd');
       b.setAttribute('aria-pressed', c === libCat ? 'true' : 'false');
       b.addEventListener('click', function () { libCat = c; $('lib-q').value = ''; paintLibrary(); save(); });
@@ -601,7 +598,6 @@
   }
 
   function saveSound() {
-    if (!may('save')) return;
     var tr = cur(); collect(tr);
     var name = prompt('Name this sound', shown(tr.name) + (tr.name === 'Mine' ? '' : ' (mine)'));
     if (!name) return;
@@ -650,7 +646,6 @@
     function at(e) { var r = el.getBoundingClientRect(); onMove(clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)); }
     el.addEventListener('pointerdown', function (e) {
       if (e.target.closest && e.target.closest('button')) return;
-      if (!may('pad')) return;
       start(); id = e.pointerId; el.setPointerCapture(id); at(e); e.preventDefault();
       lanes.forEach(function (i) { touching[i] = true; });
       recordMove(lanes);
@@ -1040,7 +1035,6 @@
   }
   $('master').addEventListener('input', function () { var v = +$('master').value; saved.master = v; if (master) master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); save(); });
   $('proj-save').addEventListener('click', function () {
-    if (!may('save')) return;
     tracks.forEach(collect);
     clearTimeout(saveT); save();
     setTimeout(function () {
@@ -1051,12 +1045,12 @@
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     }, 450);
   });
-  $('proj-open').addEventListener('click', function (e) { if (!may('save')) e.preventDefault(); });
   $('proj-open').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
     f.text().then(function (t) {
       var j = JSON.parse(t);
       if (j.v !== 2 || !Array.isArray(j.tracks)) throw new Error('not a mõdSïnth project');
+      if (!may('slot', j.tracks.length)) return;
       stop(); releaseAll();
       if (ctx) tracks.forEach(unwire);
       loadProject(j);
@@ -1184,9 +1178,31 @@
 
   /* ── Start up ───────────────────────────────────────────────────────── */
 
+  // StoreKit may answer after autosave. Keep extra parts in the saved project
+  // without allocating or sounding them until ownership is confirmed.
+  function updateSlots() {
+    if (!may('slot', 2, true) && tracks.length > 1) {
+      stop(); releaseAll();
+      parked = tracks.splice(1).map(function (t) {
+        collect(t);
+        if (ctx) unwire(t);
+        return trackSpec(t);
+      });
+      setFocus(0); levels();
+    } else if (may('slot', 2, true) && parked.length) {
+      parked.splice(0).forEach(function (spec) {
+        var tr = newTrack(spec);
+        tracks.push(tr);
+        if (ctx) wire(tr).then(refreshAll);
+      });
+      levels();
+    }
+    refreshAll();
+  }
   function loadProject(p) {
     tracks = [];
     var most = MAX_TRACKS; while (most > 1 && !may('slot', most, true)) most--;
+    parked = (p.tracks || []).slice(most, MAX_TRACKS);
     (p.tracks || []).slice(0, most).forEach(function (t) {
       if (t.kind === 'ms' && t.patchName && !byName[t.patchName]) t.patchName = null;
       if (t.kind === 'mega' && !t.mega) t.mega = megaBy.Mega;
@@ -1225,7 +1241,7 @@
     // For the app layer (app.js): the free tier's sound set, a repaint after an unlock, the tempo Link follows,
     // the sound on the focused synth as a file, starting the audio, and the status line.
     featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, setBpm: setBpm, start: start, status: status,
-    refresh: function () { refreshAll(); if (!$('lib').hidden) paintLibrary(); },
+    updateSlots: updateSlots, refresh: function () { refreshAll(); if (!$('lib').hidden) paintLibrary(); },
     soundFile: function () { var tr = cur(); collect(tr); return tr.kind === 'mega' ? { v: 1, name: shown(tr.name), kind: 'mega', mega: tr.mega, macros: tr.macros }
       : { v: 1, name: shown(tr.name), kind: 'ms', patchName: tr.patchName, edits: tr.edits, motion: tr.motion }; },
     addSound: function (u) { if (!u || !u.name || (u.kind !== 'ms' && u.kind !== 'mega')) return false; var at = user.findIndex(function (x) { return x.name === u.name; }); if (at >= 0) user[at] = u; else user.push(u); libCat = 'Yours'; save(); refreshAll(); return true; } };
