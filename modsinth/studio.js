@@ -364,15 +364,7 @@
       var gs = seq.step, t = seq.nextT + (gs % 2 ? swing * stepDur() * 0.5 : 0), sd = stepDur();
       tracks.forEach(function (tr) {
         var s = gs % tr.pat.len;
-        // Rec with a finger on the pad: this step takes what the pad says now. Done before the audible check,
-        // so a soloed-away synth still records.
-        if (seq.rec && tr === cur()) Object.keys(touching).forEach(function (i) { lane(tr, i)[s] = mac(tr, +i); seq.movesDirty = true; });
         if (!audible(tr) || !tr.eng.ready) return;
-        Object.keys(tr.pat.moves || {}).forEach(function (i) {
-          var v = tr.pat.moves[i][s];
-          if (v == null || (tr === cur() && touching[i])) return;   // a finger on the pad wins over the recording
-          later(t, function () { setMac(tr, +i, v); if (tr === cur()) paintPad(); });
-        });
         tr.pat.notes.forEach(function (nt) {
           if (nt[0] !== s) return;
           var id = ++seq.nid, end = t + Math.max(0.03, nt[2] * sd - 0.004);
@@ -381,11 +373,34 @@
           tr.eng.noteOffAt(nt[1], end, id);
         });
       });
+      scheduleMoves(gs, t);
       seq.queue.push({ step: gs, t: t });
       if (seq.queue.length > 64) seq.queue.shift();
       seq.step++; seq.nextT += sd;
     }
     if (seq.movesDirty) { seq.movesDirty = false; save(); if (view === 'seq') drawGrid(); }
+  }
+  // Notes need lookahead, but a touch, an edit or Clear can arrive before the beat.
+  // Sample the controls and read the lanes together, once per sounding step.
+  function scheduleMoves(step, t) {
+    later(t, function () {
+      var focus = cur(), repaint = false;
+      tracks.forEach(function (tr) {
+        var s = step % tr.pat.len;
+        if (seq.rec && tr === focus) Object.keys(touching).forEach(function (i) {
+          lane(tr, i)[s] = mac(tr, +i);
+          seq.movesDirty = true;
+        });
+        if (!audible(tr) || !tr.eng.ready) return;
+        Object.keys(tr.pat.moves || {}).forEach(function (i) {
+          var v = tr.pat.moves[i][s];
+          if (v == null || (tr === focus && touching[i])) return;
+          setMac(tr, +i, v);
+          if (tr === focus) repaint = true;
+        });
+      });
+      if (repaint) paintPad();
+    });
   }
   // Macro changes can't be timed in the engines as notes are, so each is set by a timer at its step's time
   // (the lookahead is 120 ms; the engines smooth a macro step, so a few ms of timer slop is not heard).
@@ -648,7 +663,7 @@
     }); });
   }
   // The step sounding now (not the one being scheduled 120 ms ahead) takes the pad's value: for a tap, and for the
-  // moment a drag starts and ends; between those, the sequencer's own steps take it as they are scheduled.
+  // moment a drag starts and ends; between those, each sounding step samples the held control.
   function recordMove(lanes) {
     if (!seq.rec || !seq.playing) return;
     var ps = playingStep(), tr = cur(); if (ps < 0) return;

@@ -178,13 +178,24 @@ const ok = (c, m) => { if (!c) fail(m); };
   const from = rec1.indexOf(Math.min(...got)), round = rec1.slice(from).concat(rec1.slice(0, from)).filter(v => v != null);
   ok(got.length >= 12 && round[round.length - 1] > round[0] + 0.3, 'pad moves were not recorded across the bar');
   ok(!(await page.evaluate(() => window.modSinth.cur().pat.moves[2])), 'Motion recorded though its slider was not touched');
-  // Played back: set the pad far off, then watch Tone follow the recording.
-  await page.evaluate(() => window.modSinth.cur().eng.setMacro(1, 0.95));
-  const seen = await page.evaluate(ms => new Promise(res => { const out = []; const t0 = performance.now();
-    const tick = () => { out.push(+window.modSinth.cur().eng.get('macro.1').toFixed(2)); if (performance.now() - t0 < ms) setTimeout(tick, 40); else res(out); }; tick(); }), barMs + 200);
-  const lo = Math.min(...seen), hi = Math.max(...seen);
-  console.log('Tone while the moves play back: from', lo, 'to', hi);
-  ok(lo < 0.35 && hi > 0.6, 'recorded moves are not played back');
+  // A slow drag may wrap around and replace the first few steps. Compare a full
+  // cycle with what actually survived recording, including order and repetitions.
+  const seen = await page.evaluate(async ms => {
+    const eng = window.modSinth.cur().eng, original = eng.setMacro, out = [];
+    eng.setMacro(1, 0.95);
+    eng.setMacro = function (i, v) {
+      const result = original.call(this, i, v);
+      if (i === 1) out.push(+this.get('macro.1'));
+      return result;
+    };
+    try { await new Promise(resolve => setTimeout(resolve, ms)); }
+    finally { eng.setMacro = original; }
+    return out;
+  }, 2 * barMs + 200);
+  console.log('Recorded Tone:', got, 'played back:', seen);
+  ok(seen.length >= got.length && got.some((_, start) =>
+    seen.every((v, i) => Math.abs(v - got[(start + i) % got.length]) < 0.001)),
+    'Tone playback diverged from the recorded steps');
   await page.click('#play'); await page.waitForTimeout(300);
   // Drawn by hand: a press in the Space row sets that step.
   await page.click('button[data-view="seq"]'); await page.waitForTimeout(200);
