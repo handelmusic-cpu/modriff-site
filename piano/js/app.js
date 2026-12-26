@@ -376,7 +376,7 @@
     for (var id in freeVoices) if (freeVoices[id].n && !freeVoices[id].n.d) { freeVoices[id].n.d = Math.max(0.05, (performance.now() - take.t0) / 1000 - freeVoices[id].n.t); freeVoices[id].n = null; }
     $("#free-hear").textContent = "Play it back";
     var b = $("#free-rec"); b.textContent = take && take.notes.length ? "Record again" : "Record"; b.setAttribute("aria-pressed", false);
-    $("#free-hear").hidden = !(take && take.notes.length); $("#free-save").hidden = !(take && take.notes.length && canSave());
+    $("#free-hear").hidden = !(take && take.notes.length); $("#free-save").hidden = !(take && take.notes.length);
   }
   $("#free-rec").onclick = function () {
     this.blur();
@@ -399,10 +399,9 @@
     var notes = take.notes.map(function (n) { return { midi: n.m, start: n.t * 2, dur: n.d * 2, vel: Math.round(n.v * 110) }; });   // seconds to beats at 120
     return new File([ModSuite.midi(notes, { bpm: 120, title: "modKeys" })], "modKeys-" + MK.dayKey() + ".mid", { type: "audio/midi" });
   }
-  function canSave() { return !MKNative.app || !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.mid", { type: "audio/midi" })] })); }
   $("#free-save").onclick = function () {
     var f = takeFile(); this.blur();
-    if (MKNative.app) { navigator.share({ files: [f] }).catch(function () {}); return; }
+    if (MKNative.app) { MKNative.share(f); return; }
     var a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
   };
   $("#free-down").onclick = function () { if (freeBase > 24) { freeBase -= 12; showFree(); } };
