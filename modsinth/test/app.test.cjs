@@ -84,21 +84,32 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   ok(await sheetUp(page) && await N(page, () => window.modSinth.tracks().length === 1), 'free: a second synth asks for the unlock');
   await shot(page, 'unlock-sheet');
   await shut(page);
-  for (const v of ['seq', 'mix']) {
-    await page.click(`button[data-view="${v}"]`);
-    ok(await sheetUp(page) && await N(page, () => window.modSinth.view() === 'play'), 'free: ' + v + ' asks for the unlock');
-    await shut(page);
+  for (const v of ['seq', 'mix', 'edit']) {
+    await page.click('button[data-view="' + v + '"]');
+    ok(!await sheetUp(page) && await N(page, () => window.modSinth.view()) === v, 'free: ' + v + ' opens');
   }
-  await page.click('button[data-view="edit"]');
-  ok(!(await sheetUp(page)) && await N(page, () => window.modSinth.view() === 'edit'), 'free: the knobs are open');
   await shot(page, 'free-edit');
-  await page.click('#ed-save'); ok(await sheetUp(page), 'free: saving a sound asks for the unlock'); await shut(page);
-  await page.click('#ed-share'); ok(await sheetUp(page) && await N(page, () => !window.__native.shared.length), 'free: sharing a sound asks for the unlock'); await shut(page);
+  page.once('dialog', d => d.accept('Free sound'));
+  await page.click('#ed-save');
+  await page.click('#ed-share'); await page.waitForTimeout(100);
+  ok(!await sheetUp(page) && await N(page, () => window.__native.shared.pop()?.name.includes('Free sound')), 'free: save and share a sound');
+  await page.click('button[data-view="mix"]');
+  await page.click('#proj-save'); await page.waitForTimeout(650);
+  const one = await N(page, () => window.__native.shared.pop());
+  ok(one && JSON.parse(decode(one.data)).tracks.length === 1, 'free: share a one-synth project');
   await page.click('button[data-view="play"]');
-  await page.keyboard.press('Space'); await page.waitForTimeout(100);
-  ok(await sheetUp(page) && !(await N(page, () => window.modSinth.seq.playing)), 'free: the space bar does not start the sequencer'); await shut(page);
-  ok(await N(page, () => window.modSinth.featured.every(n => { window.modSinth.setSound(window.modSinth.cur(), { kind: 'ms', name: n }); return window.modSinth.cur().name === n; })), 'free: every Featured sound opens');
-  await shut(page);
+  await page.click('#pad', {position:{x:40,y:40}});
+  ok(!await sheetUp(page), 'free: morph pad');
+  await page.click('#play'); await page.waitForTimeout(150);
+  ok(await N(page, () => window.modSinth.seq.playing), 'free: sequencer plays');
+  await page.click('#play');
+  ok(await N(page, () => {
+    const m = window.modSinth;
+    m.setSound(m.cur(), {kind:'mega',name:'Mega'});
+    const mega = m.cur().kind === 'mega';
+    m.setSound(m.cur(), {kind:'ms',name:'Warm Keys'});
+    return mega && m.cur().kind === 'ms' && m.tracks().length === 1;
+  }), 'free: Mega and standard sounds share the same slot');
 
   // ── Buying: cancelled, no store, bought.
   const buy = async () => { await page.evaluate(() => document.getElementById('app-unlock').click()); await page.click('.app-sheet .buy'); await page.waitForTimeout(80); };
@@ -137,6 +148,14 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   // The stand-in forgets on a reload; the page must not: status() now answers free, so ask again as an owner.
   const kept = await N(page, () => JSON.stringify(localStorage).includes('Came back'));
   ok(kept, 'a saved sound survives a restart');
+  await N(page, () => window.modSinth.setFocus(0));
+  await page.waitForTimeout(550);
+  ok(await N(page, () => window.modSinth.tracks().length === 1 &&
+    JSON.parse(localStorage.getItem('modsinth-web')).tracks.length === 6), 'free: autosave retains all inactive tracks');
+  await N(page, () => window.__native.listeners['ModBilling.entitlement'].forEach(cb => cb({owned:['unlock']})));
+  ok(await N(page, () => window.modSinth.tracks().length === 6), 'restore brings all six tracks back');
+  await N(page, () => window.__native.listeners['ModBilling.entitlement'].forEach(cb => cb({owned:[]})));
+  ok(await N(page, () => window.modSinth.tracks().length === 1), 'revocation leaves one synth active');
   await page.context().close();
 
   // ── An owner's start: everything open on the first frame, the project whole.
