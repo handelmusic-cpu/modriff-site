@@ -4,8 +4,8 @@
 
    What the app adds to the page:
    - Sound: every mõdSïnth engine is played by the C++ engine (ModEngine, the same DSP as engine/dsp.js, held
-     bit-identical by mõdRïff's null test, plus the Macro Osc models), not the AudioWorklet. Mega stays on Web Audio:
-     it is a Web Audio voice and has no native port.
+     bit-identical by mõdRïff's null test, plus the Macro Osc models), not the AudioWorklet. Mega too: its native
+     port is megasynth.cpp, held to mega.js's own render by mõdRïff's mega.test.js.
    - MIDI through CoreMIDI (ModMidi), as navigator.requestMIDIAccess, so studio.js's own MIDI code runs unchanged.
    - Share: a sound as a file, the project file and an audio recording, through the share sheet.
    - Ableton Link (tempo), switched on in Ableton's own pane.
@@ -107,10 +107,11 @@
   }
   function trackOf(eng) { var t = app && app.tracks(); return t ? t.filter(function (tr) { return tr.eng === eng; })[0] : null; }
   var MAX_PARTS = 8;   // the host's kMaxParts
-  function attach(eng) {
-    if (eng._nat || !eng.node) return;
+  // A host part for an engine, ready to be spoken to: `go(part)` runs then. Until it does, the page's own voice plays.
+  function claim(eng, go) {
+    if (eng._nat) return;
     var part = NAT.used.indexOf(false); if (part < 0) part = NAT.used.length;
-    if (part >= MAX_PARTS) return;   // more engines than parts (never with six synths): this one stays on the worklet
+    if (part >= MAX_PARTS) return;   // more engines than parts (never with six synths): this one stays with the page
     NAT.used[part] = true;
     eng._nat = { part: part, live: false };
     nativeStart().then(function (ok) {
@@ -118,6 +119,16 @@
       return ENG.ensurePart({ part: part, warm: true }).then(function () { return true; });
     }).then(function (ok) {
       if (!ok || !eng._nat) { if (eng._nat) { NAT.used[part] = false; eng._nat = null; } return; }
+      go(part);
+      if (!eng._strip) eng._strip = [1, 0];
+      post(part, eng, { t: 'strip', i: 0, v: eng._strip[0] });
+      post(part, eng, { t: 'strip', i: 1, v: eng._strip[1] });
+      scopeSync();
+    });
+  }
+  function attach(eng) {
+    if (!eng.node) return;
+    claim(eng, function (part) {
       var port = eng.node.port, orig = port.postMessage.bind(port);
       port.postMessage = function (m) { post(part, eng, m); return orig(m); };
       if (eng.fx && typeof eng.fx.set === 'function') {
@@ -132,12 +143,39 @@
       var wake = eng.wake.bind(eng);
       eng.wake = function () { var r = wake(); try { eng.node.disconnect(eng.fx.input); } catch (e) {} return r; };
       eng._nat.live = true;
+      post(part, eng, { t: 'mega', v: [] });   // the part may have been a Mega synth's before
       // Everything the worklet was told when it was built, told again through the wrapped port.
       try { eng.allNotesOff(); eng.setAll(eng.values); eng.pushMatrix(); eng.pushMotion(0); eng.pushMotion(1); eng.setTempo(eng.bpm); } catch (e) {}
-      if (!eng._strip) eng._strip = [1, 0];
-      post(part, eng, { t: 'strip', i: 0, v: eng._strip[0] });
-      post(part, eng, { t: 'strip', i: 1, v: eng._strip[1] });
-      scopeSync();
+    });
+  }
+  /* A Mega synth (mega.js) has no port to wrap, so its own few methods are: each tells the host, and also plays the
+     page's voice while the pad draws its trace (scopeSync), which is then heard by the analyser alone. */
+  function attachMega(eng) {
+    claim(eng, function (part) {
+      eng.allNotesOff();
+      eng.fx.disconnect();
+      eng._nat.live = true;
+      var tell = function (m) { post(part, eng, m); };
+      var num = function (id) { return typeof id === 'string' ? -1 - parseInt(id.slice(1), 10) : id; };   // a key held by hand is 'k60' on the page
+      var sound = function (fresh) { tell({ t: 'mega', i: fresh ? 1 : 0, v: MS.Mega.numbers(eng.patch) }); };
+      var wrap = function (name, f) { var was = eng[name].bind(eng); eng[name] = function (a, b, c, d) { f(a, b, c, d); return was(a, b, c, d); }; };
+      var after = function (name, f) { var was = eng[name].bind(eng); eng[name] = function (a, b) { var x = was(a, b); f(a, b); return x; }; };
+      var on = eng.noteOnAt.bind(eng);
+      eng.noteOnAt = function (note, vel, t, id) {
+        tell({ t: 'on', note: note, vel: vel, id: num(id), at: t * eng.ctx.sampleRate });
+        if (scoped && scoped.eng === eng) on(note, vel, t, id);
+      };
+      wrap('noteOffAt', function (note, t, id) { tell({ t: 'off', note: note, id: num(id), at: t * eng.ctx.sampleRate }); });
+      wrap('allNotesOff', function () { tell({ t: 'allOff' }); });
+      eng.panic = eng.allNotesOff;
+      wrap('setBend', function (v) { tell({ t: 'bend', v: v }); });
+      wrap('setTempo', function (bpm) { tell({ t: 'tempo', bpm: bpm }); });
+      after('setMacro', function (i) { tell({ t: 'macro', i: i, v: eng.macros[i] }); });
+      after('load', function () { sound(true); });
+      after('setP', function () { sound(false); });
+      sound(true);
+      for (var i = 1; i <= 8; i++) if (eng.macros[i]) tell({ t: 'macro', i: i, v: eng.macros[i] });
+      tell({ t: 'tempo', bpm: eng.bpm });
     });
   }
   // The track's level and pan (studio.js levels(): gain = volume x trim x engine gain, 0 when muted) go to the
@@ -169,31 +207,31 @@
   }
   setInterval(function () { masterSync(false); }, 250);
 
-  if (MS && MS.Engine) {
-    var init = MS.Engine.prototype.init;
-    MS.Engine.prototype.init = function (ctx, dest) {
+  if (MS && MS.Engine) [[MS.Engine, attach], [MS.Mega, attachMega]].forEach(function (k) {
+    var own = k[0].prototype, init = own.init, dispose = own.dispose;
+    own.init = function (ctx, dest) {
       var eng = this, tr = trackOf(eng);
       if (!this.ctx && tr && tr.gain === dest) stripHook(tr, eng);
-      return init.call(this, ctx, dest).then(function (r) { attach(eng); return r; });
+      return init.call(this, ctx, dest).then(function (r) { k[1](eng); return r; });
     };
-    var dispose = MS.Engine.prototype.dispose;
-    MS.Engine.prototype.dispose = function () {
+    own.dispose = function () {
       var n = this._nat;
       if (n) { if (n.live) queue({ t: 'panic', part: n.part }); NAT.used[n.part] = false; this._nat = null; }
       return dispose.call(this);
     };
-  }
+  });
   nativeStart();   // the host's engine is running before the first touch, so the first note is already native
 
   /* The pad's trace (studio.js drawScope reads the focused synth's analyser). The host's sound never reaches it, so the
-     focused synth's worklet is plugged into its analyser only (not the speaker): the same DSP, so the same wave, at the
-     cost of one worklet running for the picture. Only in Play, only the focused synth. */
+     focused synth's worklet (a Mega's rack) is plugged into its analyser only (not the speaker): the same sound, so the
+     same wave, at the cost of one page voice running for the picture. Only in Play, only the focused synth. */
   var scoped = null;
+  function outOf(tr) { return tr.eng.node || tr.eng.fx; }
   function scopeSync() {
     if (!app) return;
-    var tr = app.cur(), want = (app.view() === 'play' && tr && tr.kind === 'ms' && tr.eng._nat && tr.eng._nat.live && tr.an) ? tr : null;
-    if (scoped && (scoped !== want || !scoped.an)) { try { scoped.eng.node.disconnect(scoped.an); } catch (e) {} scoped = null; }
-    if (want && scoped !== want) { try { want.eng.node.connect(want.an); scoped = want; } catch (e) {} }
+    var tr = app.cur(), want = (app.view() === 'play' && tr && tr.eng._nat && tr.eng._nat.live && tr.an) ? tr : null;
+    if (scoped && (scoped !== want || !scoped.an)) { try { outOf(scoped).disconnect(scoped.an); } catch (e) {} scoped = null; }
+    if (want && scoped !== want) { try { outOf(want).connect(want.an); scoped = want; } catch (e) {} }
   }
   setInterval(scopeSync, 300);
 
@@ -201,7 +239,7 @@
      iOS freezes the page then, not the app's own engine. So while the sequencer plays, the app holds a copy of the
      patterns and of how far the page has got (modSinthMark, from studio.js's pump), carries on from there when the app
      is left or the phone locked (ModPatternLoop), and hands back on return. The Macs' page is never frozen, so not there.
-     Mega is the page's own sound and stops; a recording is read by the page, so it pauses with the app as before. */
+     A recording is read by the page, so it pauses with the app as before. */
   var KEEP = 'modsinth-keep', keep = true, sentPattern = '';
   try { keep = localStorage.getItem(KEEP) !== '0'; } catch (e) {}
   if (!window.__modMacApp) ENG.patternSet({ on: false }).catch(function () {});   // a page loaded afresh owns nothing that still plays
@@ -390,8 +428,8 @@
   }
 
   /* Recording what you hear, as a WAV. The host copies its master into a ring (captureStart mask 1) that is drained
-     here; a Mega synth is Web Audio, so while one is in the mix the page's own master is tapped too and the two are
-     added (both start on the same tap; they can sit a few milliseconds apart). */
+     here. A Mega synth the host has no part for yet is still the page's, so then the page's own master is tapped too and
+     the two are added (both start on the same tap; they can sit a few milliseconds apart). */
   var REC = null;
   function recStart() {
     if (REC) return;
@@ -400,7 +438,7 @@
       if (!ok) { toast('Recording needs the audio engine, which did not start.'); return; }
       REC = { native: [], web: [], frames: 0, t0: Date.now(), timer: 0, sp: null };
       var ctx = app.ctx(), master = app.master();
-      var mega = app.tracks().some(function (t) { return t.kind === 'mega'; });
+      var mega = app.tracks().some(function (t) { return t.kind === 'mega' && !(t.eng._nat && t.eng._nat.live); });
       if (mega && ctx && master && ctx.createScriptProcessor) {
         var sp = ctx.createScriptProcessor(4096, 2, 2);
         sp.onaudioprocess = function (e) {

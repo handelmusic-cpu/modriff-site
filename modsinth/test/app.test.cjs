@@ -129,8 +129,20 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   // ── Unlocked, without a reload.
   for (let i = 0; i < 5; i++) await page.click('.trk.add');
   ok(await N(page, () => window.modSinth.tracks().length === 6), 'unlocked: six synths');
-  await page.waitForFunction(() => window.modSinth.tracks().every(t => t.kind === 'mega' || (t.eng._nat && t.eng._nat.live)), null, { timeout: 20000 });
-  ok(await N(page, () => new Set(window.modSinth.tracks().filter(t => t.eng._nat).map(t => t.eng._nat.part)).size === window.modSinth.tracks().filter(t => t.kind === 'ms').length), 'unlocked: each synth has its own engine part');
+  await page.waitForFunction(() => window.modSinth.tracks().every(t => t.eng._nat && t.eng._nat.live), null, { timeout: 20000 });
+  ok(await N(page, () => new Set(window.modSinth.tracks().filter(t => t.eng._nat).map(t => t.eng._nat.part)).size === 6), 'unlocked: each synth has its own engine part, the Mega one too');
+  const mg = await N(page, async () => {
+    const m = window.modSinth, tr = m.tracks().find(t => t.kind === 'mega'), N = window.__native, wait = () => new Promise(r => setTimeout(r, 30));
+    const said = async f => { const at = N.msgs.length; f(); await wait(); return N.msgs.slice(at).filter(x => x.part === tr.eng._nat.part); };
+    const first = N.msgs.filter(x => x.t === 'mega' && x.part === tr.eng._nat.part).pop();
+    return { first, voices: tr.eng.voices.length,
+      on: await said(() => tr.eng.noteOn(60, 0.8)), web: tr.eng.voices.length, off: await said(() => tr.eng.noteOff(60)),
+      knob: await said(() => tr.eng.setP('cut', 0.5)), macro: await said(() => tr.eng.setMacro(4, 0.5)),
+      load: await said(() => tr.eng.load({ type: 'square' })) };
+  });
+  ok(mg.first && mg.first.v.length === 22 && mg.first.v.every(Number.isFinite) && mg.first.i === 1, 'Mega: the engine has its patch');
+  ok(mg.on.length === 1 && mg.on[0].t === 'on' && mg.off[0].t === 'off' && mg.on[0].id === mg.off[0].id && typeof mg.on[0].id === 'number' && mg.web === 0, 'Mega: a key is the engine\'s note, not the page\'s');
+  ok(mg.knob[0].t === 'mega' && mg.knob[0].i === 0 && mg.knob[0].v[7] === 0.5 && mg.macro[0].t === 'macro' && mg.macro[0].i === 4 && mg.load[0].i === 1 && mg.load[0].v[0] === 3, 'Mega: knobs, macros and a new sound reach the engine');
   await page.click('button[data-view="seq"]'); await shot(page, 'unlocked-seq');
   await page.click('button[data-view="mix"]'); ok(await N(page, () => window.modSinth.view() === 'mix'), 'unlocked: sequencer and mixer open'); await shot(page, 'unlocked-mix');
 
