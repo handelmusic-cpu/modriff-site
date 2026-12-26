@@ -28,7 +28,10 @@ const MID = ['1 2 3 4 5 6', '1 2 3 4 5 6 RAb', '1 2 3 4 5', '1 2 3 4', '1 2 3 5/
 const reg = (p, l) => l.map(s => s.split('/').map(x => (p + ' ' + x).trim()).join('/'));
 const cl = fs => reg('T', LOW.concat(fs, MID)).concat(['T', '1/T S3 S4', '', 'Ab', 'A', 'R A'], reg('R T', LOW.concat(fs, MID)), ['R T']);
 const clarinet = run('E3', cl(FS).concat(['R T 2 3 4 5', 'R T 2 3 4 RAb']));
-const bass = run('D#3', ['T 1 2 3 LE 4 5 6 LowEb'].concat(cl(FS_BASS)));
+const bass = run('D#3', ['T 1 2 3 LE 4 5 6 LowEb'].concat(cl(FS_BASS), reg('R T', ['2 3 4 5/S3 S4', '2 3 4 RAb/Ab RAb',
+  '2 3 4 Bs RAb/2 3 5 RAb', '2 3 RAb', '2 3 LCs RAb', '2 RAb', '2H 4 5 RAb/2 4 5 RAb', '2 3 4 Bs RAb/2 3 5 RAb', '2 3 RFs/2 3 RAb',
+  '1 2 3 4 5 6 RF/Ab 2 3 LCs RFs', '1 2 4 5 RFs', '1 4 RFs'])));
+bass['A#4'] = ['R A', 'R A S2'];
 
 const SX_BB = '1 2 Sb/1 4/1 Bis';
 const sax = run('A#3', ['1 2 3 LowBb 4 5 6 LowC', '1 2 3 LowB 4 5 6 LowC', '1 2 3 4 5 6 LowC', '1 2 3 LowCs 4 5 6 LowC', '1 2 3 4 5 6',

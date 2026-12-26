@@ -26,7 +26,7 @@
   };
   MF.KEYSETS.clarinet = {
     R: 'Register key (thumb)', T: 'Left thumb hole', A: 'A key (left index)', Ab: 'G♯ key (left index side)',
-    1: 'Left index hole', 2: 'Left middle hole', 3: 'Left ring hole', Ebs: 'E♭/B♭ sliver key (left)',
+    1: 'Left index hole', 2: 'Left middle hole', '2H': 'Left middle half-covered', 3: 'Left ring hole', Ebs: 'E♭/B♭ sliver key (left)',
     LCs: 'Left pinky C♯/G♯', LE: 'Left pinky E/B', LF: 'Left pinky F/C', LFs: 'Left pinky F♯/C♯', LAb: 'Left pinky A♭/E♭',
     S1: 'Side key 1 (top)', S2: 'Side key 2', S3: 'Side key 3', S4: 'Side key 4 (E♭/B♭)',
     4: 'Right index hole', 5: 'Right middle hole', 6: 'Right ring hole', Bs: 'B/F♯ sliver key (right)',
@@ -147,6 +147,23 @@
     'B6': ['R T Ab 1 2 4 5', 'R T 1 2 4 5 RFs'],           // check
     'C7': ['R T Ab 1 4 RFs', 'R T 1 4 RAb']                // check
   };
+
+  // Bass clarinet: same as B♭ clarinet up to C♯6 except for one alternate. The top octave comes from a
+  // 13-page school band chart PDF (single source); E♭6 and A♭6 have the same fingering there.
+  var BASS_CLARINET = Object.assign({}, CLARINET, {
+    'A#4': ['R A', 'R A S2 | With side key 2', 'R A 3 6 RF | In tune, fuller'],
+    'D6': ['R T 2 3 4 RAb', 'R T Ab RAb | G♯ key'],
+    'D#6': ['R T 2 3 4 Bs RAb', 'R T 2 3 5 RAb'],
+    'E6': ['R T 2 3 RAb'],
+    'F6': ['R T 2 3 LCs RAb'],
+    'F#6': ['R T 2 RAb'],
+    'G6': ['R T 2H 4 5 RAb | Left middle finger covers half', 'R T 2 4 5 RAb'],
+    'G#6': ['R T 2 3 4 Bs RAb', 'R T 2 3 5 RAb'],
+    'A6': ['R T 2 3 RFs', 'R T 2 3 RAb'],
+    'A#6': ['R T 1 2 3 4 5 6 RF', 'R T Ab 2 3 LCs RFs'],
+    'B6': ['R T 1 2 4 5 RFs'],
+    'C7': ['R T 1 4 RFs']
+  });
 
   // ---- Saxophone (soprano, alto, tenor, baritone share written fingerings) --------
   var SAX = {
@@ -293,8 +310,8 @@
   ww({ id: 'clarinet', name: 'B♭ Clarinet', chart: 'clarinet', transpose: -2, clefs: [{ clef: 'treble' }],
     range: { beginner: ['E3', 'C6'], full: ['E3', 'C7'] }, source: WFG + ' for clarinet (altissimo above G6 from its Alternate chart)' }, CLARINET);
   ww({ id: 'bass-clarinet', name: 'Bass Clarinet', chart: 'clarinet', transpose: -14, clefs: [{ clef: 'treble' }],
-    range: { beginner: ['E3', 'G5'], full: ['Eb3', 'C6'] },
-    source: WFG + ' for clarinet (bass clarinet with low E♭ key, treble-clef written pitch; low E♭ by the builder)' }, CLARINET);
+    range: { beginner: ['E3', 'G5'], full: ['Eb3', 'C7'] },
+    source: WFG + ' for clarinet (bass clarinet with low E♭ key, treble-clef written pitch); low E♭ and D6 to C7 from a school band chart' }, BASS_CLARINET);
   ww({ id: 'soprano-sax', name: 'Soprano Saxophone', chart: 'sax', transpose: -2, clefs: [{ clef: 'treble' }],
     range: { beginner: ['Bb3', 'C6'], full: ['Bb3', 'F6'] }, source: WFG + ' for saxophone' }, SAX);
   ww({ id: 'alto-sax', name: 'Alto Saxophone', chart: 'sax', transpose: -9, clefs: [{ clef: 'treble' }],
