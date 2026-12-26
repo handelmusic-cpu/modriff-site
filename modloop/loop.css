@@ -201,6 +201,9 @@ dialog label input[type=range] {width:55%}
 @media(orientation:portrait) and (max-width:920px) {
   .transport {position:sticky; top:env(safe-area-inset-top); z-index:2}
   footer {position:sticky; bottom:env(safe-area-inset-bottom); background:var(--bg); z-index:2}
+  /* The rows scroll under the footer, not out again below it. */
+  footer::after {content:''; position:absolute; top:100%; left:0; right:0; height:env(safe-area-inset-bottom); background:var(--bg)}
+  .track.recording .face span {letter-spacing:.4px}
   .message {line-height:1.15}
   #mic[aria-pressed=true] {position:relative}
   #mic[aria-pressed=true] meter {display:block; position:absolute; width:30px; height:7px; bottom:1px}
@@ -292,7 +295,7 @@ dialog label input[type=range] {width:55%}
 .head {position:absolute; top:20px; bottom:0; left:calc(var(--name) + 8px); right:calc(var(--keys) + 8px); pointer-events:none}
 .head i {position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; border-radius:1px; background:#fff}
 /* Room for both: the rings in one row, small, with the timeline under them. */
-.both main {grid-template-rows:auto auto auto 1fr auto}
+.both main {grid-template-rows:auto auto auto 1fr auto; min-height:min(calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)),1500px)}
 .both main:has(#mix:not([hidden])) {grid-template-rows:auto auto 1fr auto}
 .both #pads {grid-template-columns:repeat(8,minmax(0,1fr)); grid-template-rows:auto; gap:8px}
 .both .track {grid-template-columns:minmax(0,1fr); grid-template-rows:auto; padding:9px}
