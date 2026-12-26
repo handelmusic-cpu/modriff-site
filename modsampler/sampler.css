@@ -32,7 +32,7 @@ svg {width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; 
 
 main {
   width:min(1100px,100%); margin:auto; display:flex; flex-direction:column; gap:12px;
-  padding:12px 16px 16px; min-height:100svh;
+  padding:12px 16px 16px; min-height:calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 header {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
 h1 {display:flex; align-items:center; font-size:1.7rem; font-weight:700; letter-spacing:-1.2px; line-height:1}
@@ -64,7 +64,9 @@ input::-webkit-inner-spin-button {appearance:none}
 .view {display:flex; flex-direction:column; gap:12px}
 .bankbar,.row,.padhead,.trimrow,.kbhead {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
 .info {color:var(--dim); font-size:.9rem}
-#grid {display:grid; grid-template-columns:repeat(4,1fr); gap:10px; width:min(100%,560px); margin:0 auto}
+#grid {display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:0 auto;
+  /* As big as leaves the keyboard on screen: 560px at any height cut the keys off a laptop and left an iPad half empty. */
+  width:min(100%,clamp(380px,calc((100svh - 460px)/.78 + 30px),900px))}
 .pad {
   position:relative; aspect-ratio:1/0.78; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between;
   padding:8px 10px; border-radius:14px; background:#1d2027; border:1px solid #30333c; text-align:left; white-space:normal;
@@ -112,7 +114,7 @@ details.panel > :not(summary) {margin-top:10px}
 
 #steps {display:flex; flex-direction:column; gap:3px; overflow-x:auto}
 .srow {display:grid; grid-template-columns:minmax(78px,120px) repeat(16,minmax(16px,1fr)); gap:3px; align-items:stretch}
-.srow > button:first-child {min-height:28px; justify-content:flex-start; padding:0 8px; font-size:.78rem; border-radius:8px; overflow:hidden; text-overflow:ellipsis; --c:#74edcf; border-left:4px solid var(--c)}
+.srow > button:first-child {min-height:28px; justify-content:flex-start; padding:0 8px; font-size:.78rem; border-radius:8px; display:block; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; --c:#74edcf; border-left:4px solid var(--c)}
 .srow.sel > button:first-child {background:#353842}
 .srow.empty {opacity:.45}
 .step {min-height:28px; padding:0; border-radius:6px; background:#20232a; border-color:#2b2e36; font-size:.6rem; color:#0b0d18}
@@ -157,9 +159,10 @@ button.big {min-height:56px; padding:0 28px; font-size:1.05rem}
   #play {width:50px; height:46px}
   .transport .field span {display:none}
   #click span,#recSeq span {display:none}
-  #grid {gap:7px}
+  #grid {gap:7px; width:100%}
   .pad {padding:6px 7px; border-radius:11px}
   .pad b {font-size:.8rem}
-  .srow {grid-template-columns:64px repeat(16,minmax(15px,1fr)); gap:2px}
+  .srow {grid-template-columns:82px repeat(16,minmax(15px,1fr)); gap:2px}
+  .srow > button:first-child {padding:0 4px; font-size:.72rem}
   .step {min-height:26px; border-radius:4px}
 }
