@@ -34,7 +34,7 @@
       sections: [{ inst: 'clarinet', covers: [{ inst: 'eb-clarinet' }, { inst: 'bass-clarinet', except: ['D#3'] }],
         unsure: ['D#4', 'A#5', 'G#6', 'A6', 'A#6', 'B6', 'C7'], doubt: 'fixed',
         why: 'We corrected the sliver-key E♭4: it needs left fingers 1 and 2, and we had only 1. We also added one-and-one E♭ and B♭ from a school band chart. From G♯6 up, players use many different fingerings; we show the first ones The Woodwind Fingering Guide lists.' },
-      { inst: 'bass-clarinet', only: ['D#3'], unsure: ['D#3'], doubt: 'choice', why: 'This matches a school band chart. The low E♭ key sits in different places on different bass clarinets.' }],
+      { inst: 'bass-clarinet', only: ['D#3'], unsure: ['D#3'], doubt: 'choice', why: 'Bass clarinet low E♭ matches a school band chart, but its key sits in different places on different bass clarinets.' }],
       ask: ['Does bass clarinet need different fingerings anywhere, especially above the break?'] },
     { id: 'sax', name: 'Saxophones', family: 'woodwinds',
       sections: [{ inst: 'bari-sax', title: 'All saxophones', covers: [{ inst: 'soprano-sax' }, { inst: 'alto-sax' }, { inst: 'tenor-sax' }],
