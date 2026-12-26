@@ -249,7 +249,7 @@
     var calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
     function size() { var d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); draw(); }
     // The chord's name has the top of the picture to itself.
-    var y = function (n) { var top = H > 170 ? 74 : H > 110 ? 44 : 32; return H - 12 - (n - 35) / 51 * (H - 12 - top); }, x = function (t) { return W - 50 - (clock - t) * SPEED; };
+    var y = function (n) { var top = H > 170 ? 96 : H > 110 ? 44 : 32; return H - 12 - (n - 35) / 51 * (H - 12 - top); }, x = function (t) { return W - 50 - (clock - t) * SPEED; };
     function begin(who, c, v) {
       end(who); if (open) open.t1 = clock;
       var before = segs[segs.length - 1], notes = (v.bass != null ? [v.bass] : []).concat(v.up);
