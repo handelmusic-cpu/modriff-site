@@ -327,6 +327,7 @@ const curPattern = () => P.patterns[clock.playing ? clock.current : P.pattern];
 function togglePlay() { clock.playing ? stop() : start(); }
 async function start() {
   await wake();
+  if (!clock.playing) wakeFrame();
   if (NATIVE) {
     clock.playing = true;
     clock.songPos = 0;
@@ -583,6 +584,7 @@ function paintTransport() {
   $('modeSong').setAttribute('aria-pressed', P.songMode);
 }
 function frame() {
+  idleFrame = 0;
   pollNative();
   if (clock.playing) {
     const s = playingStep();
@@ -595,8 +597,12 @@ function frame() {
     }
     if (view === 'sound') soundHead();
   } else if ($('pos').value !== '1.1') $('pos').value = '1.1';
-  requestAnimationFrame(frame);
+  // Stopped, only Ableton Link's row and tempo can change: four looks a second, not one a frame.
+  if (clock.playing) requestAnimationFrame(frame);
+  else idleFrame = setTimeout(frame, 250);
 }
+let idleFrame = 0;
+function wakeFrame() { if (!idleFrame) return; clearTimeout(idleFrame); idleFrame = 0; requestAnimationFrame(frame); }
 
 // ---------- sound view ----------
 let wave, chopMode = 'hits';
