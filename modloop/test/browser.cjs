@@ -56,6 +56,8 @@ async function check(browser) {
 
   for (const [width, height] of [[320,568],[375,812],[667,375],[844,390],[768,1024],[1024,768],[1280,840],[1440,900],[390,844]]) {
     await page.setViewportSize({ width, height });
+    // The page picks one view or both when its media query changes, a frame after the resize.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const metrics = await page.evaluate(() => {
       const boxes = Array.from(document.querySelectorAll('.ring'), el => el.getBoundingClientRect());
       const hits = boxes.filter(r => document.elementFromPoint(r.x + r.width/2, r.y + r.height/2)?.closest('.ring'));
@@ -72,7 +74,8 @@ async function check(browser) {
   }
   await tap('#demo');
   await first('playing');
-  assert.equal(await page.locator('[data-state=playing]').count(), 4);
+  assert.equal(await page.locator('.track[data-state=playing]').count(), 4);
+  assert.equal(await page.locator('.lane[data-state=playing]').count(), 4);
   assert.equal(await page.evaluate(() => window.grants), 0);
   await tap('.track .mute');
   await tap('#mixer');

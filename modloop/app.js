@@ -295,7 +295,7 @@ function download(clips) {
 for (const id of ['play','stop','demo','mic','click','undo']) $(id).onclick = () => perform(id);
 // A window with room shows the rings above the timeline; the rest have a view each.
 const views = { loops:'pads', timeline:'lanes', mixer:'mix' };
-const roomy = matchMedia('(min-width:900px) and (min-height:760px), (min-width:700px) and (min-height:1000px)');
+const roomy = matchMedia('(min-width:900px) and (min-height:800px), (min-width:700px) and (min-height:1000px)');
 function show(id) {
   const both = roomy.matches;
   if (both && id === 'timeline') id = 'loops';
