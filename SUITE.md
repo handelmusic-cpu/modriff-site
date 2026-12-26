@@ -12,6 +12,7 @@
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
 | mõd*Sämpler* | sample it: pads and a keyboard, record, chop, sequence, effects | `/modsampler/` | `modriff-site` repo, `modsampler/`; design in `docs/superpowers/specs/2026-12-15-modsampler-design.md` |
 | mõd*FXY* | play effects: mõdRïff's X/Y effects pad on your own songs and the microphone | `/modfxy/` (unlisted preview) | `modriff-site` repo, `modfxy/`; effects: `modriff` repo `index.html`, cut out by `build/sync-apps.sh modfxy` |
+| mõd*Chörds* | find chords: a piano whose keys are the chords of your key, and the borrowed ones between them | `/modchords/` (unlisted preview) | `modriff-site` repo, `modchords/`; theory: `modSuite` repo `packages/mod-core`, copied by `build/sync-apps.sh modchords`; sound: `modsinth/engine/` |
 | mõd*Vision* | Turn audio into music videos with timed lyrics | `/modvision/` | `audio-visualizer` repo with self-hosted lyric recognition here |
 
 ## What makes them one suite today
@@ -92,6 +93,7 @@ when an app's own copy differed, so its repo can take the new one). Tests:
 | Music Playground | mõdStäff | the Song Maker tune, each square an eighth note | Song Maker > Open in mõdStäff |
 | mõdRïff | mõdRatio | the chord playing now, as a `pitchset` (root and semitones, named set when it is one), opening on it in Chord frequencies | not built yet: mõdRatio receives it; mõdRïff's send side is next |
 | mõdRïff | mõdRatio | the groove's polyrhythm as a `rhythm` (lanes, tempo, the bar as the cycle) with the chord for the strikes | not built yet: mõdRatio receives it; mõdRïff's send side is next |
+| mõdChörds | mõdStäff | the song's chords in the chosen rhythm, as MIDI with its key signature | Export > Open in mõdStäff |
 | any page | mõdRatio | a link with a `pitchset` or `rhythm` fragment (a lesson, a post) | `/viz/#mod=1&kind=…` |
 
 Every MIDI mõdRïff writes (chart and Bounce) carries a key signature: the major scale that
@@ -120,4 +122,4 @@ local copy of this site (see the commits that added them).
   instead of their own copies: ROADMAP item 9.
 
 Storage keys must not collide: mõdRïff uses `modo-*` (and never renames them), mõdStäff
-`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdRatio stores nothing, mõdSämpler uses the `modsampler` database and `modsampler-*` keys; new shared data goes under `mod-suite` only.
+`mn_*` and the `modscore` database, Music Playground `mp_*`; mõdRatio stores nothing, mõdChörds `modchords-v1`, mõdSämpler uses the `modsampler` database and `modsampler-*` keys; new shared data goes under `mod-suite` only.
