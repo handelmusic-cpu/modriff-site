@@ -43,6 +43,11 @@ const url = process.argv[2] || 'http://127.0.0.1:8777/modsampler/', shots = proc
     assert.ok(await page.evaluate(() => document.getElementById('unlockDlg').open), 'bank B asks for the unlock');
     assert.match(await page.textContent('#unlockBuy'), /\$6\.99/);
     assert.ok(await page.$$eval('a[href]', as => as.every(a => a.href.startsWith('https://modriff.com/'))), 'links leave for the site');
+    // Stopped, the player is asked where it is about four times a second, not once a frame.
+    const asked = () => page.evaluate(() => calls.filter(c => c.method === 'position').length);
+    const before = await asked(); await page.waitForTimeout(2000);
+    const idle = await asked() - before;
+    assert.ok(idle >= 4 && idle <= 10, 'idle position reads in 2 s: ' + idle);
     assert.deepEqual(errors, []);
     console.log('App page: 16 factory sounds in the native player, a pad plays, bank B asks for the unlock, links go to the site.');
   } finally { await browser.close(); }
