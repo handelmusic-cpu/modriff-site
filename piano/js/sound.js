@@ -26,6 +26,8 @@
   }
 
   var api = {}, pedal = false, held = [];
+  api.nearest = nearestSample;
+  api.url = function (s) { return BASE + fileFor(s); };
   // Call from a tap: Safari only starts audio from one.
   api.init = function () {
     if (!ctx) {
