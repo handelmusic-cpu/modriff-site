@@ -57,7 +57,7 @@
       var late = new Promise(function (go) { setTimeout(go, 3000, false); });   // never a key that waits for ever
       return Promise.race([up, late]).then(function (ok) {
         if (!ok || !eng.node) return false;
-        var port = eng.node.port, own = port.postMessage.bind(port), set = eng.fx.set.bind(eng.fx), wake = eng.wake.bind(eng), slot = {}, n = 0;
+        var port = eng.node.port, set = eng.fx.set.bind(eng.fx), wake = eng.wake.bind(eng), slot = {}, n = 0;
         MS.HOST_PARAMS.forEach(function (p) { if (/^(fx|master)\./.test(p.id)) slot[p.id] = n++; });
         port.postMessage = function (m) {
           var o = {}; FIELDS.forEach(function (k) { if (k in m) o[k] = m[k]; });
@@ -65,8 +65,7 @@
           if (m.v != null) o.v = list(m.v);
           // `at` is on the page's clock; the engine has its own, so it is told how far ahead, and when that was true.
           if (m.at != null) { o.atRel = Math.max(0, Math.round((m.at / eng.ctx.sampleRate - eng.ctx.currentTime) * sr)); o.ts = Date.now(); }
-          queue(o);
-          return own(m);
+          queue(o);   // and not to the worklet: it would play every note to nobody
         };
         eng.fx.set = function (id, value, fromMod) {
           if (!fromMod && slot[id] != null && MS.PARAM[id]) queue({ t: 'fx', i: slot[id], v: MS.toNumber(MS.PARAM[id], value) });
