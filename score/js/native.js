@@ -13,9 +13,6 @@
   const call=(plugin,method,args)=>C.nativePromise(plugin,method,args||{});
   const warn=e=>console.warn('mõdStäff native',e&&e.message||e);
 
-  // Heard with the ring switch on silent, as a music app should be.
-  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
-
   // ── Files out ──
   function base64(blob){
     return new Promise((resolve,reject)=>{
