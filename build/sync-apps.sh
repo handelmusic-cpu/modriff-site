@@ -170,6 +170,8 @@ b = s.find('/* ── Library sheet', a)
 if a < 0 or b < 0: sys.exit('mõdSïnth panel CSS not found in modriff/index.html: look for its heading comment')
 pathlib.Path(sys.argv[2]).write_text('/* Copied from modriff/index.html by build/sync-apps.sh modsinth. Do not edit. */\n' + s[a:b], encoding='utf-8')
 PYCSS
+  # The Solo strip's scales, note names and key colours, out of mõdRïff's own tables.
+  node "$here/build/modsinth/make-scales.cjs" "$src_root/modriff/index.html" "$dst/scales.js"
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi

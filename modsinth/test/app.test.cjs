@@ -83,6 +83,11 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   await page.waitForFunction(() => window.modSinth.cur().eng._nat && window.modSinth.cur().eng._nat.live, null, { timeout: 15000 });
   await page.keyboard.press('KeyA'); await page.waitForTimeout(100);
   ok(await N(page, () => window.__native.msgs.some(m => m.t === 'on' || (m.t && /on/i.test(m.t) && (m.n != null || m.note != null)))), 'free: a key plays the native engine');
+  await page.click('#as-solo'); await N(page, () => { window.__native.msgs.length = 0; });
+  const sk = await page.evaluate(() => { const r = document.getElementById('solo-keys').getBoundingClientRect(); return [r.left + 10, r.top + 30, +document.querySelector('.sk').dataset.note + 12]; });
+  await page.touchscreen.tap(sk[0], sk[1]); await page.waitForTimeout(100);
+  ok(await page.evaluate(n => { const m = window.__native.msgs, on = m.findIndex(x => x.t === 'on' && x.note === n); return on >= 0 && m.slice(on).some(x => x.t === 'off' && x.note === n); }, sk[2]), 'free: the Solo strip plays the native engine and lets go');
+  await page.click('#as-piano');
   await page.click('.trk.add');
   ok(await sheetUp(page) && await N(page, () => window.modSinth.tracks().length === 1), 'free: a second synth asks for the unlock');
   await shot(page, 'unlock-sheet');

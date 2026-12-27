@@ -213,7 +213,36 @@ input[type=range]{accent-color:var(--lit); width:100%}
 .k.b{height:60%; background:linear-gradient(#2c345c, #10142c); border:1px solid #0b0d18; z-index:2}
 .k.w.on{background:linear-gradient(#fff, var(--lit))}
 .k.b.on{background:linear-gradient(color-mix(in srgb, var(--lit) 70%, #fff), var(--lit))}
-body:not([data-view=play]) #kb{height:clamp(80px, 15vh, 130px)}
+body:not([data-view=play]) :is(#kb, #solo){height:clamp(80px, 15vh, 130px)}
+/* The Solo strip: mõdRïff's, one key for each note of the chosen scale. A slide belongs to the keys (it plays the notes
+   it crosses), so the bar above them is what moves along the four octaves. */
+.seg{display:flex; flex:none}
+.seg .btn{border-radius:10px 0 0 10px}
+.seg .btn + .btn{border-radius:0 10px 10px 0; margin-left:-1px}
+.seg .btn[aria-pressed=true]{position:relative; border-color:var(--lit); color:var(--ink); box-shadow:0 0 0 1px var(--lit) inset}
+#solo-ctl{display:flex; align-items:center; gap:8px; min-width:0}
+#solo-ctl select{min-width:0; height:38px; padding:0 8px; border-radius:10px; border:1px solid var(--edge); background:var(--body2); color:var(--ink)}
+#solo-key{flex:none; width:64px}
+#solo-scale{flex:0 1 190px}
+#solo{flex:none; height:clamp(110px, 24vh, 200px); display:flex; flex-direction:column; min-width:0}
+#solo-range{position:relative; flex:none; height:22px; touch-action:none; cursor:grab}
+#solo-range::before{content:''; position:absolute; left:0; right:0; top:7px; height:8px; border-radius:4px; background:var(--glass); border:1px solid var(--edge)}
+#solo-win{position:absolute; top:5px; height:12px; border-radius:6px; background:color-mix(in srgb, var(--lit) 55%, transparent); border:1px solid var(--lit); pointer-events:none}
+#solo-keys{flex:1; min-height:0; display:flex; gap:4px; overflow:hidden; touch-action:none; cursor:pointer}
+.sk{position:relative; flex:none; border-radius:10px; overflow:hidden; background:var(--body2); border:1px solid var(--edge);
+  display:flex; align-items:flex-end; justify-content:center; padding-bottom:12px; font-size:15px; font-weight:600}
+.sk::before{content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--lit); opacity:.6}
+.sk.root::after{content:''; position:absolute; left:50%; bottom:5px; width:16px; height:3px; border-radius:2px; transform:translateX(-50%); background:var(--kp)}
+.sk i{font-style:normal; font-size:.65em; font-weight:400; color:var(--ink2); margin-left:1px}
+.sk.on{border-color:var(--lit); background:color-mix(in srgb, var(--lit) 45%, var(--body2))}
+#notes-sheet{position:fixed; inset:0; z-index:20; background:rgba(5,7,16,.7); display:flex; align-items:center; justify-content:center; padding:16px}
+#notes-sheet .sheet{width:min(460px, 100%); max-height:100%; overflow:auto; padding:16px; background:var(--body); border:1px solid var(--edge); border-radius:18px}
+#notes-sheet h2{margin:0; flex:1; font-size:17px; font-weight:600}
+#notes-row{display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin:14px 0}
+#notes-row .btn{min-height:48px; padding:4px}
+.presets{display:flex; gap:8px; flex-wrap:wrap}
+/* On a phone held upright the key and scale get a row of their own, under the octave and the status line. */
+@media (max-width:720px){ #bar{flex-wrap:wrap} #status{flex:1 1 0; min-width:0} #solo-ctl{order:1; flex:1 0 100%} #solo-scale{flex:1 1 0} }
 footer{flex:none; font-size:12px; color:var(--ink2); text-align:center}
 footer a{color:var(--ink2)}
 #strip{display:flex; flex-direction:column; gap:10px; flex:none}
@@ -223,10 +252,10 @@ footer a{color:var(--ink2)}
   /* The synths and the tabs share one row, and nothing in the middle insists on a height,
      or the grid (140px) pushed the octave row down over the keys. */
   #strip{flex-direction:row; gap:12px; align-items:flex-end} #strip #tracks{flex:0 1 auto; min-width:0} #strip .tabs{flex:1 1 auto; min-width:0}
-  #morph{min-height:0} #grid{min-height:48px} #moves{height:36px} .snd{padding:5px 12px} .tab{min-height:32px} #kb{height:27vh}
-  body:not([data-view=play]) #kb{height:24vh}
+  #morph{min-height:0} #grid{min-height:48px} #moves{height:36px} .snd{padding:5px 12px} .tab{min-height:32px} :is(#kb, #solo){height:27vh}
+  body:not([data-view=play]) :is(#kb, #solo){height:24vh}
   /* Sequence on its side: grid and moves need the room more than the keys do. */
-  body[data-view=seq] #kb{height:18vh} body[data-view=seq] #bar{display:none}
+  body[data-view=seq] :is(#kb, #solo){height:18vh} body[data-view=seq] #bar{display:none}
   #hint{display:none}   /* on a pad this short it sat on top of the Tone label */
 }
 </style>
@@ -303,12 +332,25 @@ footer a{color:var(--ink2)}
 </main>
 
 <div id="bar">
+  <div class="seg" role="group" aria-label="What to play on">
+    <button id="as-piano" class="btn" type="button" title="A piano keyboard, every note">Piano</button>
+    <button id="as-solo" class="btn" type="button" title="The Solo strip: only the notes of the key and scale you choose. Slide across it to run through them. The letter keys from A play the scale too">Solo</button>
+  </div>
   <button id="down" class="btn" type="button" aria-label="Octave down">&minus;</button>
   <span class="oct" id="octv">C3</span>
   <button id="up" class="btn" type="button" aria-label="Octave up">+</button>
+  <div id="solo-ctl" hidden>
+    <select id="solo-key" aria-label="Key"></select>
+    <select id="solo-scale" aria-label="Scale"></select>
+    <button id="solo-notes" class="btn" type="button" title="Choose the notes on the strip one by one">Notes</button>
+  </div>
   <span id="status">Tap a key to start</span>
 </div>
 <div id="kb" aria-label="Keyboard"></div>
+<div id="solo" aria-label="Solo strip" hidden>
+  <div id="solo-range" role="scrollbar" aria-orientation="horizontal" aria-controls="solo-keys" aria-label="Move along the strip" aria-valuemin="0" aria-valuemax="100"><div id="solo-win"></div></div>
+  <div id="solo-keys"></div>
+</div>
 <footer>Keys: A W S E D F T G Y H U J K, Z and X for the octave, 1–6 picks a synth, space plays. Everything stays in this browser. <a href="../privacy.html">Privacy</a></footer>
 
 <div id="lib" hidden>
@@ -319,6 +361,15 @@ footer a{color:var(--ink2)}
   </div>
 </div>
 
+<div id="notes-sheet" hidden>
+  <div class="sheet" role="dialog" aria-label="Notes on the strip">
+    <div class="sheet-top"><h2>Notes on the strip</h2><button id="notes-close" class="btn" type="button">Done</button></div>
+    <div id="notes-row"></div>
+    <div class="presets"><button id="notes-scale" class="btn" type="button">Whole scale</button><button id="notes-penta" class="btn" type="button">Pentatonic</button><button id="notes-all" class="btn" type="button">All twelve</button></div>
+  </div>
+</div>
+
+<script src="engine/scales.js"></script>
 <script src="engine/params.js"></script>
 <script src="engine/fx.js"></script>
 <script src="engine/engine.js"></script>
