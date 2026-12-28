@@ -21,7 +21,8 @@ const MAX_RECORD = 60;
 
 let P = newProject();
 let view = 'pads', padMode = 'pads', octave = 0, repeating = false, rate = '1/16', recording = false, fileName = '';
-const prefs = { snap: true, touchVel: true, scale: 'Minor', ...JSON.parse(localStorage.getItem('modkit-prefs') || '{}') };
+const stored = () => { try { return JSON.parse(localStorage.getItem('modkit-prefs') || '{}'); } catch { return {}; } };   // storage may be shut off
+const prefs = { snap: true, touchVel: true, scale: 'Minor', ...stored() };
 const savePrefs = () => { try { localStorage.setItem('modkit-prefs', JSON.stringify(prefs)); } catch {} };
 
 let sayTimer;
