@@ -1,0 +1,48 @@
+// The page's state as arrays of doubles, the way the player reads them. The other half is
+// native/modsynth/kitapi.h in the modriff repo: a field's place here is its place there, so change both together.
+import { T16 } from './notes.js';
+
+export const OP = { PADS: 1, MIX: 2, SEQ: 3, EVENT: 4 };
+export const EV = { ON: 1, OFF: 2, ALL_OFF: 3, PLAY: 4, STOP: 5, SKIP: 6, REPEAT: 7 };
+export const PAD_FIELDS = 24, POS_FIELDS = 14, HIT_FIELDS = 8, POSITION_SIZE = POS_FIELDS + HIT_FIELDS * 64;
+export const DELAY_BEATS = { '1/16': 0.25, '1/8': 0.5, '1/8.': 0.75, '1/4': 1, '1/4.': 1.5 };
+const B = v => (v ? 1 : 0);
+
+// One knob for the filter: left of the middle closes from the top, right of it from the bottom.
+export function filterOf(x) {
+  if (Math.abs(x) < 0.03) return [0, 0.7];
+  return x < 0 ? [1, 1 + x * 0.88] : [2, 0.12 + x * 0.72];
+}
+
+// The decay knob, 1 (the whole sound) down to 0 (20 ms), in seconds; 0 seconds tells the player "whole".
+export const decaySeconds = x => (x >= 0.995 ? 0 : 0.02 * Math.pow(200, x));
+
+export function packPads(pads, idOf) {
+  const out = new Float64Array(pads.length * PAD_FIELDS);
+  pads.forEach((p, i) => {
+    const [type, cutoff] = filterOf(p.filter);
+    out.set([idOf(p), p.start, p.end ?? -1, p.root, p.fine, p.pitch, B(p.reverse), p.gain * p.gain * 1.25, p.pan, p.attack * p.attack,
+      p.release, type, cutoff, p.reso, B(p.hold), B(p.hold), p.delay, p.reverb, B(p.mute), B(p.solo),
+      decaySeconds(p.decay), p.punch, p.drive, p.choke], i * PAD_FIELDS);
+  });
+  return out;
+}
+export const packMix = m => Float64Array.of(DELAY_BEATS[m.delayTime] ?? 0.75, m.delayFeedback, 0.5, m.reverbSize, 0.9, m.glue, m.volume);
+
+export function packSeq({ clips, song, songMode, clip, bpm, swing, click }) {
+  const out = [T16, 1, B(songMode), clip, bpm, swing, B(click), song.length, ...song];
+  for (const c of clips) {
+    out.push(c.bars, c.notes.length);
+    for (const n of c.notes) out.push(n.pad, n.at, n.note, n.vel, n.len);
+  }
+  return Float64Array.from(out);
+}
+export const packEvent = (kind, a = 0, b = 0, c = 0, d = 0) => Float64Array.of(kind, a, b, c, d);
+
+export function unpackPosition(d) {
+  const hits = [];
+  for (let k = 0, at = POS_FIELDS; k < d[13]; k++, at += HIT_FIELDS) {
+    hits.push({ on: !!d[at], playing: !!d[at + 1], pad: d[at + 2], clip: d[at + 3], note: d[at + 4], vel: d[at + 5], beat: d[at + 6], clock: d[at + 7] });
+  }
+  return { playing: !!d[0], clip: d[1], songPos: d[2], beat: d[3], tempo: d[4], linkEnabled: !!d[5], linkPeers: d[6], voices: d[7], peak: d[8], notes: d[9], lastPad: d[10], rate: d[11], latency: d[12], hits };
+}
