@@ -17,13 +17,16 @@ export function filterOf(x) {
 // The decay knob, 1 (the whole sound) down to 0 (20 ms), in seconds; 0 seconds tells the player "whole".
 export const decaySeconds = x => (x >= 0.995 ? 0 : 0.02 * Math.pow(200, x));
 
-export function packPads(pads, idOf) {
+// A kit's level, pan, Mute and Solo are folded into its pads here, so the player needs to know nothing of kits.
+// Choke numbers count inside one kit: two kits at once each cut off only their own open hat.
+export function packPads({ pads, kits }, idOf) {
+  const solo = kits.some(k => k.solo);
   const out = new Float64Array(pads.length * PAD_FIELDS);
   pads.forEach((p, i) => {
-    const [type, cutoff] = filterOf(p.filter);
-    out.set([idOf(p), p.start, p.end ?? -1, p.root, p.fine, p.pitch, B(p.reverse), p.gain * p.gain * 1.25, p.pan, p.attack * p.attack,
-      p.release, type, cutoff, p.reso, B(p.hold), B(p.hold), p.delay, p.reverb, B(p.mute), B(p.solo),
-      decaySeconds(p.decay), p.punch, p.drive, p.choke], i * PAD_FIELDS);
+    const [type, cutoff] = filterOf(p.filter), k = kits[i >> 4] || { vol: 0.8, pan: 0 }, off = k.mute || (solo && !k.solo);
+    out.set([idOf(p), p.start, p.end ?? -1, p.root, p.fine, p.pitch, B(p.reverse), p.gain * p.gain * 1.25 * k.vol * k.vol / 0.64, Math.max(-1, Math.min(1, p.pan + k.pan)), p.attack * p.attack,
+      p.release, type, cutoff, p.reso, B(p.hold), B(p.hold), p.delay, p.reverb, B(p.mute || off), B(p.solo && !off),
+      decaySeconds(p.decay), p.punch, p.drive, p.choke ? (i >> 4) * 8 + p.choke : 0], i * PAD_FIELDS);
   });
   return out;
 }

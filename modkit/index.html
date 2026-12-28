@@ -41,7 +41,7 @@
 </script>
 <meta name="theme-color" content="#101115">
 <title>mõdKït · Drum machine and sampler</title>
-<meta name="description" content="A drum machine and sampler: sixteen pads, a place to shape each sound, and a big piano roll. Thirty-four kits, or record your own.">
+<meta name="description" content="A drum machine and sampler: sixteen pads, a place to shape each sound, and a big piano roll. Thirty-four kits, up to six at once, or record your own.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -90,8 +90,8 @@
 
   <section id="view-pads" aria-label="Pads">
     <canvas id="mini" aria-label="The clip that is playing. Tap to open it in the roll."></canvas>
+    <div id="kits" role="group" aria-label="Kits that play together"></div>
     <div class="modes">
-      <div class="seg" role="group" aria-label="Bank"><button data-bank="0">A</button><button data-bank="1">B</button><button data-bank="2" title="A second kit, for percussion">Aux</button></div>
       <div class="seg grow" role="group" aria-label="What the pads play">
         <button data-padmode="pads" title="Sixteen sounds">Pads</button><button data-padmode="levels" title="One sound, sixteen levels">Levels</button><button data-padmode="notes" title="One sound, sixteen notes">Notes</button>
       </div>
@@ -150,6 +150,8 @@
   </section>
 
   <section id="view-mix" aria-label="Mix" hidden>
+    <div class="seg" role="group" aria-label="Mix"><button data-mix="kits">Kits</button><button data-mix="pads" id="mixPads">Pads</button></div>
+    <div id="kitFaders" class="faders kitfaders"></div>
     <div id="faders" class="faders"></div>
     <div id="master" class="knobs"></div>
     <div class="song">
@@ -175,9 +177,10 @@
 
 <dialog id="kitDlg" aria-labelledby="kitTitle">
   <div class="heading"><h2 id="kitTitle">Kits</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-  <div class="seg" role="group" aria-label="Where the kit goes"><button data-kitbank="0">Drums</button><button data-kitbank="2">Aux</button></div>
+  <div class="seg" role="group" aria-label="What to list first"><button data-kitsort="drums">Drums</button><button data-kitsort="aux">Percussion</button></div>
   <div id="kitList" class="list"></div>
   <label class="check"><input id="kitBeat" type="checkbox"><span>Put the kit's own beat in this clip too</span></label>
+  <button id="kitGone" class="danger"></button>
 </dialog>
 
 <dialog id="packDlg" aria-labelledby="packTitle">
@@ -246,10 +249,10 @@
   <div class="heading"><h2 id="helpTitle">How it works</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <p><strong>Pads.</strong> Play them. Levels puts the chosen sound on every pad from soft to loud; Notes puts it on every pad at a different pitch. With Repeat on, a held pad keeps hitting at the rate you pick, and sliding down softens it.</p>
   <p><strong>Keep.</strong> Play first, decide after. Whatever you just played goes into the clip when you tap Keep, even if nothing was recording. Played with the beat stopped, it sets the tempo too.</p>
-  <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next bank.</p>
+  <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next kit.</p>
   <p><strong>Split.</strong> Hold a hit to open its panel. ×2 to ×4 are ratchets inside a sixteenth; 3:2 is three hits in the time of two sixteenths, and so on. Each hit is its own note, so any of them can be moved, tuned or taken out. Chance is how often a hit plays; Flam and Ruff add soft hits just before it.</p>
-  <p><strong>Aux.</strong> A third bank with its own kit, for percussion. Change it and the drums stay as they are. Any pack can be tried before it is bought.</p>
-  <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record or open any sound, and chop a loop across bank B.</p>
+  <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
+  <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record or open any sound, and chop a loop across a kit of its own.</p>
   <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. Space plays, Delete removes what is selected, arrows move it.</p>
   <p class="note">The sounds are recordings released to the public domain (CC0) by the Versilian Community Sample Library, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you. Nothing leaves your device.</p>
 </dialog>

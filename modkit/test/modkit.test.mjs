@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import * as N from '../notes.js';
 import { BANK_B, LIBRARY, byFile } from '../library.js';
 import { KITS, PACKS, kitById, packOf } from '../packs.js';
-import { newProject, upgrade, pack, unpack, kitBeat, kitPads, layBeat, PADS } from '../project.js';
+import { newProject, upgrade, pack, unpack, kitBeat, kitPads, layBeat, putKit, removeKit, PADS } from '../project.js';
 import { packPads, packSeq, stepOf, PAD_FIELDS } from '../wire.js';
 
 test('swing maps ticks to beats and back', () => {
@@ -75,8 +75,23 @@ test('the Aux kit and its beat leave the drums alone', () => {
   const p = newProject('analog'), was = p.clips[0].notes.length, c = layBeat(p.clips[0], kitById('latin'), 2);
   assert.equal(c.notes.filter(n => n.pad < 32).length, was);
   assert.ok(c.notes.some(n => n.pad >= 32 && n.at >= 384));
-  const old = { ...p, pads: p.pads.slice(0, 32), auxKit: undefined };
-  assert.equal(upgrade(old).pads[32].name, 'Shaker');
+  // A project from before kits were a list: two banks, or three.
+  const { kits, ...one } = p, old = upgrade({ ...one, kit: 'jazz', pads: p.pads.slice(0, 32) });
+  assert.equal(old.pads[32].name, 'Shaker');
+  assert.deepEqual(old.kits.map(k => k.id), ['jazz', 'extras', 'perc']);
+});
+test('six kits: each keeps to its own pads, hits, choke and level', () => {
+  const p = newProject('analog');
+  for (const id of ['studio', 'hiphop', 'latin']) { putKit(p, id, p.kits.length); p.clips[0] = layBeat(p.clips[0], kitById(id), p.kits.length - 1); }
+  assert.equal(p.kits.length, 6); assert.equal(p.pads.length, PADS);
+  p.kits[3].vol = 0.4; p.kits[4].mute = true;
+  const d = packPads(p, () => 1), f = (pad, field) => d[pad * PAD_FIELDS + field];
+  assert.ok(Math.abs(f(48, 7) - p.pads[48].gain ** 2 * 1.25 / 4) < 1e-9);
+  assert.equal(f(64, 18), 1); assert.equal(f(48, 18), 0);
+  assert.notEqual(f(6, 23), f(54, 23)); assert.equal(f(54, 23), f(55, 23));
+  const hits = k => p.clips[0].notes.filter(n => n.pad >> 4 === k).length, was = [hits(0), hits(4), hits(5)], name = p.pads[64].name;
+  removeKit(p, 3);
+  assert.deepEqual([hits(0), hits(3), hits(4)], was); assert.equal(p.pads[48].name, name); assert.equal(p.pads.length, PADS); assert.equal(hits(5), 0);
 });
 test('packs: every kit is in one, free kits use only free sounds, paid pads say whose they are', () => {
   assert.equal(new Set(PACKS.flatMap(p => p.kits)).size, KITS.length);
@@ -94,6 +109,6 @@ test('a project survives its file, and a damaged one is made safe', () => {
   assert.throws(() => unpack(new ArrayBuffer(40)));
   const bad = upgrade({ pads: [{ gain: 'x', pitch: 900 }], clips: [{ bars: 99, notes: [{ pad: 99, at: 0 }, null] }] });
   assert.equal(bad.pads.length, PADS); assert.equal(bad.pads[0].pitch, 24); assert.equal(bad.clips[0].notes.length, 0);
-  assert.equal(packPads(bad.pads, () => 1).length, PADS * PAD_FIELDS);
+  assert.equal(packPads(bad, () => 1).length, PADS * PAD_FIELDS);
   assert.ok(packSeq({ ...bad, click: false }).every(Number.isFinite));
 });

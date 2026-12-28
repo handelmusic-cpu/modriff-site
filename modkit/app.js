@@ -10,7 +10,7 @@ import { CATEGORIES, LIBRARY, byFile } from './library.js';
 import { PACKS, KITS, kitById, packById, packOf } from './packs.js';
 import * as shop from './shop.js';
 import { makeHitPanel } from './hitpanel.js';
-import { PADS, CLIPS, BANKS, AUX, blankPad, libraryPad, kitPads, layBeat, newProject, upgrade, userAudio, pack, unpack } from './project.js';
+import { PADS, CLIPS, MAX_KITS, OTHER_KITS, blankPad, libraryPad, padsFor, putKit, removeKit, kitTitle, kitHeard, layBeat, newProject, upgrade, userAudio, pack, unpack } from './project.js';
 import { OP, EV, DELAY_BEATS, stepOf, packPads, packMix, packSeq } from './wire.js';
 import { makePlayer, renderWav } from './engine.js';
 import { NATIVE, call, kit as native, listen, bytesToB64, b64ToBytes } from './native.js';
@@ -64,7 +64,7 @@ function dirty(...what) {
 function flush() {
   if (!player || (!NATIVE && !player.node)) return stale.clear();
   if (stale.has('mix')) player.send(OP.MIX, packMix(P.mix));
-  if (stale.has('pads')) player.send(OP.PADS, packPads(P.pads, playable));
+  if (stale.has('pads')) player.send(OP.PADS, packPads(P, playable));
   if (stale.has('seq')) player.send(OP.SEQ, packSeq({ ...P, click: prefs.click }));
   stale.clear();
 }
@@ -135,9 +135,10 @@ function save() { store.saveProject(P).catch(() => { if (!save.told) { save.told
 function step(from, to) {
   if (!from.length) return;
   to.push(LIGHT(P));
-  const { clip, selected, bank } = P;
+  const { clip, selected, bank } = P, many = P.kits.length;
   P = from.pop();
   Object.assign(P, { clip, selected, bank });   // Undo takes back the music, not where you are looking
+  if (P.kits.length !== many) kitsMoved();
   lastTag = null;
   roll.sel.clear();
   after('pads', 'mix', 'seq');
@@ -148,7 +149,7 @@ const editPad = (change, tag, i = P.selected) => { before(tag && tag + i); Objec
 
 // ---------- playing ----------
 const colorOf = i => COLORS[P.pads[i].c] || COLORS[5];
-const tagOf = i => (i >> 4 === AUX ? 'Aux ' : BANKS[i >> 4]) + (i % 16 + 1);
+const tagOf = i => (i >> 4) + 1 + '-' + (i % 16 + 1);   // kit, then pad
 const held = new Map();   // pad:note -> what the hit became, for its length
 function hit(i, note = 0, vel = 0.9) {
   wake();
@@ -270,6 +271,7 @@ function glow(i, note) {
   roll.flash(i, note);
   roll.draw();
   const els = [];
+  if (i >> 4 !== P.bank && $('kits').children[i >> 4]) els.push($('kits').children[i >> 4]);   // a kit that plays off the screen
   for (const el of $('grid').children) { const [p, n, v] = plays(Number(el.dataset.k)); if (p === i && n === note && (!v || el.classList.contains('down'))) els.push(el); }
   if (view === 'sound' && $('strip').children[i % 16] && i >> 4 === P.bank) els.push(stripPad(i % 16));
   for (const el of els) { el.classList.add('hit'); clearTimeout(el.off); el.off = setTimeout(() => el.classList.remove('hit'), 120); }
@@ -327,7 +329,7 @@ function paintPad(el, i, big, small, on) {
   const pad = P.pads[i];
   el.style.setProperty('--c', colorOf(i));
   el.classList.toggle('empty', !pad.src);
-  el.classList.toggle('muted', pad.mute || (!pad.solo && P.pads.some(p => p.solo)));
+  el.classList.toggle('muted', pad.mute || !kitHeard(P.kits, i >> 4) || (!pad.solo && P.pads.some(p => p.solo)));
   el.classList.toggle('sel', on);
   if (el.lastChild.textContent !== big) el.lastChild.textContent = big;
   if (el.firstChild.textContent !== small) el.firstChild.textContent = small;
@@ -339,7 +341,7 @@ function paintPads() {
     else paintPad(el, i, fixed ? Math.round(fixed * 127) + '' : noteName(P.pads[i].root + note), k ? '' : P.pads[i].name, note === 0 && !fixed);
     el.setAttribute('aria-label', el.lastChild.textContent);
   }
-  document.querySelectorAll('[data-bank]').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.bank) === P.bank));
+  paintKitRow();
   document.querySelectorAll('[data-padmode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.padmode === padMode));
   $('repeatBtn').setAttribute('aria-pressed', repeating);
   $('rates').hidden = !repeating;
@@ -438,10 +440,46 @@ const roll = new Roll($('roll'), {
   // Pulled shorter and back again in one drag, nothing is lost: each step starts from the clip as it was.
   setBars: (bars, tag) => { before(tag); P.clips[P.clip] = structuredClone(past[past.length - 1].clips[P.clip]); N.setBars(P.clips[P.clip], bars); after('seq'); },
   editing: () => panel.isOpen, openHit: n => { if (P.selected !== n.pad) select(n.pad); panel.open(n); },
-  bankName: () => BANKS[P.bank].length > 1 ? BANKS[P.bank] : 'Bank ' + BANKS[P.bank], nextBank: () => setBank((P.bank + 1) % BANKS.length),
+  bankName: () => 'Kit ' + (P.bank + 1), nextBank: () => setBank((P.bank + 1) % P.kits.length),
   select, play: hit, stop: lift, preview, beat: playTick, changed: () => { paintRoll(); paintPads(); },
 });
 const panel = makeHitPanel($, { roll, edit: editClip, clip: () => P.clips[P.clip], preview, playing: () => pos.playing, say, done: () => paintRoll() });
+// The row of kits: a tap looks at one, a tap on the one in view changes it, + adds another to play along.
+const KIT_COLORS = ['#ffb03a', '#2ad4c8', '#bd7dff', '#5fdc6a', '#ff5a5f', '#4aa5ff'];
+function buildKitRow() {
+  for (let k = 0; k <= MAX_KITS; k++) {
+    const b = document.createElement('button');
+    b.className = 'kit';
+    b.innerHTML = '<b></b><span></span>';
+    b.style.setProperty('--c', KIT_COLORS[k]);
+    b.onclick = () => (k >= P.kits.length ? openKits(P.kits.length) : k === P.bank ? openKits() : setBank(k));
+    $('kits').append(b);
+  }
+}
+function paintKitRow() {
+  const n = P.kits.length;
+  [...$('kits').children].forEach((b, k) => {
+    const title = k < n ? kitTitle(P.kits[k]) : '';
+    b.hidden = k > n || k >= MAX_KITS;
+    b.classList.toggle('add', k === n);
+    b.classList.toggle('muted', k < n && !kitHeard(P.kits, k));
+    b.setAttribute('aria-pressed', k === P.bank);
+    b.setAttribute('aria-label', k < n ? 'Kit ' + (k + 1) + ', ' + title : 'Add a kit');
+    b.title = k < n ? title : 'Another kit to play along, up to ' + MAX_KITS;
+    b.firstChild.textContent = k < n ? k + 1 : '+';
+    b.lastChild.textContent = k === n && n < 4 ? 'Kit' : title;
+  });
+}
+// Pads have new numbers: nothing that was held, played or waiting to be kept may be read by the old ones.
+function kitsMoved() {
+  player?.event(EV.ALL_OFF);
+  for (let i = 0; i < PADS; i++) player?.event(EV.REPEAT, i, 60, 0, 0);
+  held.clear(); previews.clear();
+  kept = [];
+  $('keep').disabled = true;
+  P.bank = Math.min(P.bank, P.kits.length - 1);
+  P.selected = P.bank * 16 + P.selected % 16;
+}
 function setBank(b) {
   P.bank = b;
   P.selected = b * 16 + P.selected % 16;
@@ -457,7 +495,7 @@ function paintRoll() {
   $('delBtn').textContent = n ? 'Delete' : 'Clear';
   $('dupBtn').textContent = n ? 'Repeat' : 'Double';
   $('dupBtn').title = n ? 'Copy the selected hits right after themselves' : 'Twice as long, played twice';
-  $('selInfo').textContent = n ? n + ' selected' : roll.mode === 'notes' ? P.pads[P.selected].name : BANKS[P.bank];
+  $('selInfo').textContent = n ? n + ' selected' : roll.mode === 'notes' ? P.pads[P.selected].name : kitTitle(P.kits[P.bank]);
   $('hitBtn').setAttribute('aria-pressed', panel.isOpen);
   panel.paint();
   roll.draw();
@@ -633,15 +671,17 @@ function paintLibrary() {
 }
 
 // ---------- kits and packs ----------
-let kitBank = 0;
+let kitBank = 0, kitSort = 'drums';
 const lock = () => { const s = document.createElement('span'); s.className = 'lock'; s.textContent = '🔒'; s.setAttribute('aria-label', 'Locked'); return s; };
-function openKits() {
-  kitBank = P.bank === AUX ? AUX : 0;
+function openKits(at = P.bank) {
+  kitBank = at;
+  // Drums and something to play already: what is missing is most likely percussion.
+  kitSort = at < P.kits.length ? (kitById(P.kits[at].id)?.aux ? 'aux' : 'drums') : P.kits.some(k => kitById(k.id)?.aux) ? 'drums' : 'aux';
   showKits();
   $('kitDlg').showModal();
   $('kitList').scrollTop = 0;
 }
-const kitIn = bank => kitById(bank === AUX ? P.auxKit : P.kit);
+const kitIn = bank => kitById(P.kits[bank]?.id);
 function showKits() {
   const c = P.clips[P.clip], kit = kitIn(kitBank), mine = c.notes.filter(n => n.pad >> 4 === kitBank);
   const own = kit && layBeat(c, kit, kitBank).notes.filter(n => n.pad >> 4 === kitBank);
@@ -651,10 +691,24 @@ function showKits() {
 }
 function paintKits() {
   const bank = kitBank, now = kitIn(bank)?.id;
-  document.querySelectorAll('[data-kitbank]').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.kitbank) === bank));
-  // What suits the bank first: drum kits for Drums, percussion for Aux. Any kit can go on either.
-  const suits = k => !!k.aux === (bank === AUX), weight = p => (p.id === 'free' ? 0 : p.kits.some(id => suits(kitById(id))) ? 1 : 2);
+  $('kitTitle').textContent = bank < P.kits.length ? 'Kit ' + (bank + 1) : 'Add a kit';
+  $('kitGone').hidden = bank >= P.kits.length;
+  $('kitGone').disabled = P.kits.length < 2;
+  $('kitGone').textContent = 'Take kit ' + (bank + 1) + ' out';
+  document.querySelectorAll('[data-kitsort]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kitsort === kitSort));
+  const suits = k => !!k.aux === (kitSort === 'aux'), weight = p => (p.id === 'free' ? 0 : p.kits.some(id => suits(kitById(id))) ? 1 : 2);
   const keep = $('kitList').scrollTop;
+  const other = document.createElement('div'), title = document.createElement('h3');
+  other.className = 'pack';
+  title.textContent = 'Other';
+  other.append(title);
+  const others = [other, ...['extras', 'empty'].map(id => {
+    const b = document.createElement('button');
+    b.textContent = id === 'empty' ? 'Empty pads' : OTHER_KITS[id];
+    b.setAttribute('aria-pressed', P.kits[bank]?.id === id);
+    b.onclick = () => loadKit({ id, pack: 'free' }, bank);
+    return b;
+  })];
   $('kitList').replaceChildren(...[...PACKS].sort((a, b) => weight(a) - weight(b)).flatMap(p => {
     const head = document.createElement('div'), name = document.createElement('h3');
     head.className = 'pack';
@@ -677,22 +731,22 @@ function paintKits() {
       b.onclick = () => loadKit(k, bank);
       return b;
     })];
-  }));
+  }), ...others);
   $('kitList').scrollTop = keep;
 }
 async function loadKit(k, bank) {
   if (!shop.isOpen(k.pack)) trying(k.pack);
-  // Two kits at once each cut off only their own open hat.
-  const pads = kitPads(k).map(p => (bank === AUX && p.choke === 1 ? { ...p, choke: 2 } : p));
+  const pads = padsFor(k.id);
   await Promise.allSettled(pads.map(p => ensure(keyOf(p))));
-  before('kits');
-  P.pads.splice(bank * 16, 16, ...pads);
-  P[bank === AUX ? 'auxKit' : 'kit'] = k.id;
-  if ($('kitBeat').checked) {
+  if (bank > P.kits.length) return;   // two taps on + while the sounds came in
+  before('kits' + bank + ':' + P.kits.length);
+  putKit(P, k.id, bank, pads);
+  if (P.bank !== bank) setBank(bank);
+  if (k.beat && $('kitBeat').checked) {
     const alone = P.clips[P.clip].notes.every(n => n.pad >> 4 === bank);
     P.clips[P.clip] = layBeat(P.clips[P.clip], k, bank);
-    // Under a beat that is already there, percussion takes that beat's tempo.
-    if (bank !== AUX || alone) { P.bpm = k.bpm; P.swing = k.swing; }
+    // The first kit sets the tempo; one that joins a beat takes the tempo that is there.
+    if (!bank || alone) { P.bpm = k.bpm; P.swing = k.swing; }
     roll.sel.clear();
     roll.fit();
   }
@@ -863,29 +917,34 @@ function paintChop() {
   const cuts = chop.by === 'hits' ? onsets(slice(s, start, end), Number($('chopSens').value)).map(c => c + start) : evenCuts(start, end, Number($('chopCount').value));
   chop.parts = regions(cuts, start, end, 16);
   chop.wave.set(s, start, end, { markers: chop.parts.map(p => p[0]), color: colorOf(P.selected) });
-  $('chopGo').textContent = 'Put ' + chop.parts.length + (chop.parts.length === 1 ? ' slice' : ' slices') + ' on bank B';
+  $('chopGo').textContent = 'Put ' + chop.parts.length + (chop.parts.length === 1 ? ' slice' : ' slices') + ' on kit ' + (sliceKit() + 1);
+}
+// Slices go on a kit of their own: the one the last chop made, or a new one, or with no room the last that is not in use here.
+function sliceKit() {
+  const here = P.selected >> 4, had = P.kits.findIndex((k, i) => k.id === 'slices' && i !== here);
+  return had >= 0 ? had : P.kits.length < MAX_KITS ? P.kits.length : here === MAX_KITS - 1 ? MAX_KITS - 2 : MAX_KITS - 1;
 }
 function doChop() {
-  const { pad, s, parts, start, fit } = chop, to = freeClip();
+  const { pad, s, parts, start, fit } = chop, to = freeClip(), bank = sliceKit(), first = bank * 16;
   before();
-  for (let k = 0; k < 16; k++) {
+  putKit(P, 'slices', bank, Array.from({ length: 16 }, (_, k) => {
     const p = parts[k];
-    P.pads[16 + k] = p ? { ...structuredClone(pad), name: 'Slice ' + (k + 1), start: p[0], end: p[1], choke: 4, c: k % 7, mute: false, solo: false } : blankPad();
-  }
+    return p ? { ...structuredClone(pad), name: 'Slice ' + (k + 1), start: p[0], end: p[1], choke: 4, c: k % 7, mute: false, solo: false } : blankPad();
+  }));
   if (fit && $('chopTempo').checked) P.bpm = fit.bpm;
   if (fit && $('chopClip').checked) {
     const clip = N.emptyClip(fit.bars), end = clipTicks(clip), span = chop.end - start;
-    parts.forEach((p, k) => N.add(clip, { pad: 16 + k, at: Math.round(N.beatToTick((p[0] - start) / span * end / BEAT, P.swing)), vel: 0.9, len: Math.max(6, Math.round((p[1] - p[0]) / span * end)) }));
+    parts.forEach((p, k) => N.add(clip, { pad: first + k, at: Math.round(N.beatToTick((p[0] - start) / span * end / BEAT, P.swing)), vel: 0.9, len: Math.max(6, Math.round((p[1] - p[0]) / span * end)) }));
     P.clips[to] = clip;
     P.clip = to;
   }
-  P.bank = 1;
-  P.selected = 16;
+  P.bank = bank;
+  P.selected = first;
   roll.sel.clear();
   $('chopDlg').close();
   after('pads', 'seq');
   setView(wide.matches ? 'roll' : 'pads');
-  say(parts.length + ' slices on bank B.');
+  say(parts.length + ' slices on kit ' + (bank + 1) + '.');
 }
 function setupChop() {
   document.querySelectorAll('[data-chop]').forEach(b => { b.onclick = () => { chop.by = b.dataset.chop; paintChop(); }; });
@@ -894,7 +953,52 @@ function setupChop() {
 }
 
 // ---------- mix and song ----------
+// The mix has two faces: a strip for each kit, or the sixteen faders of the kit in view.
+let mixKits = true;
+const editKit = (k, change, tag) => { before(tag && tag + k); Object.assign(P.kits[k], change); after('pads'); };
+const panText = v => (Math.abs(v) < 0.02 ? 'Pan' : Math.round(Math.abs(v) * 100) + (v < 0 ? ' L' : ' R'));
+function buildKitStrips() {
+  for (let k = 0; k < MAX_KITS; k++) {
+    const el = document.createElement('div'), name = document.createElement('span'), pan = knob({ label: 'Pan', min: -1, max: 1, def: 0, two: true, show: panText, get: () => P.kits[k]?.pan ?? 0, set: (v, tag) => editKit(k, { pan: v }, tag) });
+    el.className = 'fader strip6';
+    el.tabIndex = 0;
+    el.setAttribute('role', 'slider');
+    el.setAttribute('aria-valuemin', 0);
+    el.setAttribute('aria-valuemax', 100);
+    el.style.setProperty('--c', KIT_COLORS[k]);
+    const foot = document.createElement('div'), mute = document.createElement('button'), solo = document.createElement('button');
+    foot.className = 'ms';
+    mute.textContent = 'M'; solo.textContent = 'S';
+    mute.onclick = () => editKit(k, { mute: !P.kits[k].mute });
+    solo.onclick = () => editKit(k, { solo: !P.kits[k].solo });
+    foot.append(mute, solo);
+    el.append(name, pan, foot);
+    let from, tag;
+    el.onpointerdown = e => { if (e.target.closest('button,.knob') || e.button > 0) return; e.preventDefault(); el.setPointerCapture(e.pointerId); from = { y: e.clientY, v: P.kits[k].vol }; tag = 'kitvol' + performance.now(); if (P.bank !== k) setBank(k); };
+    el.onpointermove = e => { if (from) editKit(k, { vol: clamp(from.v + (from.y - e.clientY) / el.clientHeight, 0, 1) }, tag); };
+    el.onpointerup = el.onpointercancel = () => { from = null; };
+    el.ondblclick = e => { if (!e.target.closest('button,.knob')) editKit(k, { vol: 0.8 }); };
+    el.onkeydown = e => { const d = { ArrowUp: 0.02, ArrowDown: -0.02 }[e.key]; if (d && e.target === el) { e.preventDefault(); e.stopPropagation(); editKit(k, { vol: clamp(P.kits[k].vol + d, 0, 1) }, 'kitvolkey'); } };
+    el.paint = () => {
+      const kit = P.kits[k];
+      el.hidden = !kit;
+      if (!kit) return;
+      el.style.setProperty('--v', kit.vol);
+      el.classList.toggle('muted', !kitHeard(P.kits, k));
+      el.classList.toggle('sel', k === P.bank);
+      name.textContent = k + 1 + ' ' + kitTitle(kit);
+      el.setAttribute('aria-label', 'Kit ' + (k + 1) + ', ' + kitTitle(kit) + ', level');
+      el.setAttribute('aria-valuenow', Math.round(kit.vol * 100));
+      mute.setAttribute('aria-pressed', kit.mute); mute.setAttribute('aria-label', 'Mute kit ' + (k + 1));
+      solo.setAttribute('aria-pressed', kit.solo); solo.setAttribute('aria-label', 'Solo kit ' + (k + 1));
+      pan.paint();
+    };
+    $('kitFaders').append(el);
+  }
+  document.querySelectorAll('[data-mix]').forEach(b => { b.onclick = () => { mixKits = b.dataset.mix === 'kits'; paint(); }; });
+}
 function buildMix() {
+  buildKitStrips();
   for (let k = 0; k < 16; k++) {
     const el = document.createElement('div'), i = () => P.bank * 16 + k;
     el.className = 'fader';
@@ -918,6 +1022,11 @@ function buildMix() {
   $('modeSong').onclick = () => { P.songMode = true; after('seq'); };
 }
 function paintMix() {
+  $('kitFaders').hidden = !mixKits;
+  $('faders').hidden = mixKits;
+  for (const b of document.querySelectorAll('[data-mix]')) b.setAttribute('aria-pressed', (b.dataset.mix === 'kits') === mixKits);
+  $('mixPads').textContent = 'Kit ' + (P.bank + 1) + "'s pads";
+  for (const el of $('kitFaders').children) el.paint();
   [...$('faders').children].forEach((el, k) => {
     const i = P.bank * 16 + k, pad = P.pads[i];
     el.style.setProperty('--c', colorOf(i));
@@ -998,6 +1107,7 @@ async function openBytes(buf, name = '') {
     for (const [id, s] of Object.entries(audio)) { putSound('user:' + id, s); await store.saveAudio(id, s).catch(() => {}); }
     before();
     P = project;
+    kitsMoved();
     fileName = name.replace(/\.modkit$/i, '');
     roll.sel.clear();
     roll.fit();
@@ -1036,7 +1146,7 @@ function setupMenu() {
   };
   $('projIn').onchange = async () => { const f = $('projIn').files[0]; $('projIn').value = ''; if (f) openBytes(await f.arrayBuffer(), f.name); };
   $('newProj').onclick = () => ask('Start a new project?', 'Your clips and pads are cleared. Save the project first to keep them.', 'Start new', () => {
-    before(); P = newProject(P.kit, { beat: false }); fileName = ''; roll.sel.clear(); roll.fit(); $('menuDlg').close(); after('pads', 'mix', 'seq'); loadAll();
+    before(); P = newProject(P.kits[0].id, { beat: false }); fileName = ''; kitsMoved(); roll.sel.clear(); roll.fit(); $('menuDlg').close(); after('pads', 'mix', 'seq'); loadAll();
   });
   $('helpBtn').onclick = () => $('helpDlg').showModal();
   if (NATIVE) { $('linkBtn').hidden = false; paintLink(); $('linkBtn').onclick = () => native('linkSettings').catch(() => {}); }
@@ -1086,8 +1196,8 @@ function paint() {
   painting = true;
   requestAnimationFrame(() => {
     painting = false;
-    $('kitName').textContent = kitById(P.bank === AUX ? P.auxKit : P.kit)?.name || '';
-    $('kitBtn').firstChild.textContent = P.bank === AUX ? 'Aux' : 'Kit';
+    $('kitName').textContent = kitTitle(P.kits[P.bank]);
+    $('kitBtn').firstChild.textContent = 'Kit ' + (P.bank + 1);
     paintTransport();
     paintPads();
     paintClips();
@@ -1132,9 +1242,9 @@ function setupKeys() {
 
 function setup() {
   buildPads();
+  buildKitRow();
   buildClips();
   document.querySelectorAll('[data-view]:not(main)').forEach(b => { b.onclick = () => setView(b.dataset.view); });
-  document.querySelectorAll('[data-bank]').forEach(b => { b.onclick = () => setBank(Number(b.dataset.bank)); });
   document.querySelectorAll('[data-padmode]').forEach(b => { b.onclick = () => { padMode = b.dataset.padmode; paint(); }; });
   $('repeatBtn').onclick = () => { repeating = !repeating; if (!repeating) for (let i = 0; i < PADS; i++) player?.event(EV.REPEAT, i, P.pads[i].root, 0, 0); paint(); };
   for (const r of Object.keys(GRIDS).filter(r => r !== '1/4T' && GRIDS[r] % 1 === 0)) { const b = document.createElement('button'); b.textContent = r; b.dataset.rate = r; b.onclick = () => { rate = r; paint(); }; $('rates').append(b); }
@@ -1143,8 +1253,13 @@ function setup() {
   $('octDown').onclick = () => { octave = Math.max(-3, octave - 1); paint(); };
   $('octUp').onclick = () => { octave = Math.min(2, octave + 1); paint(); };
   $('mini').onclick = () => setView('roll');
-  $('kitBtn').onclick = openKits;
-  document.querySelectorAll('[data-kitbank]').forEach(b => { b.onclick = () => { kitBank = Number(b.dataset.kitbank); showKits(); }; });
+  $('kitBtn').onclick = () => openKits();
+  document.querySelectorAll('[data-kitsort]').forEach(b => { b.onclick = () => { kitSort = b.dataset.kitsort; paintKits(); $('kitList').scrollTop = 0; }; });
+  $('kitGone').onclick = () => {
+    const title = kitTitle(P.kits[kitBank]);
+    before(); removeKit(P, kitBank); kitsMoved(); roll.sel.clear(); $('kitDlg').close(); after('pads', 'seq');
+    say(title + ' is out. Undo brings it back.');
+  };
   $('emptyClip').onclick = () => { editClip(c => { c.notes = []; }); $('clipDlg').close(); };
   document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
   document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } }); });

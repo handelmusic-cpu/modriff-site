@@ -88,26 +88,51 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   check(await get(() => modkit.project.clips[0].notes.filter(n => n.pad === 15).length) === 4, 'and can be taken out');
   await page.tap('#hitDone');
 
-  // Aux, and a pack that is not bought.
+  // A second drum kit's worth of percussion, and a pack that is not bought.
   await page.tap('nav [data-view=pads]');
-  await page.tap('[data-bank="2"]');
+  await page.tap('.kit:nth-child(3)');
   await page.tap('#kitBtn');
   await page.waitForTimeout(150);
   await shot(page, 'phone-kits');
   const drums = await get(() => modkit.project.clips[0].notes.filter(n => n.pad < 16).length);
   await page.tap('#kitList button:has-text("Salsa")');
-  await page.waitForFunction(() => modkit.project.auxKit === 'salsa', null, { timeout: 8000 }).catch(() => {});
-  check(await get(() => modkit.project.pads[32].name === 'Tumba' && modkit.project.kit === 'analog' && modkit.project.clips[0].notes.some(n => n.pad > 31)), 'a percussion kit goes on Aux with its beat');
+  await page.waitForFunction(() => modkit.project.kits[2].id === 'salsa', null, { timeout: 8000 }).catch(() => {});
+  check(await get(() => modkit.project.pads[32].name === 'Tumba' && modkit.project.kits[0].id === 'analog' && modkit.project.clips[0].notes.some(n => n.pad > 31)), 'a percussion kit goes on kit 3 with its beat');
   check(await get(() => modkit.project.clips[0].notes.filter(n => n.pad < 16).length) === drums, 'and the drums stay');
   await page.tap('#kitDlg [data-close]');
   await page.waitForTimeout(200);
-  await shot(page, 'phone-aux');
+  await shot(page, 'phone-kit3');
   await get(() => modkit.rendered(false));
   check(await get(() => document.querySelector('#packDlg').open), 'saving a WAV with a tried pack offers the pack');
   await shot(page, 'phone-pack');
   await page.tap('#packDlg [data-close]');
   await page.tap('#undo');
-  await page.tap('[data-bank="0"]');
+  // Six kits at once, each with its beat; the third taken out again; Undo.
+  for (const name of ['Studio', 'Hip-Hop', 'Hand Drums']) {
+    const n = await get(() => modkit.project.kits.length);
+    await page.tap('.kit.add');
+    await page.tap('#kitList button:has-text("' + name + '")');
+    await page.waitForFunction(n => modkit.project.kits.length === n + 1, n, { timeout: 8000 }).catch(() => {});
+    await page.tap('#kitDlg [data-close]');
+  }
+  const heard = await get(() => [...new Set(modkit.project.clips[0].notes.map(n => n.pad >> 4))].length);
+  check(await get(() => modkit.project.kits.length) === 6 && heard >= 4, 'six kits, ' + heard + ' of them with a part');
+  await page.waitForTimeout(150);
+  await fits(page, 'Six kits');
+  await page.tap('#play'); await page.waitForTimeout(1500); await shot(page, 'phone-six');
+  check(await get(() => modkit.pos.notes > 20 && modkit.pos.voices > 2), 'and they play together: ' + await get(() => modkit.pos.voices) + ' sounds at once');
+  await page.tap('#play');
+  await page.evaluate(() => modkit.setView('mix')); await page.waitForTimeout(150); await fits(page, 'Mix of six'); await shot(page, 'phone-mix-six');
+  const loud = () => get(async () => { const [l] = await modkit.rendered(false); return Math.sqrt(l.reduce((s, v) => s + v * v, 0) / l.length); });
+  const all = await loud(); await page.tap('.strip6:nth-child(6) .ms button:last-child'); const one = await loud(); await page.tap('.strip6:nth-child(6) .ms button:last-child');
+  check(one > 0.001 && one < all * 0.9, 'Solo leaves one kit: ' + all.toFixed(3) + ' to ' + one.toFixed(3));
+  await page.evaluate(() => modkit.setView('pads'));
+  const fifth = await get(() => modkit.project.pads[64].name + modkit.project.clips[0].notes.filter(n => n.pad >> 4 === 4).length);
+  await page.tap('.kit:nth-child(4)'); await page.tap('#kitBtn'); await page.tap('#kitGone');
+  check(await get(() => modkit.project.kits.length === 5 && modkit.project.pads[48].name + modkit.project.clips[0].notes.filter(n => n.pad >> 4 === 3).length) === fifth, 'a kit taken out leaves the others as they were');
+  await page.tap('#undo');
+  check(await get(() => modkit.project.kits.length) === 6, 'Undo brings it back');
+  await page.tap('.kit:nth-child(1)');
 
   await page.tap('nav [data-view=sound]');
   await page.waitForTimeout(150);

@@ -3,9 +3,13 @@ import { ROLES, BANK_B, byFile } from './library.js';
 import { KITS, kitById, packById, packOf } from './packs.js';
 import { emptyClip, tidyTick, SPLITS, T16, BAR, MAX_BARS } from './notes.js';
 
-// Banks A and B, and Aux: a second kit that changes without touching the drums.
-export const BANKS = ['A', 'B', 'Aux'], AUX = 2, AUX_KIT = 'perc';
-export const PADS = 48, CLIPS = 8, VERSION = 1;
+// Up to six kits play at once, the way mõdSïnth plays six synths: each has sixteen pads, its own hits in every clip,
+// and its own level, pan, Mute and Solo. Pads are numbered straight through: kit 2 starts at pad 16.
+export const MAX_KITS = 6, PADS = MAX_KITS * 16, CLIPS = 8, VERSION = 2;
+// What a place can hold besides a kit from the list.
+export const OTHER_KITS = { extras: 'Keys & extras', slices: 'Slices', empty: 'My sounds' };
+export const kitTitle = k => OTHER_KITS[k.id] || kitById(k.id)?.name || 'Kit';
+export const kitSlot = id => ({ id, vol: 0.8, pan: 0, mute: false, solo: false });
 
 export function blankPad() {
   return {
@@ -31,6 +35,27 @@ export function kitPads(kit) {
     return libraryPad(file, { name: byFile(file).cat === 'Notes' ? byFile(file).name : role.name, c: role.c, choke: role.choke || 0, punch: PUNCHY.has(i) ? 0.6 : 0, pack: paid(kit.pack), ...kit.all, ...extra });
   });
 }
+const extraPads = () => BANK_B.map(e => { const [f, x] = entry(e); return libraryPad(f, { c: byFile(f).cat === 'Notes' ? 6 : 5, ...x }); });
+const blankPads = () => Array.from({ length: 16 }, blankPad);
+export const padsFor = id => (id === 'extras' ? extraPads() : kitById(id) ? kitPads(kitById(id)) : blankPads());
+
+// Puts a kit in place `at`, or in a new one at the end. Its level and pan stay with the place.
+export function putKit(p, id, at, pads = padsFor(id)) {
+  if (at >= p.kits.length) p.kits.push(kitSlot(id)); else p.kits[at].id = id;
+  p.pads.splice(at * 16, 16, ...pads);
+}
+// Takes a kit out with its hits; the ones after it move up.
+export function removeKit(p, at) {
+  p.kits.splice(at, 1);
+  p.pads.splice(at * 16, 16);
+  p.pads.push(...blankPads());
+  for (const c of p.clips) {
+    c.notes = c.notes.filter(n => n.pad >> 4 !== at);
+    for (const n of c.notes) if (n.pad >> 4 > at) n.pad -= 16;
+  }
+}
+export const kitHeard = (kits, at) => !kits[at].mute && (kits[at].solo || !kits.some(k => k.solo));
+
 const VEL = { x: 1, o: 0.7, '.': 0.38 };
 export function kitBeat(kit, bank = 0) {
   const notes = [], per = kit.per || 16, step = BAR / per;
@@ -53,10 +78,11 @@ export function newProject(kitId = 'analog', { beat = true } = {}) {
   const kit = kitById(kitId) || KITS[0];
   const clips = Array.from({ length: CLIPS }, () => emptyClip(1));
   if (beat) clips[0] = kitBeat(kit);
+  const kits = [kit.id, 'extras', 'perc'].map(kitSlot);
   return {
-    version: VERSION, name: 'New beat', kit: kit.id, auxKit: AUX_KIT, bpm: kit.bpm, swing: kit.swing, bank: 0, selected: 0, clip: 0, clips,
+    version: VERSION, name: 'New beat', kits, bpm: kit.bpm, swing: kit.swing, bank: 0, selected: 0, clip: 0, clips,
     song: [0], songMode: false,
-    pads: [...kitPads(kit), ...BANK_B.map(e => { const [f, x] = entry(e); return libraryPad(f, { c: byFile(f).cat === 'Notes' ? 6 : 5, ...x }); }), ...kitPads(kitById(AUX_KIT))],
+    pads: [...kits.flatMap(k => padsFor(k.id)), ...Array.from({ length: PADS - kits.length * 16 }, blankPad)],
     mix: { delayTime: '1/8.', delayFeedback: 0.35, reverbSize: 0.4, glue: 0.35, volume: 0.85 },
   };
 }
@@ -74,9 +100,15 @@ function extras(n) {
 export function upgrade(p) {
   const base = newProject();
   if (!p || typeof p !== 'object' || !Array.isArray(p.pads)) return base;
+  // Version 1 had three fixed banks: a kit, playable sounds, and a kit for percussion.
+  const old = !Array.isArray(p.kits), was = old ? [{ id: p.kit }, { id: p.pads[16]?.name === 'Slice 1' ? 'slices' : 'extras' }, { id: p.auxKit }] : p.kits;
+  const kits = was.slice(0, MAX_KITS).map(k => ({
+    id: kitById(k?.id) || OTHER_KITS[k?.id] ? k.id : old ? 'perc' : 'empty', vol: num(k?.vol, 0, 1, 0.8), pan: num(k?.pan, -1, 1, 0), mute: !!k?.mute, solo: !!k?.solo,
+  }));
+  if (!kits.length) kits.push(kitSlot('empty'));
   const pads = Array.from({ length: PADS }, (_, i) => {
     const q = p.pads[i];
-    if (i >= p.pads.length && i >= AUX * 16) return base.pads[i];   // made before there was an Aux bank
+    if (old && i >= p.pads.length && i >> 4 === 2) return base.pads[i];   // made before there was a third
     if (!q || typeof q !== 'object') return blankPad();
     const d = blankPad(), src = q.src?.lib && byFile(q.src.lib) ? { lib: q.src.lib } : typeof q.src?.user === 'string' ? { user: q.src.user } : null;
     return {
@@ -91,14 +123,14 @@ export function upgrade(p) {
     const c = p.clips?.[i];
     if (!c || !Array.isArray(c.notes)) return emptyClip(1);
     const bars = Math.round(num(c.bars, 1, MAX_BARS, 1));
-    return { bars, notes: c.notes.filter(n => n && n.pad >= 0 && n.pad < PADS && n.at >= 0 && n.at < bars * BAR)
+    return { bars, notes: c.notes.filter(n => n && n.pad >= 0 && n.pad < kits.length * 16 && n.at >= 0 && n.at < bars * BAR)
       .map(n => ({ pad: n.pad | 0, at: tidyTick(n.at), note: num(n.note, -48, 48, 0), vel: num(n.vel, 0.02, 1, 0.9), len: tidyTick(num(n.len, 1, MAX_BARS * BAR, T16)), ...extras(n) })) };
   });
   const song = (Array.isArray(p.song) ? p.song : []).filter(i => Number.isInteger(i) && i >= 0 && i < CLIPS).slice(0, 64);
   const m = p.mix || {};
   return {
-    version: VERSION, name: String(p.name || 'New beat').slice(0, 40), kit: kitById(p.kit) ? p.kit : base.kit, auxKit: kitById(p.auxKit) ? p.auxKit : base.auxKit,
-    bpm: num(p.bpm, 40, 240, 90), swing: num(p.swing, 0, 0.6, 0), bank: num(p.bank, 0, BANKS.length - 1, 0) | 0, selected: num(p.selected, 0, PADS - 1, 0) | 0,
+    version: VERSION, name: String(p.name || 'New beat').slice(0, 40), kits,
+    bpm: num(p.bpm, 40, 240, 90), swing: num(p.swing, 0, 0.6, 0), bank: num(p.bank, 0, kits.length - 1, 0) | 0, selected: num(p.selected, 0, kits.length * 16 - 1, 0) | 0,
     clip: num(p.clip, 0, CLIPS - 1, 0) | 0, clips, song: song.length ? song : [0], songMode: !!p.songMode, pads,
     mix: { delayTime: typeof m.delayTime === 'string' ? m.delayTime : '1/8.', delayFeedback: num(m.delayFeedback, 0, 0.9, 0.35), reverbSize: num(m.reverbSize, 0, 1, 0.4), glue: num(m.glue, 0, 1, 0.35), volume: num(m.volume, 0, 1.2, 0.85) },
   };

@@ -62,6 +62,17 @@ h2 {font-size:1.05rem; font-weight:700}
 .modes {display:flex; gap:var(--gap); align-items:center}
 .modes.sub {display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:5px}
 .modes.sub button {min-height:36px; padding:0; font-size:.84rem}
+/* The kits that play together. Only the one in view spells its name, so six and a + fit a small phone. */
+#kits {display:flex; gap:5px}
+.kit {--c:#ffb03a; flex:none; min-height:38px; padding:0 6px; border-radius:11px; gap:7px; background:#16181e; border-color:#2a2d36; font-size:.88rem}
+.kit b {width:24px; height:24px; border-radius:7px; display:grid; place-items:center; background:var(--c); color:#0b0d18; font-size:.84rem; flex:none}
+.kit span {display:none; overflow:hidden; text-overflow:ellipsis}
+.kit[aria-pressed=true] {flex:1; justify-content:flex-start; background:var(--raise); color:var(--ink); border-color:var(--c)}
+.kit[aria-pressed=true] span,.kit.add span {display:block}
+.kit.add b {background:none; color:var(--ink); font-size:1.2rem; width:16px}
+.kit.add span:empty {display:none}
+.kit.muted {opacity:.45}
+.kit.hit {border-color:var(--c); background:color-mix(in srgb,var(--c) 30%,#16181e)}
 #mini {width:100%; flex:1; min-height:60px; border-radius:10px; cursor:pointer}
 
 /* The pads: rubber over a light. The colour is always there, and a hit turns it all the way up. */
@@ -133,6 +144,14 @@ h2 {font-size:1.05rem; font-weight:700}
 .fader button {position:absolute; left:50%; bottom:5px; transform:translateX(-50%); min-height:28px; width:30px; padding:0; font-size:.78rem; background:#0c0d11b0; border-color:#0000}
 .fader button[aria-pressed=true] {background:var(--red); color:#fff}
 .fader.muted::before {opacity:.3}
+.kitfaders {grid-template-columns:repeat(6,1fr); grid-template-rows:1fr}
+.strip6 {display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:6px; padding:0 2px 6px}
+.strip6 > * {position:relative}
+.strip6 > span {position:absolute; font-size:.76rem}
+.strip6.sel {border-color:var(--c)}
+.strip6 .dial {width:36px; height:36px} .strip6 .knob span {display:none} .strip6 .knob output {text-shadow:0 1px 2px #000}
+.fader .ms {display:flex; gap:3px} .fader .ms button {position:static; transform:none; width:26px}
+.fader .ms button:last-child[aria-pressed=true] {background:var(--accent); color:var(--on)}
 .row {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .end {justify-content:flex-end}
 .song {display:flex; flex-direction:column; gap:6px}
@@ -184,7 +203,7 @@ meter {width:100%; height:16px}
 /* Room for both: pads on the left, the rest beside them. */
 @media (min-width:860px) {
   :root {--gap:10px}
-  main {display:grid; grid-template-columns:minmax(320px,min(40vw,calc(100dvh - 215px),620px)) 1fr; grid-template-rows:auto auto 1fr auto; column-gap:16px; padding-inline:16px}
+  main {display:grid; grid-template-columns:minmax(320px,min(40vw,calc(100dvh - 262px),620px)) 1fr; grid-template-rows:auto auto 1fr auto; column-gap:16px; padding-inline:16px}
   main[data-view=roll] header,header {display:flex; grid-column:1; grid-row:1}
   nav {grid-column:2; grid-row:1; justify-self:end; display:flex}
   nav button {flex-direction:row; padding:0 14px; min-height:40px; font-size:.92rem}
@@ -205,7 +224,7 @@ meter {width:100%; height:16px}
   #wave {max-height:340px}
   #view-sound .dial,#master .dial {width:58px; height:58px}
   .knobs {gap:16px 8px} .knob,.knob output {font-size:.86rem}
-  .faders {grid-template-columns:repeat(16,1fr); grid-template-rows:1fr}
+  #faders {grid-template-columns:repeat(16,1fr); grid-template-rows:1fr}
   #status {bottom:80px}
 }
 /* A phone on its side: the roll or the pads, and one row of buttons. */
@@ -213,7 +232,7 @@ meter {width:100%; height:16px}
   :root {--gap:5px}
   main,main[data-view=roll] {display:grid; grid-template-columns:auto 1fr; grid-template-rows:1fr auto; column-gap:12px}
   main header,main[data-view=roll] header,main #clips,main[data-view=roll] #clips,main[data-view=sound] #clips,#mini {display:none}
-  #view-pads {grid-column:1; grid-row:1; width:calc(100dvh - 116px); justify-content:flex-end}
+  #view-pads {grid-column:1; grid-row:1; width:calc(100dvh - 152px); justify-content:flex-end}
   #grid {width:100%; max-height:none}
   #view-sound,#view-roll,#view-mix {grid-column:2; grid-row:1}
   .transport {grid-column:1/3; grid-row:2; padding-right:230px} .transport button {min-height:40px}
@@ -226,8 +245,10 @@ meter {width:100%; height:16px}
   #view-sound,#view-mix {gap:4px} #wave {min-height:36px} #view-sound button,#view-sound input {min-height:32px}
   .dial {width:32px; height:32px} .knobs {gap:2px 4px} .knob,.knob output {font-size:.7rem; gap:1px} .song {display:none}
   .modes .seg {padding:2px} .modes .seg button {padding:0 5px; font-size:.78rem; min-height:32px} #repeatBtn {padding:0 6px; font-size:.78rem; min-height:36px} .modes {gap:4px}
+  .kit {min-height:30px; padding:0 3px} .kit b {width:20px; height:20px} .kit.add span {display:none!important}
+  .strip6 .knob output {display:none} #view-mix .seg button {min-height:28px}
   #grid {gap:5px} .pad {padding:3px 4px; align-items:center; justify-content:center; text-align:center} .pad small {display:none} .pad b {font-size:.74rem}
-  .faders {grid-template-columns:repeat(16,1fr); grid-template-rows:1fr}
+  #faders {grid-template-columns:repeat(16,1fr); grid-template-rows:1fr}
 }
 @media (max-width:380px) {#keep span {display:none} .modes .seg button {padding:0 8px}}
 /* Short phones: the knobs give a little so nothing has to scroll. */

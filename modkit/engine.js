@@ -64,7 +64,7 @@ export async function renderWav(project, sounds, idOf, { song = false, rate = 44
   const chain = song ? project.song : [project.clip, project.clip];
   const seq = { ...project, song: chain, songMode: true, click: false };
   host.send(OP.MIX, packMix(project.mix));
-  host.send(OP.PADS, packPads(project.pads, idOf));
+  host.send(OP.PADS, packPads(project, idOf));
   host.send(OP.SEQ, packSeq(seq));
   host.send(OP.EVENT, packEvent(EV.PLAY));
   const secs = t => t / BEAT * 60 / project.bpm;
