@@ -1,6 +1,5 @@
 /* Draws mõdRatio's icon, the suite recipe: the dark tile, the rainbow tilde, one white glyph.
- * The glyph is a 3:2 Lissajous figure: a perfect fifth drawn as a phase trace, the view
- * mõdRatio opens on. Writes icon.svg and the PNGs next to this file; build/sync-apps.sh copies
+ * The glyph is 3:2 in dots, the three as a triangle the same height as the two. Writes icon.svg and the PNGs next to this file; build/sync-apps.sh copies
  * them into viz/.
  *   node build/viz/make-icons.js        (needs playwright-core and Google Chrome)
  * Env: PLAYWRIGHT = path to playwright-core, if it isn't resolvable from here. */
@@ -9,24 +8,22 @@ const fs = require('fs');
 const path = require('path');
 const here = __dirname;
 
-function lissajous(cx, cy, rx, ry, a, b, phase, n) {
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const t = (i / n) * 2 * Math.PI;
-    pts.push([cx + rx * Math.sin(a * t + phase), cy + ry * Math.sin(b * t)]);
-  }
-  return 'M' + pts.map((p) => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' L') + 'Z';
-}
+// Three dots in a triangle, the ratio's colon, two dots: [x, y, radius, colour].
+const DOTS = [
+  [87, 142, 16], [66, 184, 16], [108, 184, 16],
+  [147, 151, 6, '#9a9cab'], [147, 175, 6, '#9a9cab'],
+  [187, 142, 16], [187, 184, 16],
+];
 
 // The tilde, gradient and tile are mõdRïff's (play/icon-v2.svg); only the glyph differs.
 function svg({ square = false, scale = 1 } = {}) {
-  const d = lissajous(128, 163, 60, 56, 3, 2, Math.PI / 2, 480);
+  const dots = DOTS.map(([x, y, r, c = '#f2f3fa']) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join('');
   const stops = ['#ff5a5f', '#ff9a3c', '#ffd23f', '#5fdc6a', '#2ad4c8', '#3a9bff', '#b46bff']
     .map((c, i) => `<stop offset="${(i / 6).toFixed(3)}" stop-color="${c}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="${square ? 0 : 56}" fill="#0b0d18"/>` +
     `<defs><linearGradient id="w" gradientUnits="userSpaceOnUse" x1="5" y1="0" x2="59" y2="0">${stops}</linearGradient></defs>` +
     `<g transform="translate(128 130) scale(${1.06 * scale}) translate(-128 -130)">` +
-    `<path d="${d}" fill="none" stroke="#f2f3fa" stroke-width="13" stroke-linejoin="round"/>` +
+    dots +
     `<g transform="translate(72 34) scale(1.75)"><path d="M5 16 C 14 3, 24 3, 32 12 S 50 21, 59 8" fill="none" stroke="url(#w)" stroke-width="10.29" stroke-linecap="round"/></g>` +
     `</g></svg>`;
 }
