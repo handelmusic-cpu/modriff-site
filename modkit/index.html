@@ -225,6 +225,7 @@
     <button id="wavClip"><svg><use href="#i-save"/></svg>Clip as WAV</button><button id="wavSong"><svg><use href="#i-save"/></svg>Song as WAV</button>
     <button id="bounce"><svg><use href="#i-loop"/></svg>Clip onto a pad</button><button id="midiBtn"><svg><use href="#i-list"/></svg>Connect MIDI</button>
     <button id="saveProj"><svg><use href="#i-file"/></svg>Save project</button><button id="openProj"><svg><use href="#i-open"/></svg>Open project</button>
+    <button id="grooveBtn"><svg><use href="#i-grid"/></svg>Grooves</button>
     <button id="linkBtn" hidden>Ableton Link</button><button id="helpBtn">How it works</button>
     <button id="newProj" class="danger">New project</button>
     <input id="projIn" type="file" accept=".modkit" hidden>
@@ -237,7 +238,17 @@
 <dialog id="clipDlg" aria-labelledby="clipTitle">
   <div class="heading"><h2 id="clipTitle"></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <div class="row"><span>Bars</span><div class="seg grow" id="barsSeg" role="group" aria-label="Bars"><button>1</button><button>2</button><button>4</button><button>8</button><button>16</button></div></div>
-  <div class="pairs"><button id="copyClip"></button><button id="emptyClip" class="danger">Empty it</button></div>
+  <div class="pairs"><button id="copyClip"></button><button id="emptyClip" class="danger">Empty it</button><button id="clipGroove" class="both">Grooves</button></div>
+</dialog>
+
+<dialog id="grooveDlg" aria-labelledby="grooveTitle">
+  <div class="heading"><h2 id="grooveTitle">Grooves</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <form id="grooveForm">
+    <input id="grooveName" maxlength="28" autocomplete="off" placeholder="Name this clip's groove" aria-label="Name for this clip's groove">
+    <div class="row"><select id="grooveStyle" class="grow" aria-label="Style"></select><button id="grooveSave" class="primary">Save groove</button></div>
+  </form>
+  <p id="grooveNote" class="note"></p>
+  <div id="grooveList" class="list"></div>
 </dialog>
 
 <dialog id="askDlg" aria-labelledby="askTitle">
@@ -252,6 +263,7 @@
   <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next kit.</p>
   <p><strong>Split.</strong> Hold a hit to open its panel. ×2 to ×4 are ratchets inside a sixteenth; 3:2 is three hits in the time of two sixteenths, and so on. Each hit is its own note, so any of them can be moved, tuned or taken out. Chance is how often a hit plays; Flam and Ruff add soft hits just before it.</p>
   <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
+  <p><strong>Grooves.</strong> In the Project menu. Save groove keeps what this clip's kits play, under a name, for any other project. Tap one to put it in the clip you are on.</p>
   <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record or open any sound, and chop a loop across a kit of its own.</p>
   <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. Space plays, Delete removes what is selected, arrows move it.</p>
   <p class="note">The sounds are recordings released to the public domain (CC0) by the Versilian Community Sample Library, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you. Nothing leaves your device.</p>

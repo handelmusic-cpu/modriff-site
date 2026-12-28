@@ -156,6 +156,21 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await page.waitForFunction(() => modkit.project.pads[modkit.project.selected].src?.user, null, { timeout: 4000 }).catch(() => {});
   check(await get(() => !!modkit.project.pads[modkit.project.selected].src?.user), 'a recording lands on the pad: ' + await get(() => document.querySelector('#recState').textContent + modkit.project.pads[modkit.project.selected].name));
 
+  // A groove: saved, still there after a reload, put in another project's clip with its percussion kit.
+  await page.tap('#menuBtn'); await page.tap('#grooveBtn');
+  await page.fill('#grooveName', 'Sunday'); await page.selectOption('#grooveStyle', 'Jazz'); await page.tap('#grooveSave');
+  await page.waitForSelector('.mine button:has-text("Sunday")', { timeout: 3000 });
+  await shot(page, 'phone-grooves');
+  const kept = await get(() => JSON.parse(localStorage.getItem('modkit-grooves'))[0]);
+  check(kept.name === 'Sunday' && kept.parts.length > 0 && kept.parts.every(q => q.notes.every(n => n.pad < 16)), 'Save groove keeps the clip: ' + kept.parts.map(q => q.kit + ' ' + q.notes.length));
+  await page.tap('#grooveDlg [data-close]');
+  const other = await page.context().newPage();
+  await other.goto(url); await other.waitForFunction(() => window.modkit?.sounds.size >= 25, null, { timeout: 30000 });
+  await other.tap('#clips button:nth-child(4)'); await other.evaluate(() => document.querySelector('#grooveBtn').onclick());
+  await other.waitForSelector('.mine button'); await other.tap('.mine button'); await other.waitForTimeout(600);
+  check(await other.evaluate(() => modkit.project.clips[modkit.project.clip].notes.length) >= kept.parts[0].notes.length && await other.evaluate(() => modkit.pos.playing), 'a saved groove goes into a clip and plays');
+  await other.close();
+
   // A project file holds everything, the recording too.
   check(await get(async () => { const buf = await modkit.packed(), flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x)), was = flat(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return flat(modkit.project) === was; }), 'a saved project opens the same');
 

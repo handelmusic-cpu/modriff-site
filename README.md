@@ -72,6 +72,7 @@ modkit/         mõdKït: a drum machine and sampler. 16 pads in two banks, a so
                 eight clips and a song. Its player is C++ (modriff native/modsynth/kitapi.h) compiled to
                 kit.wasm by modriff's build/modkit-wasm.sh; wire.js and kitapi.h change together. Sounds are
                 copied by `build/modsampler/copy-sounds.py <modriff> modkit`. Unlisted (noindex) until it ships.
+                Built-in grooves (grooves-list.js) are written by modriff's build/grooves.mjs, which gives mõdRïff the same.
                 Tests: node --test modkit/test/modkit.test.mjs and modkit/test/browser.cjs (see its header).
 modvision/      mõdVision music video studio. Static files from audio-visualizer with
                 local lyric recognition. See modvision/README.md before syncing.

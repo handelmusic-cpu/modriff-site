@@ -11,6 +11,8 @@ import { PACKS, KITS, kitById, packById, packOf } from './packs.js';
 import * as shop from './shop.js';
 import { makeHitPanel } from './hitpanel.js';
 import { PADS, CLIPS, MAX_KITS, OTHER_KITS, blankPad, libraryPad, padsFor, putKit, removeKit, kitTitle, kitHeard, layBeat, newProject, upgrade, userAudio, pack, unpack } from './project.js';
+import { GROOVES } from './grooves-list.js';
+import { STYLES, grooveFrom, seats, layGroove, shelf } from './grooves.js';
 import { OP, EV, DELAY_BEATS, stepOf, packPads, packMix, packSeq } from './wire.js';
 import { makePlayer, renderWav } from './engine.js';
 import { NATIVE, call, kit as native, listen, bytesToB64, b64ToBytes } from './native.js';
@@ -754,6 +756,76 @@ async function loadKit(k, bank) {
   paintKits();
   if (!pos.playing) preview(bank * 16);
 }
+// ---------- grooves ----------
+async function openGrooves() {
+  for (const d of ['menuDlg', 'clipDlg']) $(d).close();
+  $('grooveSave').disabled = !grooveFrom(P, '', '');
+  $('grooveNote').textContent = $('grooveSave').disabled ? 'Put some hits from a kit in clip ' + (P.clip + 1) + ' to save it as a groove.' : '';
+  $('grooveDlg').showModal();
+  $('grooveDlg').focus();   // not the name field: a phone would put its keyboard over the list
+  await paintGrooves();
+}
+async function paintGrooves() {
+  let mine = [];
+  try { mine = await shelf.load(); } catch { $('grooveNote').textContent = 'Your saved grooves could not be read on this device.'; }
+  const head = text => { const d = document.createElement('div'), h = document.createElement('h3'); d.className = 'pack'; h.textContent = text; d.append(h); return d; };
+  const row = g => {
+    const b = document.createElement('button'), text = document.createElement('span'), about = document.createElement('small');
+    about.textContent = g.bars + (g.bars === 1 ? ' bar, ' : ' bars, ') + g.bpm + ' BPM';
+    text.append(g.name, about);
+    b.append(text);
+    b.onclick = () => useGroove(g);
+    return b;
+  };
+  $('grooveList').replaceChildren(
+    ...(mine.length ? [head('Saved by you'), ...mine.map(g => {
+      const line = document.createElement('div'), x = document.createElement('button');
+      line.className = 'mine';
+      x.className = 'danger';
+      x.textContent = 'Delete';
+      x.setAttribute('aria-label', 'Delete ' + g.name);
+      x.onclick = () => ask('Delete ' + g.name + '?', 'Clips that already use it keep their hits.', 'Delete', async () => {
+        try { await shelf.remove(g.name); } catch { say(g.name + ' was not deleted. Try again.'); }
+        paintGrooves();
+      });
+      line.append(row(g), x);
+      return line;
+    })] : []),
+    ...STYLES.flatMap(s => { const list = GROOVES.filter(g => g.style === s); return list.length ? [head(s), ...list.map(row)] : []; }));
+}
+async function saveGroove(e) {
+  e.preventDefault();
+  const name = $('grooveName').value.trim();
+  if (!name) { $('grooveNote').textContent = 'Give it a name first.'; return $('grooveName').focus(); }
+  const g = grooveFrom(P, name, $('grooveStyle').value);
+  if (!g) return;
+  $('grooveSave').disabled = true;
+  try {
+    await shelf.save(g);
+    $('grooveName').value = '';
+    $('grooveNote').textContent = 'Saved ' + name + '.';
+  } catch { $('grooveNote').textContent = 'Not saved. This device is not keeping it.'; }
+  $('grooveSave').disabled = false;
+  paintGrooves();
+}
+async function useGroove(g) {
+  const kits = seats(P, g).filter(s => s.load && s.at >= 0).map(s => kitById(s.load));
+  await Promise.allSettled(kits.flatMap(k => padsFor(k.id)).map(p => ensure(keyOf(p))));
+  const places = seats(P, g);   // again: the kits may have changed while the sounds came in
+  const alone = P.clips[P.clip].notes.every(n => places.some(s => s.at === n.pad >> 4));
+  before();
+  for (const { at, load } of places) if (load && at >= 0) { if (!shop.isOpen(kitById(load).pack)) trying(kitById(load).pack); putKit(P, load, at); }
+  P.clips[P.clip] = layGroove(P.clips[P.clip], g, places.map(s => s.at));
+  // On its own it brings its tempo and swing; put beside other parts, it takes theirs.
+  if (alone) { P.bpm = g.bpm; P.swing = g.swing; }
+  kitsMoved();
+  roll.sel.clear();
+  roll.fit();
+  $('grooveDlg').close();
+  after('pads', 'seq');
+  if (places.some(s => s.at < 0)) say('Six kits is the most, so part of ' + g.name + ' was left out.');
+  else if (!pos.playing) togglePlay();
+}
 function trying(id) {
   shop.tryPack(id);
   say('Trying ' + packById(id).name + (shop.CAN_BUY ? '. It plays until you close the app.' : '. It plays until you close the page.'));
@@ -1148,6 +1220,9 @@ function setupMenu() {
   $('newProj').onclick = () => ask('Start a new project?', 'Your clips and pads are cleared. Save the project first to keep them.', 'Start new', () => {
     before(); P = newProject(P.kits[0].id, { beat: false }); fileName = ''; kitsMoved(); roll.sel.clear(); roll.fit(); $('menuDlg').close(); after('pads', 'mix', 'seq'); loadAll();
   });
+  for (const s of STYLES) $('grooveStyle').append(new Option(s, s));
+  $('grooveBtn').onclick = $('clipGroove').onclick = openGrooves;
+  $('grooveForm').onsubmit = saveGroove;
   $('helpBtn').onclick = () => $('helpDlg').showModal();
   if (NATIVE) { $('linkBtn').hidden = false; paintLink(); $('linkBtn').onclick = () => native('linkSettings').catch(() => {}); }
   const connect = setupMidi({
