@@ -644,7 +644,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   <button class="chip" id="qe-repeat" onclick="repeatSelection()" title="Repeat what is selected, right after it (R)">↻ Repeat</button>
   <button class="chip qe-range" id="qe-copy" onclick="copySelectedRange()" title="Copy this passage (one staff)">Copy</button>
   <button class="chip qe-single" id="qe-rest" onclick="makeRest()" title="Turn this note into a rest, keeping its timing">⇢Rest</button>
-  <button class="chip" id="qe-del"  onclick="removeSelected()" title="Delete the selection">🗑</button>
+  <button class="chip" id="qe-del"  onclick="removeSelected()" title="Delete the selection">Delete</button>
 </div>
 
 <!-- Copy / paste instructions — above the deck so they show whichever
@@ -863,7 +863,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 
     <div class="sec" style="margin-top:8px">Grace notes (flam / drag / ruff)</div>
     <div class="row">
-      <button class="chip" id="grace-toggle" onclick="toggleGraceMode()" style="font-size:11px">🎵 Add grace notes</button>
+      <button class="chip" id="grace-toggle" onclick="toggleGraceMode()" style="font-size:11px">Add grace notes</button>
       <button class="chip on" id="grace-8"  onclick="setGraceDur('8')">♪ 8th</button>
       <button class="chip"    id="grace-16" onclick="setGraceDur('16')">♬ 16th</button>
     </div>
