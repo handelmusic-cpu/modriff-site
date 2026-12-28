@@ -69,6 +69,46 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await page.touchscreen.tap(...at);
   check(!await get(() => modkit.project.clips[0].notes.some(n => n.pad === 15)), 'a tap on it takes it away');
 
+  // Splits: hold a hit, make it five, and take the middle one out.
+  await page.evaluate(() => { modkit.project.clips[0].notes.push({ pad: 15, at: 96, note: 0, vel: 0.9, len: 24 }); });
+  const cdp = await page.context().newCDPSession(page), finger = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  await finger('touchStart', [at]); await page.waitForTimeout(500); await finger('touchEnd', []);
+  check(await get(() => modkit.panel.isOpen && modkit.roll.sel.size === 1), 'holding a hit opens its panel');
+  await page.tap('#splits button:text-is("5:4")');
+  const five = await get(() => modkit.project.clips[0].notes.filter(n => n.pad === 15).map(n => n.at));
+  check(JSON.stringify(five) === '[96,115.2,134.4,153.6,172.8]', '5:4 is five hits: ' + five);
+  await page.waitForTimeout(150);
+  await fits(page, 'Hit panel');
+  await shot(page, 'phone-split');
+  const third = await cell(15, 134.4);
+  await page.touchscreen.tap(...third);
+  await page.tap('#rarer'); await page.tap('#hitUp'); await page.tap('#flamBtn');
+  check(await get(() => { const n = modkit.project.clips[0].notes.find(n => n.at === 134.4); return n.chance === 0.9 && n.note === 1 && n.orn === 1; }), 'one hit of it has its own chance, pitch and flam');
+  await page.tap('#hitDel');
+  check(await get(() => modkit.project.clips[0].notes.filter(n => n.pad === 15).length) === 4, 'and can be taken out');
+  await page.tap('#hitDone');
+
+  // Aux, and a pack that is not bought.
+  await page.tap('nav [data-view=pads]');
+  await page.tap('[data-bank="2"]');
+  await page.tap('#kitBtn');
+  await page.waitForTimeout(150);
+  await shot(page, 'phone-kits');
+  const drums = await get(() => modkit.project.clips[0].notes.filter(n => n.pad < 16).length);
+  await page.tap('#kitList button:has-text("Salsa")');
+  await page.waitForFunction(() => modkit.project.auxKit === 'salsa', null, { timeout: 8000 }).catch(() => {});
+  check(await get(() => modkit.project.pads[32].name === 'Tumba' && modkit.project.kit === 'analog' && modkit.project.clips[0].notes.some(n => n.pad > 31)), 'a percussion kit goes on Aux with its beat');
+  check(await get(() => modkit.project.clips[0].notes.filter(n => n.pad < 16).length) === drums, 'and the drums stay');
+  await page.tap('#kitDlg [data-close]');
+  await page.waitForTimeout(200);
+  await shot(page, 'phone-aux');
+  await get(() => modkit.rendered(false));
+  check(await get(() => document.querySelector('#packDlg').open), 'saving a WAV with a tried pack offers the pack');
+  await shot(page, 'phone-pack');
+  await page.tap('#packDlg [data-close]');
+  await page.tap('#undo');
+  await page.tap('[data-bank="0"]');
+
   await page.tap('nav [data-view=sound]');
   await page.waitForTimeout(150);
   await fits(page, 'Sound');
@@ -92,12 +132,14 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   check(await get(() => !!modkit.project.pads[modkit.project.selected].src?.user), 'a recording lands on the pad: ' + await get(() => document.querySelector('#recState').textContent + modkit.project.pads[modkit.project.selected].name));
 
   // A project file holds everything, the recording too.
-  check(await get(async () => { const buf = await modkit.packed(), was = JSON.stringify(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return JSON.stringify(modkit.project) === was; }), 'a saved project opens the same');
+  check(await get(async () => { const buf = await modkit.packed(), flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x)), was = flat(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return flat(modkit.project) === was; }), 'a saved project opens the same');
 
   const small = await open({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
   for (const v of ['pads', 'roll', 'sound', 'mix']) { await small.evaluate(x => modkit.setView(x), v); await small.waitForTimeout(120); await fits(small, 'Small phone, ' + v); await shot(small, 'small-' + v); }
+  await small.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await small.waitForTimeout(120); await fits(small, 'Small phone, hit panel'); await shot(small, 'small-split');
   const side = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   for (const v of ['roll', 'sound', 'mix']) { await side.evaluate(x => modkit.setView(x), v); await side.waitForTimeout(120); await fits(side, 'Phone on its side, ' + v); await shot(side, 'side-' + v); }
+  await side.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await side.waitForTimeout(120); await fits(side, 'Phone on its side, hit panel'); await shot(side, 'side-split');
 
   // ---- a desktop ----
   const big = await open({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -106,6 +148,8 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await big.waitForTimeout(900);
   await shot(big, 'desktop-roll');
   await big.keyboard.press('Space');
+  await big.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[2]); });
+  await big.click('#splits button:text-is("6:4")'); await big.waitForTimeout(150); await fits(big, 'Desktop, hit panel'); await shot(big, 'desktop-split'); await big.click('#hitDone');
   for (const v of ['sound', 'mix']) { await big.evaluate(x => modkit.setView(x), v); await big.waitForTimeout(120); await fits(big, 'Desktop, ' + v); await shot(big, 'desktop-' + v); }
 
   check(!errors.length, 'no errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));

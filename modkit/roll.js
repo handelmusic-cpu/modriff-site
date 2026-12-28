@@ -7,17 +7,21 @@
 //   drag its right end longer or shorter; up and down there is louder and softer
 //   drag empty space   scrolls; with the mouse, or after a short hold, or with Select on, it selects
 //   two fingers        zoom and scroll       names on the left  play the pad
-import { BAR, BEAT, T16, clipTicks, add, remove, moveBy, noteAt, dedupe } from './notes.js';
+//   hold a note (or right-click it)          opens the hit panel (hitpanel.js); while it is open a tap on a note
+//                                            chooses it instead of taking it away
+//   the corner, top left                     goes to the next bank
+import { BAR, BEAT, T16, clipTicks, add, remove, moveBy, noteAt, dedupe, groupOf, baseOf, tidyTick } from './notes.js';
 import { noteName } from './dsp.js';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const RULER = 24, HOLD_MS = 330, SLOP = 7;
+const RULER = 26, HOLD_MS = 330, SLOP = 7;
 const BLACK = [1, 3, 6, 8, 10];
+const on = (t, every) => Math.abs(t / every - Math.round(t / every)) < 1e-4;
 
 export class Roll {
   constructor(canvas, api) {
     this.cv = canvas;
-    this.api = api;           // { clip(), pads(), colorOf(i), selected(), bank(), edit(fn, tag), select(i), play(i, note, vel), stop(i, note), beat() , changed() }
+    this.api = api;           // { editing(), openHit(note), nextBank(), bankName(), clip(), pads(), colorOf(i), selected(), bank(), edit(fn, tag), select(i), play(i, note, vel), stop(i, note), beat() , changed() }
     this.mode = 'drums';
     this.tool = 'edit';
     this.grid = T16;
@@ -57,7 +61,8 @@ export class Roll {
   target(row) { return this.mode === 'drums' ? { pad: this.api.bank() * 16 + row, note: 0 } : { pad: this.api.selected(), note: row + this.y0 - 24 }; }
   shown(n) { const r = this.rowOf(n); return r >= 0 && r < this.nRows; }
   // Short drum hits are drawn wide enough to see and to hold.
-  width(n) { return Math.max(9, Math.min(n.len, this.mode === 'drums' && !this.api.pads()[n.pad].hold ? T16 : n.len) * this.perTick - 1.5); }
+  // Hits closer together than that keep to their own space.
+  width(n) { return Math.max(n.t ? 3 : 9, Math.min(n.len, this.mode === 'drums' && !this.api.pads()[n.pad].hold ? T16 : n.len) * this.perTick - 1.5); }
 
   setMode(m) { this.mode = m; this.sel.clear(); if (m === 'notes') this.centre(); this.api.changed(); this.draw(); }
   // Notes opens around what is there.
@@ -77,6 +82,16 @@ export class Roll {
   keep() {
     if (this.span >= this.end) this.span = 0;
     this.x0 = clamp(this.x0, 0, this.end - this.ticks);
+  }
+  // Brings notes that sit too close to touch far enough apart, the first of them near the left.
+  show(list) {
+    const at = list.map(n => n.at).sort((a, b) => a - b), gap = Math.min(...at.slice(1).map((t, i) => t - at[i]).filter(d => d > 0.5));
+    if (!isFinite(gap) || gap * this.perTick >= 14) return this.draw();
+    this.span = clamp((this.w - this.left) / 16 * gap, BEAT, this.end);
+    this.x0 = Math.floor(at[0] / BEAT) * BEAT;
+    if (at[0] + gap * 3 > this.x0 + this.span) this.x0 = at[0];
+    this.keep();
+    this.draw();
   }
   selection() { return [...this.sel]; }
   prune() { const live = new Set(this.api.clip().notes); for (const n of this.sel) if (!live.has(n)) this.sel.delete(n); }
@@ -102,6 +117,7 @@ export class Roll {
   at(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
   pointerdown(e) {
+    if (e.button === 2) { const h = this.hit(...this.at(e)); if (h) this.api.openHit(h.n); return; }
     if (e.button > 0) return;
     e.preventDefault();
     try { this.cv.setPointerCapture(e.pointerId); } catch {}
@@ -114,6 +130,7 @@ export class Roll {
       this.api.play(t.pad, t.note, 0.9);
       return this.draw();
     }
+    if (x < this.left && y <= RULER) { p.kind = 'corner'; return; }
     const grid = [...this.pointers.values()].filter(q => q.kind !== 'key');
     if (grid.length === 2) {   // the second finger turns whatever the first was starting into a zoom
       for (const q of grid) { clearTimeout(q.timer); q.kind = 'pinch'; }
@@ -138,6 +155,7 @@ export class Roll {
     const h = this.hit(x, y);
     if (h) {
       p.kind = 'note'; p.n = h.n; p.end = h.end;
+      p.timer = setTimeout(() => { if (p.kind !== 'note' || p.moved) return; p.kind = 'done'; navigator.vibrate?.(8); this.api.openHit(p.n); }, HOLD_MS);
       return;
     }
     p.kind = 'empty';
@@ -161,7 +179,8 @@ export class Roll {
     if (p.kind === 'key') return this.keyTo(p);
     if (!far && !p.moved) return;
     p.moved = true;
-    if (p.kind === 'empty') { clearTimeout(p.timer); p.kind = p.type === 'mouse' ? 'box' : 'pan'; p.x0 = this.x0; p.y00 = this.y0; }
+    clearTimeout(p.timer);
+    if (p.kind === 'empty') { p.kind = p.type === 'mouse' ? 'box' : 'pan'; p.x0 = this.x0; p.y00 = this.y0; }
     if (p.kind === 'ruler') { p.x0 ??= this.x0; }
     if (p.kind === 'pan' || p.kind === 'ruler') {
       this.x0 = p.x0 - dx / this.perTick;
@@ -182,17 +201,19 @@ export class Roll {
     clearTimeout(p.timer);
     if (p.kind === 'key') this.api.stop(p.t.pad, p.t.note);
     if (p.kind === 'pinch') { for (const q of this.pointers.values()) q.kind = 'done'; }
+    if (p.kind === 'corner') this.api.nextBank();
     if (p.kind === 'note') {
       if (p.moved) { this.api.edit(c => dedupe(c), p.tag); this.prune(); }
       else if (this.tool === 'select') { this.sel.has(p.n) ? this.sel.delete(p.n) : this.sel.add(p.n); }
+      else if (this.api.editing()) { this.sel = new Set([p.n]); this.api.preview(p.n.pad, p.n.note, p.n.vel); }
       else this.api.edit(c => { remove(c, [p.n]); this.sel.delete(p.n); });
     }
     if (p.kind === 'empty' && !p.moved) {
-      if (this.sel.size) this.sel.clear();     // the first tap outside lets go of the selection
+      if (this.sel.size && !this.api.editing()) this.sel.clear();     // the first tap outside lets go of the selection
       else this.addAt(p.x, p.y);
     }
     if (p.kind === 'box') {
-      if (!p.moved && !p.held) { if (this.sel.size) this.sel.clear(); else if (this.tool !== 'select') this.addAt(p.x, p.y); }
+      if (!p.moved && !p.held) { if (this.sel.size && !this.api.editing()) this.sel.clear(); else if (this.tool !== 'select') this.addAt(p.x, p.y); }
       this.box = null;
     }
     if (p.kind === 'ruler' && !p.moved) {      // a bar's number selects the bar
@@ -217,7 +238,9 @@ export class Roll {
   addAt(x, y) {
     const t = this.target(this.rowAt(y));
     const at = clamp(Math.floor(this.tick(x) / this.grid) * this.grid, 0, this.end - 1);
-    this.api.edit(c => add(c, { ...t, at, vel: 0.9, len: Math.max(this.grid, 6) }));
+    let made;
+    this.api.edit(c => { made = add(c, { ...t, at, vel: 0.9, len: Math.max(this.grid, 6) }); });
+    if (this.api.editing()) this.sel = new Set([made]);
     this.api.preview(t.pad, t.note, 0.9);
   }
   drawTo(p) {
@@ -226,7 +249,8 @@ export class Roll {
     const from = p.last < 0 ? at : p.last;
     p.last = at;
     this.api.edit(c => {
-      for (let t = Math.min(from, at); t <= Math.max(from, at); t += this.grid) {
+      for (let k = Math.round(Math.min(from, at) / this.grid); k * this.grid <= Math.max(from, at) + 0.01; k++) {
+        const t = tidyTick(k * this.grid);
         const was = noteAt(c, p.t.pad, t, p.t.note);
         if (p.off) { if (was) remove(c, [was]); } else if (!was) add(c, { ...p.t, at: t, vel: 0.9, len: Math.max(this.grid, 6) });
       }
@@ -245,7 +269,11 @@ export class Roll {
   dragNote(p, dx, dy) {
     if (!p.list) {
       if (!this.sel.has(p.n)) this.sel.clear();
-      p.list = this.sel.size ? this.selection() : [p.n];
+      p.list = this.sel.size ? this.selection() : groupOf(this.api.clip(), p.n);
+      // A split moves by where it starts. A hit taken out of one is on its own from then on.
+      const whole = groupOf(this.api.clip(), p.n).every(n => p.list.includes(n));
+      p.lean = whole ? p.n.at - baseOf(p.n) : 0;
+      p.alone = whole ? [] : p.list.filter(n => n.t);
       p.was = p.list.map(n => ({ ...n }));
       p.tag = 'drag' + p.x + ':' + p.y + ':' + performance.now();
     }
@@ -262,7 +290,8 @@ export class Roll {
       } else {
         const me = p.was[p.list.indexOf(p.n)];
         // Snaps to the grid, yet a note played off it keeps its lean unless it is moved.
-        const to = Math.abs(dx) < SLOP ? me.at : Math.round((me.at + dx / this.perTick) / this.grid) * this.grid;
+        const to = Math.abs(dx) < SLOP ? me.at : tidyTick(Math.round((me.at - p.lean + dx / this.perTick) / this.grid) * this.grid + p.lean);
+        if (to !== me.at) for (const n of p.alone) delete n.t;
         moveBy(clip, p.list, to - me.at);
         const rows = -Math.round(dy / this.rowH);
         if (this.mode === 'drums') {
@@ -352,9 +381,11 @@ export class Roll {
     g.fillStyle = '#ffffff08';
     for (let b = Math.floor(t0 / BEAT); b * BEAT < t1; b++) if (b % 2) g.fillRect(this.x(b * BEAT), RULER, BEAT * this.perTick, bottom - RULER);
     const step = this.grid * this.perTick < 5 ? BEAT : this.grid;
-    for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
-      g.fillStyle = t % BAR === 0 ? '#7a8090' : t % BEAT === 0 ? '#4a4e5a' : '#2c2f39';
-      g.fillRect(Math.round(this.x(t)), t % BAR === 0 ? 4 : RULER, 1, bottom - (t % BAR === 0 ? 4 : RULER));
+    // The grid first, then the beats over it: a grid in threes or fives does not land on every beat.
+    for (const every of [step, BEAT]) for (let k = Math.ceil(t0 / every); k * every <= t1; k++) {
+      const t = k * every, bar = on(t, BAR);
+      g.fillStyle = bar ? '#7a8090' : on(t, BEAT) ? '#4a4e5a' : '#2c2f39';
+      g.fillRect(Math.round(this.x(t)), bar ? 4 : RULER, 1, bottom - (bar ? 4 : RULER));
     }
 
     // Notes. Loudness is how much of the colour is there, so a soft hit looks soft.
@@ -369,13 +400,32 @@ export class Roll {
       const sounding = playT >= n.at && playT < n.at + Math.max(T16, Math.min(n.len, 96));
       g.fillStyle = '#0c0d11';
       g.beginPath(); g.roundRect(x, y, nw, nh, 4); g.fill();
-      g.globalAlpha = sounding ? 1 : 0.32 + 0.68 * n.vel;
+      g.globalAlpha = sounding ? 1 : (0.32 + 0.68 * n.vel) * (n.chance < 1 ? 0.55 : 1);
       g.fillStyle = sounding ? '#fff' : c;
       g.fill();
       g.globalAlpha = 1;
       if (nw > 18) { g.fillStyle = '#0007'; g.fillRect(x + nw - 4, y + nh * 0.25, 1.5, nh * 0.5); }
+      if (n.chance < 1) { g.strokeStyle = c; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]); }
       if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+      // Grace hits, as the thin strokes ahead of the note that drummers write.
+      if (n.orn) { g.fillStyle = c; for (let i = 1; i <= (n.orn === 2 ? 3 : 1); i++) g.fillRect(x - i * 4, y + nh * 0.3, 2, nh * 0.7); }
       if (this.mode === 'notes' && nw > 26 && nh > 11) { g.fillStyle = '#0b0d18'; g.font = '600 11px Outfit, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(noteName(pads[n.pad].root + n.note), x + 5, y + nh / 2 + 0.5); }
+    }
+    // A line over each split, with what it is where there is room.
+    const seen = new Set();
+    for (const n of clip.notes) {
+      if (!n.t || !this.shown(n) || seen.has(n)) continue;
+      const base = baseOf(n), x = this.x(base), wide = n.t[1] * T16 * this.perTick, y = this.y(this.rowOf(n));
+      for (const m of groupOf(clip, n)) seen.add(m);
+      g.fillStyle = '#fff';
+      g.fillRect(x + 1, y + 1, wide - 3, 1.5);
+      const text = n.t[1] > 1 ? n.t[0] + ':' + n.t[1] : '×' + n.t[0];
+      if (wide > 22 && rowH > 15) {
+        g.font = '700 10px Outfit, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const tw = g.measureText(text).width + 6, mid = x + wide / 2, top = Math.max(RULER, y - 4);
+        g.beginPath(); g.roundRect(mid - tw / 2, top, tw, 11, 4); g.fill();
+        g.fillStyle = '#0b0d18'; g.fillText(text, mid, top + 6);
+      }
     }
     // How hard each hit of the chosen pad is.
     if (this.velH) {
@@ -411,6 +461,10 @@ export class Roll {
       g.fillStyle = inBar ? '#878d9b' : '#f5f6f8';
       g.fillText(inBar ? bar + '.' + (inBar + 1) : bar, x + 5, RULER / 2 + 1);
     }
+    g.fillStyle = '#343843';
+    g.beginPath(); g.roundRect(2, 2, left - 6, RULER - 5, 5); g.fill();
+    g.font = '600 12px Outfit, sans-serif'; g.fillStyle = '#f5f6f8';
+    g.fillText(this.api.bankName() + ' ›', 10, RULER / 2);
     const ex = this.x(this.end);
     if (ex <= w) { g.fillStyle = '#ffb03a'; g.beginPath(); g.moveTo(ex + 1, 3); g.lineTo(ex - 13, 3); g.lineTo(ex + 1, 18); g.fill(); g.fillRect(ex - 1, 3, 2, bottom - 3); }
 

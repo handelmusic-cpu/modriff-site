@@ -1,6 +1,6 @@
 // The page's state as arrays of doubles, the way the player reads them. The other half is
 // native/modsynth/kitapi.h in the modriff repo: a field's place here is its place there, so change both together.
-import { T16 } from './notes.js';
+import { T16, BEAT, clipTicks } from './notes.js';
 
 export const OP = { PADS: 1, MIX: 2, SEQ: 3, EVENT: 4 };
 export const EV = { ON: 1, OFF: 2, ALL_OFF: 3, PLAY: 4, STOP: 5, SKIP: 6, REPEAT: 7 };
@@ -29,11 +29,24 @@ export function packPads(pads, idOf) {
 }
 export const packMix = m => Float64Array.of(DELAY_BEATS[m.delayTime] ?? 0.75, m.delayFeedback, 0.5, m.reverbSize, 0.9, m.glue, m.volume);
 
+// The player counts five steps to a tick, so that triplets and fives land exactly.
+export const FINE = 5;
+export const stepOf = tick => Math.round(tick * FINE);
+// The soft hits just ahead of a flam or a ruff: [ms before, how hard beside the hit itself].
+const GRACE = [[], [[30, 0.45]], [[60, 0.35], [40, 0.5], [20, 0.65]]];
+
 export function packSeq({ clips, song, songMode, clip, bpm, swing, click }) {
-  const out = [T16, 1, B(songMode), clip, bpm, swing, B(click), song.length, ...song];
+  const out = [T16 * FINE, 1, B(songMode), clip, bpm, swing, B(click), song.length, ...song];
   for (const c of clips) {
-    out.push(c.bars, c.notes.length);
-    for (const n of c.notes) out.push(n.pad, n.at, n.note, n.vel, n.len);
+    const list = [], end = clipTicks(c) * FINE, ms = bpm / 60000 * BEAT * FINE;
+    c.notes.forEach((n, dice) => {
+      const at = stepOf(n.at), put = (step, vel, len) => list.push([n.pad, step, n.note, vel, Math.max(1, len), n.chance ?? 1, dice]);
+      // Grace hits share the main hit's dice, so chance plays all of them or none.
+      for (const [before, soft] of GRACE[n.orn || 0]) put((at - Math.round(before * ms) + end) % end, n.vel * soft, Math.round(20 * ms));
+      put(at, n.vel, Math.round(n.len * FINE));
+    });
+    out.push(c.bars, list.length);
+    for (const n of list) out.push(...n);
   }
   return Float64Array.from(out);
 }

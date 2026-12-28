@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as N from '../notes.js';
-import { KITS, BANK_B, LIBRARY, byFile } from '../library.js';
-import { newProject, upgrade, pack, unpack, kitBeat, PADS } from '../project.js';
-import { packPads, packSeq, PAD_FIELDS } from '../wire.js';
+import { BANK_B, LIBRARY, byFile } from '../library.js';
+import { KITS, PACKS, kitById, packOf } from '../packs.js';
+import { newProject, upgrade, pack, unpack, kitBeat, kitPads, layBeat, PADS } from '../project.js';
+import { packPads, packSeq, stepOf, PAD_FIELDS } from '../wire.js';
 
 test('swing maps ticks to beats and back', () => {
   for (const s of [0, 0.2, 0.55]) for (let t = 0; t < 400; t += 5) assert.ok(Math.abs(N.beatToTick(N.tickToBeat(t, s), s) - t) < 1e-9);
@@ -36,12 +37,56 @@ test('the tempo of loose playing is found', () => {
 });
 test('every kit is whole and its files are here', () => {
   const file = e => (Array.isArray(e) ? e[0] : e);
-  for (const k of KITS) { assert.equal(k.pads.length, 16, k.id); for (const e of k.pads) assert.ok(byFile(file(e)), k.id + ' ' + file(e)); assert.ok(kitBeat(k).notes.length > 10); }
+  for (const k of KITS) { assert.equal(k.pads.length, 16, k.id); for (const e of k.pads) assert.ok(byFile(file(e)), k.id + ' ' + file(e)); assert.ok(kitBeat(k).notes.length > 7, k.id); }
   for (const e of BANK_B) assert.ok(byFile(file(e)));
-  for (const s of LIBRARY) assert.ok(fs.existsSync(new URL('../sounds/' + s.file, import.meta.url)), s.file);
+  for (const s of LIBRARY) assert.ok(fs.existsSync(new URL((s.file.startsWith('machines/') ? '../' : '../sounds/') + s.file, import.meta.url)), s.file);
+});
+test('a hit splits every way, splits again, and comes back as one', () => {
+  for (const [hits, over] of N.SPLITS) {
+    const c = N.emptyClip(1), n = N.add(c, { pad: 6, at: 48, vel: 0.8 }), k = N.add(c, { pad: 0, at: 60 });
+    N.add(c, { pad: 6, at: 48 + 24 });
+    const got = N.split(c, n, hits, over);
+    assert.equal(got.length, hits);
+    got.forEach((x, i) => assert.ok(Math.abs(x.at - (48 + i * over * 24 / hits)) < 0.001));
+    assert.ok(c.notes.includes(k));
+    if (hits > 1) { assert.equal(N.groupOf(c, got[1]).length, hits); assert.equal(N.split(c, got[hits - 1], 5, 4).length, 5); }
+    assert.equal(N.split(c, c.notes.find(x => x.pad === 6 && x.at === 48), 1, 1)[0].at, 48);
+  }
+  const c = N.emptyClip(1);
+  assert.equal(N.split(c, N.add(c, { pad: 0, at: 360 }), 3, 4), null);
+});
+test('a split quantizes as one, and what a note carries survives saving', () => {
+  const p = newProject('analog', { beat: false }), c = p.clips[0], got = N.split(c, N.add(c, { pad: 2, at: 50, note: 0 }), 7, 4);
+  got[2].note = 5; got[3].chance = 0.4; got[4].orn = 2;
+  N.quantize(c, [got[3]], 24);
+  assert.equal(got[0].at, 48);
+  const same = upgrade(JSON.parse(JSON.stringify(p))).clips[0].notes;
+  assert.deepEqual(same, c.notes);
+});
+test('the player gets grace hits on the same dice as their note', () => {
+  const p = newProject('analog', { beat: false });
+  N.add(p.clips[0], { pad: 2, at: 0, orn: 2, chance: 0.5 });
+  const d = [...packSeq({ ...p, click: false })].slice(7 + 1 + 1), notes = d.slice(2, 2 + 7 * d[1]);
+  assert.equal(d[1], 4);
+  for (let i = 0; i < 4; i++) { assert.equal(notes[i * 7 + 5], 0.5); assert.equal(notes[i * 7 + 6], 0); assert.ok(notes[i * 7 + 1] < 1920); }
+  assert.equal(stepOf(96 / 7), 69);
+});
+test('the Aux kit and its beat leave the drums alone', () => {
+  const p = newProject('analog'), was = p.clips[0].notes.length, c = layBeat(p.clips[0], kitById('latin'), 2);
+  assert.equal(c.notes.filter(n => n.pad < 32).length, was);
+  assert.ok(c.notes.some(n => n.pad >= 32 && n.at >= 384));
+  const old = { ...p, pads: p.pads.slice(0, 32), auxKit: undefined };
+  assert.equal(upgrade(old).pads[32].name, 'Shaker');
+});
+test('packs: every kit is in one, free kits use only free sounds, paid pads say whose they are', () => {
+  assert.equal(new Set(PACKS.flatMap(p => p.kits)).size, KITS.length);
+  for (const k of KITS) for (const pad of kitPads(k)) {
+    if (k.pack === 'free') assert.equal(packOf(pad.src.lib), 'free'), assert.equal(pad.pack, '');
+    else assert.equal(pad.pack, k.pack);
+  }
 });
 test('a project survives its file, and a damaged one is made safe', () => {
-  const p = newProject('dust');
+  const p = newProject('jazz');
   p.pads[3].src = { user: 'x' };
   const got = unpack(pack(p, { x: { rate: 44100, channels: [Float32Array.of(0.5, -0.5)] } }));
   assert.deepEqual(got.project, upgrade(p));

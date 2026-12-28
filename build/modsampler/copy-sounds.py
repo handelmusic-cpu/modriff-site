@@ -15,6 +15,7 @@ site = pathlib.Path(__file__).resolve().parents[2]
 modriff = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else site.parent / 'modriff').resolve()
 page = sys.argv[2] if len(sys.argv) > 2 else 'modsampler'
 files = re.findall(r"file: '([^']+)'", (site / page / 'library.js').read_text())
+files = [f for f in files if not f.startswith('machines/')]   # mõdKït's code-made drums live beside sounds/, not in it
 text = (modriff / 'samples/SOURCES.csv').read_text()
 reader = csv.DictReader(io.StringIO(text))
 rows = {r['path']: r for r in reader}

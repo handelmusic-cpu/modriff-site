@@ -114,6 +114,18 @@ h2 {font-size:1.05rem; font-weight:700}
 #nudgeL,#nudgeR {flex:none; width:42px; font-size:1.3rem}
 .acts .info {display:none}
 
+.acts button {padding:0 2px; font-size:.84rem}
+#quantBtn {flex:1.5}
+/* The hit panel: splits, then what is done to a hit. It takes the place of the row under the roll. */
+#hitPanel {display:grid; grid-template-columns:1fr 1fr; gap:6px}
+#hitPanel button {min-height:36px; padding:0 2px; font-size:.86rem}
+#splits {grid-column:1/-1; display:grid; grid-template-columns:repeat(8,1fr); gap:4px}
+.step {display:grid; grid-template-columns:40px 1fr 40px; align-items:center; text-align:center; font-size:.74rem; line-height:1.1; color:var(--dim)}
+#hitPanel .step button {font-size:1.2rem}
+.step output {display:block; color:var(--ink); font-weight:600; font-size:.88rem; font-variant-numeric:tabular-nums}
+.extras {grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); gap:4px}
+.editing .acts {display:none}
+
 .faders {flex:1; min-height:0; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:1fr 1fr; gap:6px}
 .fader {--c:#fff; --v:.5; position:relative; border-radius:9px; background:#17191f; border:1px solid #2a2d36; touch-action:none; cursor:ns-resize; overflow:hidden; user-select:none; -webkit-user-select:none}
 .fader::before {content:""; position:absolute; inset:auto 0 0 0; height:calc(var(--v)*100%); background:color-mix(in srgb,var(--c) 48%,#17191f); border-top:3px solid var(--c)}
@@ -155,6 +167,10 @@ dialog::backdrop {background:#000a}
 .heading {display:flex; justify-content:space-between; align-items:center}
 .heading button {background:none; border:0; padding:0 6px}
 .list {display:grid; grid-template-columns:1fr 1fr; gap:7px; overflow:auto}
+.list h3 {margin:0; font-size:.94rem}
+.pack {grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; min-height:36px; margin-top:6px}
+.list .pack button {min-height:34px; padding:0 14px; color:var(--accent); border-color:var(--accent)}
+.lock {margin-left:auto; font-size:.8rem; opacity:.8}
 .list button {min-height:50px; justify-content:flex-start; text-align:left; white-space:normal}
 .tabs {display:flex; gap:5px; overflow-x:auto; flex:none; scrollbar-width:none}
 .tabs button {flex:none; min-height:38px}
@@ -183,7 +199,8 @@ meter {width:100%; height:16px}
   #grid {max-height:none; margin-top:auto; margin-bottom:auto}
   .pad b {font-size:.98rem}
   .tools .seg {flex:none} .tools .seg button {padding:0 12px; font-size:.92rem}
-  .acts button {flex:none; padding:0 16px}
+  .acts button {flex:none; padding:0 16px; font-size:.92rem}
+  #hitPanel {grid-template-columns:150px 150px 1fr} .extras {grid-column:auto} #splits {grid-template-columns:repeat(16,1fr)}
   .acts .info {display:block; margin-left:auto}
   #wave {max-height:340px}
   #view-sound .dial,#master .dial {width:58px; height:58px}
@@ -204,6 +221,7 @@ meter {width:100%; height:16px}
   nav [data-view=pads] {display:none}
   #clipSel {display:block}
   .acts {display:none}
+  #hitPanel {grid-template-columns:104px 112px 1fr; gap:4px} #hitPanel button {min-height:32px; font-size:.76rem} .extras {grid-column:auto; gap:3px} #splits {grid-template-columns:repeat(16,1fr); gap:3px} .step {grid-template-columns:30px 1fr 30px}
   #strip {display:none}
   #view-sound,#view-mix {gap:4px} #wave {min-height:36px} #view-sound button,#view-sound input {min-height:32px}
   .dial {width:32px; height:32px} .knobs {gap:2px 4px} .knob,.knob output {font-size:.7rem; gap:1px} .song {display:none}
