@@ -6,6 +6,7 @@ import * as N from '../notes.js';
 import { BANK_B, LIBRARY, byFile } from '../library.js';
 import { KITS, PACKS, kitById, packOf } from '../packs.js';
 import { newProject, upgrade, pack, unpack, kitBeat, kitPads, layBeat, putKit, removeKit, PADS } from '../project.js';
+import { grooveFrom, tidyGroove, seats, layGroove } from '../grooves.js';
 import { packPads, packSeq, stepOf, PAD_FIELDS } from '../wire.js';
 
 test('swing maps ticks to beats and back', () => {
@@ -111,4 +112,23 @@ test('a project survives its file, and a damaged one is made safe', () => {
   assert.equal(bad.pads.length, PADS); assert.equal(bad.pads[0].pitch, 24); assert.equal(bad.clips[0].notes.length, 0);
   assert.equal(packPads(bad, () => 1).length, PADS * PAD_FIELDS);
   assert.ok(packSeq({ ...bad, click: false }).every(Number.isFinite));
+});
+test('a groove goes from one project to another whole', () => {
+  const p = newProject('jazz'), c = p.clips[0];
+  N.split(c, c.notes.find(n => n.pad === 15 && n.at === 0), 3, 4);
+  c.notes.push({ pad: 2, at: 30.5, note: 0, vel: 0.3, len: 24, chance: 0.5, orn: 1 }, { pad: 33, at: 48, note: 0, vel: 0.8, len: 24 }, { pad: 17, at: 0, note: 0, vel: 1, len: 24 });
+  const g = tidyGroove(JSON.parse(JSON.stringify(grooveFrom(p, 'Mine', 'Jazz'))));
+  assert.deepEqual(g.parts.map(q => q.kit), ['jazz', 'perc']);   // Keys & extras stays behind
+  // Onto a project with another drum kit and no percussion: the drums keep the kit that is there, percussion brings its own.
+  const q = newProject('analog'); q.kits.length = 2;
+  const s = seats(q, g);
+  assert.deepEqual(s, [{ at: 0, load: null }, { at: 2, load: 'perc' }]);
+  q.clips[0].notes.push({ pad: 16, at: 0, note: 0, vel: 1, len: 24 });
+  const out = layGroove({ ...q.clips[0], bars: 4 }, g, s.map(x => x.at));
+  assert.equal(out.bars, 4);
+  assert.equal(out.notes.filter(n => n.pad === 16).length, 1);
+  assert.deepEqual(out.notes.find(n => n.pad === 2 && n.at === 30.5), { pad: 2, at: 30.5, note: 0, vel: 0.3, len: 24, chance: 0.5, orn: 1 });
+  assert.equal(out.notes.filter(n => n.pad < 16).length, 2 * g.parts[0].notes.length);
+  assert.equal(tidyGroove({ name: 'x', parts: [{ kit: 'gone', notes: [{}] }] }), null);
+  assert.equal(seats({ ...q, kits: Array(6).fill({ id: 'extras' }) }, g)[0].at, -1);
 });

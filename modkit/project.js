@@ -96,6 +96,8 @@ function extras(n) {
   if (n.orn === 1 || n.orn === 2) out.orn = n.orn;
   return out;
 }
+export const tidyNotes = (notes, bars, pads) => notes.filter(n => n && n.pad >= 0 && n.pad < pads && n.at >= 0 && n.at < bars * BAR)
+  .map(n => ({ pad: n.pad | 0, at: tidyTick(n.at), note: num(n.note, -48, 48, 0), vel: num(n.vel, 0.02, 1, 0.9), len: tidyTick(num(n.len, 1, MAX_BARS * BAR, T16)), ...extras(n) }));
 // A stored or opened project, made safe to play: missing fields filled in, everything else held in range.
 export function upgrade(p) {
   const base = newProject();
@@ -123,8 +125,7 @@ export function upgrade(p) {
     const c = p.clips?.[i];
     if (!c || !Array.isArray(c.notes)) return emptyClip(1);
     const bars = Math.round(num(c.bars, 1, MAX_BARS, 1));
-    return { bars, notes: c.notes.filter(n => n && n.pad >= 0 && n.pad < kits.length * 16 && n.at >= 0 && n.at < bars * BAR)
-      .map(n => ({ pad: n.pad | 0, at: tidyTick(n.at), note: num(n.note, -48, 48, 0), vel: num(n.vel, 0.02, 1, 0.9), len: tidyTick(num(n.len, 1, MAX_BARS * BAR, T16)), ...extras(n) })) };
+    return { bars, notes: tidyNotes(c.notes, bars, kits.length * 16) };
   });
   const song = (Array.isArray(p.song) ? p.song : []).filter(i => Number.isInteger(i) && i >= 0 && i < CLIPS).slice(0, 64);
   const m = p.mix || {};
