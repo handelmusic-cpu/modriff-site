@@ -99,7 +99,9 @@
   function pack(bytes){ let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return btoa(s); }
   async function load(set,key,url){
     if(!await up) return;
-    const r=await fetch(url); if(!r.ok) throw new Error(url+' '+r.status);
+    // In the app a sound file answers with status 0, not 200, although all of it arrives (Capacitor's file handler).
+    // Taking that for a failure left every instrument silent. A missing file still fails, when it is decoded.
+    const r=await fetch(url); if(!r.ok&&r.status!==0) throw new Error(url+' '+r.status);
     const buf=await new OfflineAudioContext(2,1,rate).decodeAudioData(await r.arrayBuffer());
     const a=buf.getChannelData(0), b=buf.getChannelData(buf.numberOfChannels>1?1:0), n=buf.length;
     let top=1; for(let i=0;i<n;i++) top=Math.max(top,Math.abs(a[i]),Math.abs(b[i]));

@@ -56,7 +56,9 @@
   function fetchOne(key) {
     return got[key] = got[key] || (line = line.then(function () { return up; }).then(function (ok) {
       if (!ok) return;
-      return fetch(page.url(key)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      // In the app a sound file answers with status 0, not 200, although all of it arrives (Capacitor's file handler).
+      // Taking that for a failure left the piano silent. A missing file still fails, when it is decoded.
+      return fetch(page.url(key)).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })
         .then(function (ab) { return new OfflineAudioContext(2, 1, rate).decodeAudioData(ab); })
         .then(function (buf) {
           var l = buf.getChannelData(0), r = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), n = buf.length, top = 1, i;
