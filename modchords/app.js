@@ -245,11 +245,13 @@
   /* ── The picture: every note is a line, and a chord change shows how far each one has to move ──
      The tape runs only while something sounds. */
   var tape = (function () {
-    var cv = $('tape'), g = cv.getContext('2d'), segs = [], clock = 0, was = 0, open = null, raf = 0, W = 0, H = 0, SPEED = 64, GAP = .3;
+    var cv = $('tape'), words = $('now'), g = cv.getContext('2d'), segs = [], clock = 0, was = 0, open = null, raf = 0, W = 0, H = 0, SPEED = 64, GAP = .3;
     var calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-    function size() { var d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); draw(); }
-    // The chord's name has the top of the picture to itself.
-    var y = function (n) { var top = H > 170 ? 96 : H > 110 ? 44 : 32; return H - 12 - (n - 35) / 51 * (H - 12 - top); }, x = function (t) { return W - 50 - (clock - t) * SPEED; };
+    function size() { var d = Math.min(3, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); clear(); draw(); }
+    // The chord's name and its line have the top of the picture to themselves. Measured, not guessed from the height: on an
+    // iPhone in the app (safe areas taken off) the guess let the top note run into "V, pulls home".
+    var top = 32, clear = function () { top = Math.max(24, Math.min(words.offsetTop + words.offsetHeight + 8, H - 60)); };
+    var y = function (n) { return Math.max(top, H - 12 - (n - 35) / 51 * (H - 12 - top)); }, x = function (t) { return W - 50 - (clock - t) * SPEED; };
     function begin(who, c, v) {
       end(who); if (open) open.t1 = clock;
       var before = segs[segs.length - 1], notes = (v.bass != null ? [v.bass] : []).concat(v.up);
@@ -287,7 +289,7 @@
       now.notes.forEach(function (n) { var at = Math.min(y(n), floor); floor = at - 15; if (at > 7) g.fillText(now.c.tones[n % 12] || '', W - 36, at); });
     }
     new ResizeObserver(size).observe(cv);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { clear(); draw(); });
     // Opens on the song as it stands, so the first screen already shows what the picture means.
     function preview() {
       if (open) return; segs = []; clock = 0;
