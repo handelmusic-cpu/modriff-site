@@ -90,6 +90,7 @@ export const LIBRARY = [
   { file: 'upright/C2.mp3', name: 'Upright bass', cat: 'Notes', root: 36 },
   { file: 'ep-bright-vcsl/C4.mp3', name: 'E-piano', cat: 'Notes', root: 60 },
   { file: 'piano-grand/C4.mp3', name: 'Grand piano', cat: 'Notes', root: 60 },
+  { file: 'piano-concert/C4.mp3', name: 'Concert grand', cat: 'Notes', root: 60 },
   { file: 'vibes-vcsl/C4.mp3', name: 'Vibes', cat: 'Notes', root: 60 },
   { file: 'kalimba/C5.mp3', name: 'Kalimba', cat: 'Notes', root: 72 },
   { file: 'marimba/C3.mp3', name: 'Marimba', cat: 'Notes', root: 48 },
