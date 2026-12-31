@@ -99,6 +99,12 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   await shot(page, 'free-edit');
   page.once('dialog', d => d.accept('Free sound'));
   await page.click('#ed-save');
+  ok(await N(page, () => {
+    const t = [...document.querySelectorAll('#ed-ms .mu-tab')], up = () => [...document.querySelectorAll('.mu-page.on .mu-panel')].map(p => p.dataset.title).join();
+    const at = n => { t.find(b => b.textContent === n).click(); return up(); };
+    const amp = at('Amp Env'), rest = at('Env 2–3'); at('Osc');
+    return t[1].textContent === 'Amp Env' && amp === 'Env 1 · Amp' && rest === 'Env 2 · Filter,Env 3 · Mod';
+  }), 'Amp Env sits beside Osc and opens the amp curve in one tap');
   await page.click('#ed-share'); await page.waitForTimeout(100);
   ok(!await sheetUp(page) && await N(page, () => window.__native.shared.pop()?.name.includes('Free sound')), 'free: save and share a sound');
   await page.click('button[data-view="mix"]');
