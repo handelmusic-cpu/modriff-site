@@ -11,6 +11,8 @@ index.html      landing page
 support.html    FAQ and contact
 privacy.html    privacy policy (App Store requires its URL)
 terms.html      terms of use
+apps/           one sales page per App Store app (apps/<id>/, styled by assets/app.css). Until an app is out its
+                page says "Coming to the App Store"; on launch day put the store link in data-store.
 devices/        the mõd devices for Live 12. mõdChörds links to the Gumroad shop (shop.modriff.com);
                 its demo is assets/video/modchords-demo.mp4.
 play/           the free browser version of the app. Generated: do not edit by hand.

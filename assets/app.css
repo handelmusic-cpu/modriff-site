@@ -1,0 +1,36 @@
+/* The apps' own pages (apps/<id>/). Loaded after site.css. Each page sets --c, its app's colour. */
+.app-hero { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 32px 72px; align-items: center; padding-top: 56px; padding-bottom: 24px; }
+.app-name { display: flex; align-items: center; gap: 18px; margin: 0 0 24px; }
+.app-name img { width: 76px; height: 76px; border-radius: 18px; }
+.app-name i, .app-page h2 i { font-style: italic; }
+.app-name i { color: var(--c); }
+.app-hero .claim { font-size: clamp(22px, 3.2vw, 29px); line-height: 1.32; max-width: 24em; margin: 0 0 18px; text-wrap: pretty; }
+.app-hero .cost { color: var(--dim); margin: 0 0 28px; max-width: 34em; }
+.app-hero .badges { justify-content: flex-start; }
+/* A page has one of two states, set by data-store on <main>: empty until the app is out, then its App Store link. */
+.app-page[data-store=""] .when-out, .app-page:not([data-store=""]) .when-soon { display: none; }
+.app-page section.block.wrap { padding-inline: 16px; }
+.app-wide p { max-width: 640px; color: var(--dim); margin: 0 0 24px; }
+.app-page .shots { padding-inline: max(24px, calc((100vw - var(--max)) / 2 + 16px)); gap: 32px; }
+.app-page .shots figure { width: min(228px, 64vw); }
+.app-page .shots figcaption { color: var(--text); font-size: 16px; line-height: 1.4; }
+.tiers { display: grid; grid-template-columns: 1fr 1fr; margin-top: 28px; border-block: 1px solid var(--line); }
+.tiers > div { padding: 26px 32px 28px 0; }
+.tiers > div + div { padding-left: 32px; padding-right: 0; border-left: 1px solid var(--line); }
+.tiers h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.tiers .price { font-size: 40px; font-weight: 600; line-height: 1.2; margin: 2px 0 10px; letter-spacing: -.02em; }
+.tiers .price small { font-size: 16px; font-weight: 400; color: var(--dim); letter-spacing: 0; }
+.tiers .paid .price { color: var(--c); }
+.tiers ul { margin: 0; padding-left: 20px; color: var(--dim); }
+.tiers li { margin: 4px 0; }
+.app-page .after { color: var(--dim); max-width: 680px; margin: 20px 0 0; }
+.app-page .specs th { width: 8.5em; padding-left: 0; }
+.app-page .specs table { font-size: 17px; max-width: 760px; }
+@media (max-width: 760px) {
+  .app-hero { grid-template-columns: 1fr; padding-top: 36px; }
+  .app-name img { width: 60px; height: 60px; border-radius: 14px; }
+  .app-hero .phone { width: min(290px, 78vw); margin: 0 auto; }
+  .app-page .shots { justify-content: flex-start; gap: 20px; }
+  .tiers { grid-template-columns: 1fr; }
+  .tiers > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+}
