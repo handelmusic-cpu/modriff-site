@@ -99,6 +99,8 @@ h1 i{font-style:italic; color:#2ad4c8}
 .bpm{display:flex; align-items:center; gap:2px; font-size:13px; color:var(--ink2)}
 .bpm input{width:52px; height:38px; text-align:center; border-radius:10px; border:1px solid var(--edge); background:var(--glass); font-size:15px}
 .bpm .btn{min-width:30px; padding:4px 6px}
+#midi-channel{background:var(--body2);color:var(--ink);padding-inline:4px;min-width:0}
+@media(max-width:610px){header nav:has(#midi-channel:not([hidden])){gap:4px;flex-wrap:wrap} #midi-channel{font-size:12px}}
 header nav{margin-left:auto; display:flex; gap:14px; font-size:14px; align-items:center}
 header nav a{color:var(--ink2); text-decoration:none}
 header nav a:hover{color:var(--ink)}
@@ -206,7 +208,9 @@ input[type=range]{accent-color:var(--lit); width:100%}
 #bar{display:flex; align-items:center; gap:8px; flex:none; font-size:14px; color:var(--ink2)}
 #bar .btn{min-width:40px; padding:4px 10px}
 #bar .oct{min-width:44px; text-align:center; color:var(--ink)}
-#status{margin-left:auto; text-align:right}
+#key-pan{width:clamp(88px,23vw,220px); min-width:68px; height:32px; margin:0; accent-color:var(--lit); touch-action:none}
+#status{margin-left:auto; text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media (max-width:480px){#bar{gap:4px} #bar .oct{min-width:29px} #status{font-size:11px}}
 #kb{position:relative; flex:none; height:clamp(110px, 24vh, 200px); touch-action:none}
 .k{position:absolute; top:0; border-radius:0 0 8px 8px}
 .k.w{height:100%; background:linear-gradient(#f4f5fb, #dfe2f0); border:1px solid #9aa0bd; color:#596080;
@@ -242,7 +246,7 @@ footer a{color:var(--ink2)}
     <button id="rec" class="btn" type="button" aria-label="Record" aria-pressed="false" title="Record what you play into the sequence of the synth you are on"></button>
     <div class="bpm"><button id="bpm-down" class="btn" type="button" aria-label="Slower">&minus;</button><input id="bpm" type="number" min="40" max="240" inputmode="numeric" aria-label="Tempo"><button id="bpm-up" class="btn" type="button" aria-label="Faster">+</button><span>BPM</span></div>
   </div>
-  <nav><button id="midi" class="btn" type="button" title="Play from a MIDI keyboard or controller">MIDI</button><a href="../">mõdRïff</a><a href="../play/">Groovebox</a></nav>
+  <nav><button class="btn" id="mux" type="button" hidden aria-pressed="false" title="Receive mõdSëquencer notes on the focused synth">modMux</button><button id="midi" class="btn" type="button" title="Play from a MIDI keyboard or controller">MIDI</button><select hidden id="midi-channel" class="btn" aria-label="MIDI input channel" title="Receive MIDI on the focused synth"><option value="0">Omni</option></select><a href="../">mõdRïff</a><a href="../play/">Groovebox</a></nav>
 </header>
 
 <div id="strip">
@@ -307,6 +311,7 @@ footer a{color:var(--ink2)}
   <button id="down" class="btn" type="button" aria-label="Octave down">&minus;</button>
   <span class="oct" id="octv">C3</span>
   <button id="up" class="btn" type="button" aria-label="Octave up">+</button>
+  <input type="range" id="key-pan" min="0" max="35" step="1" value="14" aria-label="Scroll keyboard" title="Slide the keyboard by one white key">
   <span id="status">Tap a key to start</span>
 </div>
 <div id="kb" aria-label="Keyboard"></div>
@@ -336,6 +341,7 @@ if (window.__modApp === 'modsinth' && window.Capacitor && Capacitor.isNativePlat
 <script src="engine/ui.js"></script>
 <script src="mega.js"></script>
 <script src="app.js"></script>
+<script src="../suite/mod-mux.js"></script>
 <script src="studio.js"></script>
 </body>
 </html>

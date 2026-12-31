@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10131d">
+<title>mõdSëquencer · Step sequencer</title>
+<link rel="stylesheet" href="step.css">
+</head>
+<body>
+<main>
+<header>
+ <h1><svg viewBox="0 0 42 42" width="40" height="40" aria-hidden="true"><defs><linearGradient id="rain"><stop stop-color="#ff647d"/><stop offset=".25" stop-color="#ffd23f"/><stop offset=".5" stop-color="#5fdc6a"/><stop offset=".75" stop-color="#3a9bff"/><stop offset="1" stop-color="#b46bff"/></linearGradient></defs><rect width="42" height="42" rx="10" fill="#090b15"/><path d="M7 14C16 2 24 22 35 9" stroke="url(#rain)" fill="none" stroke-width="3.5"/><path d="M7 32h9v-5h9v-5h10" fill="none" stroke="white" stroke-width="4"/></svg>mõd<i>Sëquencer</i></h1>
+ <div id="transport">
+  <button id="go" aria-label="Play" title="Play or stop (Space)">▶</button>
+  <button id="reset" title="Return to start" aria-label="Return to start">⏮</button>
+  <label><input id="bpm" type="number" min="40" max="240" aria-label="Tempo"> BPM</label>
+  <output id="position">01.1.1</output>
+ </div>
+ <div class="actions">
+  <button id="undo" title="Undo (⌘Z)" aria-label="Undo">↶</button><button id="redo" aria-label="Redo" title="Redo">↷</button>
+  <button id="routes">Routing</button><button id="project">Project</button>
+ </div>
+</header>
+<nav id="tabs" aria-label="Patterns"></nav>
+<section class="panel">
+ <div id="board"></div>
+ <input id="slide" aria-label="Scroll steps" type="range" min="0" hidden>
+ <div class="toolbar">
+  <div id="modes" role="group" aria-label="Note editing tools"></div>
+  <div id="tools"></div>
+ </div>
+ <div id="inspect"></div>
+ <div id="tuple" hidden></div>
+</section>
+<section id="detail" class="panel"></section>
+<footer><span id="msg" role="status"></span><span id="links"></span></footer>
+</main>
+<dialog id="dialog">
+ <button id="close" aria-label="Close">×</button>
+ <div id="content"></div>
+</dialog>
+<input type="file" hidden id="file" accept=".json,.modstep,.modseek,.modsequencer,application/json">
+<script src="../suite/mod-mux.js"></script>
+<script src="engine.js"></script>
+<script src="player.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
