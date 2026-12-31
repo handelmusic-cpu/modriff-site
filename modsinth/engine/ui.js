@@ -471,7 +471,11 @@
       const box = el('span', 'sw-box');
       node.appendChild(box);
       node.appendChild(el('span', null, text));
-      node.addEventListener('click', () => this.set(paramId, this.engine.get(paramId) ? 0 : 1));
+      node.addEventListener('click', () => {
+        const on = !this.engine.get(paramId);
+        this.set(paramId, on ? 1 : 0);
+        if (on) this.oscAudible(paramId);
+      });
       const ctrl = {
         id: paramId, node,
         refresh: () => {
@@ -493,6 +497,17 @@
         ['mix.fm3a', 'mix.fm3b'].forEach(id => this.register({ id, node, refresh: ctrl.refresh }));
       }
       return node;
+    }
+
+    /** Oscillators 2 and 3 start at Level 0, so switching one on changed nothing you could hear. One switched on
+        silent comes up at half. A level somebody set stays, and so does an oscillator that is silent on purpose
+        because another one uses it (FM, ring mod). Only a hand on the switch: a preset's values never come here. */
+    oscAudible(paramId) {
+      const m = /^osc([123])\.on$/.exec(paramId);
+      if (!m) return;
+      const level = 'osc' + m[1] + '.level';
+      const used = { 1: ['mix.ring'], 2: ['mix.fm', 'mix.ring'], 3: ['mix.fm3a', 'mix.fm3b'] }[m[1]];
+      if (this.engine.get(level) < 0.02 && !used.some(id => this.engine.get(id) > 0)) this.set(level, 0.5);
     }
 
     panel(title, accent, opts) {

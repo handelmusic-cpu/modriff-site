@@ -11,6 +11,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) fails++; };
 
 function bridge(owned) {   // runs in the page before its first line, as the app's view controller does
+  Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true });   // WebKit only
   window.__modApp = 'modsinth';
   window.__modOwnedCached = owned ? ['unlock'] : [];
   const N = window.__native = { calls: [], msgs: [], shared: [], listeners: {}, owned: !!owned, buy: 'success', restore: false, link: { enabled: false, peers: 0, tempo: 120 }, capturing: false };
@@ -196,6 +197,11 @@ function bridge(owned) {   // runs in the page before its first line, as the app
   ok(await N(page, () => window.modSinth.bpm() === 97), 'Link: the page follows the session');
   await N(page, () => window.modSinth.setBpm(133)); await page.waitForTimeout(1200);
   ok(await N(page, () => window.__native.link.tempo === 133), 'Link: a tempo set here goes to the session');
+  await page.context().close();
+
+  // ── Another app's music keeps playing: the page never takes a session that stops it.
+  page = await open(false); await page.keyboard.press('KeyA'); await page.waitForTimeout(300);
+  ok(await N(page, () => navigator.audioSession.type) === 'ambient', "the page's sound mixes with other apps' music");
   await page.context().close();
 
   // ── iPad and Mac sizes.

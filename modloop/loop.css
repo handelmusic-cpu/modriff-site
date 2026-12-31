@@ -264,7 +264,8 @@ dialog label input[type=range] {width:55%}
 .track.locked .ring {opacity:.42}
 /* "Record · unlock" ran over the ring's edge, and Record is not what the tap does. */
 .track.locked .plus + span {font-size:0}
-.track.locked .plus + span::after {content:"Unlock"; font-size:.7rem}
+.track.locked .plus + span::after {content:"In the app"; font-size:.7rem}
+html.app .track.locked .plus + span::after {content:"Unlock"}
 #linkOpen {width:100%; justify-content:space-between}
 #linkOpen b {color:var(--dim); font-weight:600}
 #unlockRow button {width:100%}
@@ -298,7 +299,8 @@ dialog label input[type=range] {width:55%}
 .bed span:empty {display:none}
 .lane[data-state=armed] .bed span,.lane[data-state=queued] .bed span {color:var(--c)}
 .lane.silent canvas,.lane.locked canvas {opacity:.35}
-.lane.locked .bed span::after {content:" · unlock"}
+.lane.locked .bed span::after {content:" · in the app"}
+html.app .lane.locked .bed span::after {content:" · unlock"}
 .lane button[aria-pressed=true] {background:var(--c); color:#15161c}
 .lane .mute svg {display:none}
 .lane .stop svg {width:18px; height:18px}

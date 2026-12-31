@@ -216,7 +216,10 @@
   // Must run inside a user gesture: it makes the AudioContext.
   function start() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return starting; }
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // iOS: past the silent switch
+    // In a browser: 'playback', which sounds with the silent switch on. In the app that would stop the music another
+    // app is playing (WebKit's playback session never mixes), and the app's own engine, which plays every synth but
+    // Mega, has a session that mixes and ignores the switch. So the page's session is 'ambient' there: it mixes too.
+    try { if (navigator.audioSession) navigator.audioSession.type = window.__modApp ? 'ambient' : 'playback'; } catch (e) {}
     status('Waking the synths…');
     var AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC({ latencyHint: 'interactive' });
@@ -289,6 +292,16 @@
 
   /* ── Sounds ─────────────────────────────────────────────────────────── */
 
+  // In the app Mega is the one voice the page plays, and a page that lets other apps' music play obeys the silent
+  // switch. Said once a visit, or a silent phone looks like a broken sound.
+  var megaTold = false;
+  function megaHint() {
+    if (!window.__modApp || window.__modMacApp || megaTold) return;
+    megaTold = true;
+    var text = 'If you hear nothing, turn silent mode off: Mega sounds follow it.';
+    status(text); setTimeout(function () { if ($('status') && $('status').textContent === text) status(''); }, 5000);
+  }
+
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
     govHush();
@@ -300,7 +313,7 @@
       makeEngine(tr);
       if (ctx) wire(tr).then(refreshAll);
     }
-    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); }
+    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); megaHint(); }
     else if (spec.kind === 'user') {
       var u = user[spec.i]; tr.name = u.name;
       if (u.kind === 'mega') { tr.mega = JSON.parse(JSON.stringify(u.mega)); tr.eng.load(tr.mega); (u.macros || []).forEach(function (v, i) { if (i) tr.eng.setMacro(i, v); }); }
@@ -690,27 +703,34 @@
 
   // The pad's background: what the focused synth is putting out, drawn as a trace.
   var scope = $('scope'), sc = scope.getContext('2d'), wave = new Float32Array(2048);
+  // Every frame while there is a trace to draw. In silence the picture does not change, so the sound is only
+  // looked at ten times a second: redrawing an empty pad on every frame drained the battery with the app untouched.
+  // "Silent" is read from the sound itself, which is true for every kind of synth and for a sequence or MIDI too.
+  var scopeRest = null;                      // the size at which the empty grid was last drawn, or null
   function drawScope() {
-    requestAnimationFrame(drawScope);
-    if (view !== 'play') return;
+    var sounding = view === 'play' && traceScope();
+    if (sounding) requestAnimationFrame(drawScope); else setTimeout(drawScope, 100);
+  }
+  function traceScope() {
     var dpr = window.devicePixelRatio || 1, w = pad.clientWidth, h = pad.clientHeight;
+    var tr = cur(), peak = 0, s0 = 0, i;
+    if (tr.an) { tr.an.getFloatTimeDomainData(wave); for (i = 0; i < 1024; i++) peak = Math.max(peak, Math.abs(wave[i])); }
+    var silent = peak < 1e-4, size = w + 'x' + h + '@' + dpr;
+    if (silent && scopeRest === size) return false;
+    scopeRest = silent ? size : null;
     if (scope.width !== Math.round(w * dpr) || scope.height !== Math.round(h * dpr)) { scope.width = Math.round(w * dpr); scope.height = Math.round(h * dpr); }
     sc.setTransform(dpr, 0, 0, dpr, 0, 0);
     sc.clearRect(0, 0, w, h);
     sc.strokeStyle = 'rgba(70,80,136,.45)'; sc.lineWidth = 1; sc.beginPath();
     for (var g = 1; g < 4; g++) { sc.moveTo(w * g / 4, 0); sc.lineTo(w * g / 4, h); sc.moveTo(0, h * g / 4); sc.lineTo(w, h * g / 4); }
     sc.stroke();
-    var tr = cur();
-    if (!tr.an) return;
-    tr.an.getFloatTimeDomainData(wave);
-    var peak = 0, s0 = 0, i;
-    for (i = 0; i < 1024; i++) peak = Math.max(peak, Math.abs(wave[i]));
-    if (peak < 1e-4) return;
+    if (silent) return false;
     for (i = 1; i < 1024; i++) if (wave[i - 1] < 0 && wave[i] >= 0) { s0 = i; break; }
     var k = 0.42 / Math.max(0.15, peak);   // scaled to the pad, so a quiet pad and a loud bass both fill it
     sc.strokeStyle = tr.colour; sc.globalAlpha = 0.8; sc.lineWidth = 2; sc.beginPath();
     for (var j = 0; j < 768; j++) { var x = j / 767 * w, y = h / 2 - wave[s0 + j] * h * k; if (j) sc.lineTo(x, y); else sc.moveTo(x, y); }
     sc.stroke(); sc.globalAlpha = 1;
+    return true;
   }
 
   /* ── Editor: the app's knob panel (engine/ui.js), or Mega's own sliders ─ */
@@ -996,7 +1016,10 @@
   $('bpm-down').addEventListener('click', function () { setBpm(bpm - 1); });
   $('bpm-up').addEventListener('click', function () { setBpm(bpm + 1); });
   $('swing').addEventListener('input', function () { swing = +$('swing').value; $('swing-v').textContent = Math.round(swing * 100) + '%'; save(); });
-  (function loop() { requestAnimationFrame(loop); if (seq.playing && view === 'seq') drawGrid(); })();
+  (function loop() {
+    if (seq.playing && view === 'seq') { requestAnimationFrame(loop); drawGrid(); }
+    else setTimeout(loop, 100);              // stopped or out of sight: nothing on the grid moves
+  })();
 
   /* ── Mix view ───────────────────────────────────────────────────────── */
 

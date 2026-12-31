@@ -45,7 +45,7 @@
     });
   }
   function setPos(x, y) { pos.x = clamp(x); pos.y = clamp(y); push(); capture(); readout(); }
-  function touchDown() { engaged = true; tail = false; push(); readout(); }
+  function touchDown() { engaged = true; tail = false; push(); readout(); wakeFrame(); }
   function letGo(lift) { engaged = false; tail = lift; push(); readout(); }
   function wake() { return audio.start().catch(e => { console.error(e); say('Sound could not start.'); }); }
 
@@ -156,6 +156,13 @@
     g.strokeStyle = `hsla(${c},90%,72%,.6)`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
     g.beginPath(); g.arc(x, y, 13, 0, 7); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
   }
+  // The loop runs only while something on screen can change: a finger or a move on the pad, its trail
+  // fading, a song playing or a recording's clock. It used to run for as long as the page was open,
+  // which cost battery with nothing happening. Any input starts it again (wakeFrame).
+  let looping = false;
+  function wakeFrame() { if (!looping) { looping = true; requestAnimationFrame(frame); } }
+  ['pointerdown', 'pointermove', 'keydown', 'click', 'input', 'change'].forEach(n => addEventListener(n, wakeFrame, { capture: true, passive: true }));
+  addEventListener('resize', wakeFrame);
   function frame(t) {
     const an = audio.meter();
     let peak = 0;
@@ -165,7 +172,8 @@
     drawPad(t);
     if (audio.hasSong()) drawWave();
     if (audio.recording()) { const s = Math.floor((performance.now() - recT0) / 1000); $('record-label').textContent = clock(s); }
-    requestAnimationFrame(frame);
+    if (engaged || trail.length || move.playing || audio.playing() || audio.recording()) requestAnimationFrame(frame);
+    else looping = false;
   }
 
   // ── Song ──
@@ -194,6 +202,7 @@
     }
   }
   function playButton() {
+    wakeFrame();
     const on = audio.playing();
     $('play-shape').setAttribute('d', on ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5v14l11-7z'); $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
     if (native.awake) native.awake(on || audio.micLive());
@@ -265,7 +274,7 @@
   }
   $('record').onclick = async () => {
     try {
-      if (!audio.recording()) { await audio.recordStart(); recT0 = performance.now(); pressed('record', true); $('record').setAttribute('aria-label', 'Stop recording'); return; }
+      if (!audio.recording()) { await audio.recordStart(); recT0 = performance.now(); wakeFrame(); pressed('record', true); $('record').setAttribute('aria-label', 'Stop recording'); return; }
       const blob = await audio.recordStop();
       pressed('record', false); $('record').removeAttribute('aria-label'); $('record-label').textContent = 'Record';
       const d = new Date(), two = n => String(n).padStart(2, '0');
@@ -326,7 +335,7 @@
     if (taps.length > 2) setTempo(60000 * (taps.length - 1) / (t - taps[0]));
   };
 
-  audio.setTempo(S.bpm); controls(); moveButtons(); push(); requestAnimationFrame(frame);
+  audio.setTempo(S.bpm); controls(); moveButtons(); push(); wakeFrame();
   // For the checks (test/play.test.cjs).
   window.modFXY = { audio, state: S, pos, openFile, engaged: () => engaged };
 })();

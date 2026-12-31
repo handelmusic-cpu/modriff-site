@@ -17,6 +17,14 @@ const ok = (c, m) => { count++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c
   const shot = n => process.env.SHOTS ? p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }) : null;
   ok(await p.isVisible('#empty'), 'with nothing playing, the pad says what to do');
   await shot('empty');
+  // Untouched and silent, the pad must not redraw: a loop that never stopped drained the battery.
+  const drawn = ms => p.evaluate(ms => new Promise(done => {
+    const P = CanvasRenderingContext2D.prototype, was = P.clearRect; let n = 0;
+    P.clearRect = function (...a) { n++; return was.apply(this, a); };
+    setTimeout(() => { P.clearRect = was; done(n); }, ms);
+  }), ms);
+  const still = await drawn(1000);
+  ok(still === 0, 'idle, the pad is not redrawn (' + still + ' in a second)');
 
   // ── The effects, offline: each parameter driven from the pad against the clean song.
   const fx = await p.evaluate(async () => {

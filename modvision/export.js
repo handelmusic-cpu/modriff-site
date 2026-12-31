@@ -6,6 +6,22 @@ const destinations = {
   Facebook: { mode: 'share', caption: (title, text) => text || title },
 };
 const destination = (name) => destinations[name.split(' ')[0]];
+// The free page on modriff.com (assets/web-free.js) exports short previews with a watermark.
+const PREVIEW = 15;
+const isPreview = () => !!window.ModFree;
+function watermark(ctx) {
+  const { width, height } = ctx.canvas,
+    size = Math.min(width, height) / 20;
+  ctx.save();
+  ctx.font = '700 ' + size + 'px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(0,0,0,.7)';
+  ctx.shadowBlur = size / 3;
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.fillText('mõdVïd · modriff.com', width - size, size);
+  ctx.restore();
+}
 let running = false,
   cancelled = false,
   audioConfig,
@@ -150,6 +166,7 @@ async function encode(job, s, videoConfig) {
     for (let i = 0; i < frameCount; i++) {
       await drain(video);
       draw(context, track, job.first + i, s);
+      if (isPreview()) watermark(context);
       const frame = readFrame(us(i), us(i + 1) - us(i));
       try {
         video.encode(frame, { keyFrame: i % (fps * 2) === 0 });
@@ -284,6 +301,7 @@ async function openQueue() {
   jobs = selected().map(makeJob);
   $('queue').showModal();
   $('status').textContent =
+    (isPreview() ? 'The free page makes 15-second previews with a watermark. Whole songs come with the mõdVïd app. ' : '') +
     'Times are in seconds and snap to video frames. Share copies your caption and saves the file if sharing is unavailable.';
   $('warning').textContent = '';
   $('render').disabled = true;
@@ -327,6 +345,7 @@ $('render').onclick = async () => {
         'Check ' + j.f.name + ' times. Select at least one frame within the song.';
       return;
     }
+    if (isPreview()) j.last = Math.min(j.last, j.first + PREVIEW * track.fps);
   }
   running = true;
   cancelled = false;

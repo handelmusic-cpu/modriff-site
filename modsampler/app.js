@@ -327,6 +327,7 @@ const curPattern = () => P.patterns[clock.playing ? clock.current : P.pattern];
 function togglePlay() { clock.playing ? stop() : start(); }
 async function start() {
   await wake();
+  if (!clock.playing) wakeFrame();
   if (NATIVE) {
     clock.playing = true;
     clock.songPos = 0;
@@ -583,6 +584,7 @@ function paintTransport() {
   $('modeSong').setAttribute('aria-pressed', P.songMode);
 }
 function frame() {
+  idleFrame = 0;
   pollNative();
   if (clock.playing) {
     const s = playingStep();
@@ -595,8 +597,12 @@ function frame() {
     }
     if (view === 'sound') soundHead();
   } else if ($('pos').value !== '1.1') $('pos').value = '1.1';
-  requestAnimationFrame(frame);
+  // Stopped, only Ableton Link's row and tempo can change: four looks a second, not one a frame.
+  if (clock.playing) requestAnimationFrame(frame);
+  else idleFrame = setTimeout(frame, 250);
 }
+let idleFrame = 0;
+function wakeFrame() { if (!idleFrame) return; clearTimeout(idleFrame); idleFrame = 0; requestAnimationFrame(frame); }
 
 // ---------- sound view ----------
 let wave, chopMode = 'hits';
@@ -1304,8 +1310,10 @@ async function gc() {
 // ---------- the app: unlock, Ableton Link ----------
 // The app's free tier: bank A, every factory sound, the sequencer and effects, and recording to
 // try (a recording plays but is not kept). The unlock adds bank B (so chopping, whose slices land
-// there), keeping recordings, and saving projects and WAVs. On the web nothing is locked.
+// there), keeping recordings, and saving projects and WAVs. On modriff.com the page
+// has the same limits (assets/web-free.js), and the sheet offers the app.
 function offerUnlock(why) {
+  if (!NATIVE) return window.ModFree.offer(why.replace(/the unlock/, 'the app'));
   $('unlockWhy').textContent = why || '';
   paintUnlock();
   $('unlockDlg').showModal();
@@ -1449,7 +1457,7 @@ async function boot() {
   } catch {
     say('This browser cannot store work, so nothing will be kept after you leave.', true);
   }
-  if (NATIVE) await dropUnkept();
+  if (NATIVE || window.ModFree) await dropUnkept();
   audio();
   engine.setMix(P.mix, P.bpm);
   syncStrips();

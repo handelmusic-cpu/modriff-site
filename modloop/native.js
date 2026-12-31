@@ -19,7 +19,8 @@ export const FREE_PADS = 2, FREE_BARS = 2;
 let owned = Array.isArray(window.__modOwnedCached) && window.__modOwnedCached.includes('unlock');
 let price = '';
 const listeners = new Set();
-export const unlocked = () => !isApp || owned;
+// On the web, the site's assets/web-free.js sets ModFree where the page has the same limits as the app's free tier.
+export const unlocked = () => isApp ? owned : !window.ModFree;
 export const onUnlock = fn => listeners.add(fn);
 function setOwned(list, products) {
   const was = owned;
@@ -111,7 +112,12 @@ export class NativePort {
     } catch { this.keep(); }   // a take is running: once it has closed
   }
 
-  // While the page is drawn, the engine is read every frame; its rings move with the music.
+  // While something moves (the clock, a pad, the microphone's meter) the engine is read every frame. With
+  // everything stopped it is read four times a second, which is enough to notice Ableton Link or a pedal.
+  busy() {
+    const r = this.snap;
+    return !r || !!r.clock?.running || !!r.mic || r.pads.some(p => p.state > 1);
+  }
   poll() {
     if (this.polling) return;
     this.polling = true;
@@ -120,9 +126,18 @@ export class NativePort {
       try {
         this.state(await loop({ action: 'state', shapes: this.shapes }));
       } catch {}
-      requestAnimationFrame(tick);
+      if (this.busy()) requestAnimationFrame(tick);
+      else this.resting = setTimeout(() => { this.resting = 0; tick(); }, 250);
     };
+    this.tick = tick;
     tick();
+  }
+  // Back to every frame at once, not at the next slow read: a command has just started something.
+  stir() {
+    if (!this.resting || !this.busy()) return;
+    clearTimeout(this.resting);
+    this.resting = 0;
+    this.tick();
   }
 
   async apply() {
@@ -157,7 +172,7 @@ export class NativePort {
   }
 
   async receive(msg) {
-    try { this.state(await this.command(msg)); }
+    try { this.state(await this.command(msg)); this.stir(); }
     catch (error) { this.onerror(error.message || String(error)); }
   }
 
