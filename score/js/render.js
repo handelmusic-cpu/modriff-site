@@ -839,8 +839,9 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
     });
   }catch(e){console.warn('Note create:',e.message);return[];}
 
-  // Tuplets: consecutive runs of exactly N notes sharing the same tuplet size
-  // (set via the N-tuplet toggle/stepper) become one bracketed group. Must
+  // Tuplets: consecutive runs of exactly N equal notes sharing the same tuplet size
+  // (set via the N-tuplet toggle/stepper) become one bracketed group; a run of mixed
+  // lengths (a quarter and an eighth in a triplet) closes where its time comes out even. Must
   // happen before addTickables() below — Tuplet() rewrites each note's tick
   // duration to the N:notesOccupied ratio, which the Voice/Formatter then
   // relies on for layout.
@@ -851,11 +852,19 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
       const num=noteData[ti].repeatBars?0:tupletNumOf(noteData[ti].dur);
       if(num){
         let tj=ti;
-        while(tj<noteData.length && !noteData[tj].repeatBars && tupletNumOf(noteData[tj].dur)===num && (tj-ti)<num) tj++;
+        const member=k=>k<noteData.length && !noteData[k].repeatBars && tupletNumOf(noteData[k].dur)===num;
+        const len=k=>durBeats(noteData[k].dur);
+        while(member(tj) && (tj-ti)<num) tj++;
+        let whole=tj-ti===num;
+        for(let k=ti+1;whole&&k<tj;k++) if(Math.abs(len(k)-len(ti))>1e-6) whole=false;
+        if(!whole){
+          let sum=0, k=ti;
+          while(member(k)){ sum+=len(k++); if(Math.abs(sum*4-Math.round(sum*4))<1e-4){ tj=k; whole=true; break; } }
+        }
         // VexFlow 4's Tuplet options are snake_case (num_notes/notes_occupied);
         // camelCase is silently ignored and falls back to a default 2:notes_occupied
         // ratio, so this must match exactly.
-        if(tj-ti===num) tuplets.push(new Tuplet(vfNotes.slice(ti,tj),{num_notes:num,notes_occupied:tupletOccupied(num)}));
+        if(whole) tuplets.push(new Tuplet(vfNotes.slice(ti,tj),{num_notes:num,notes_occupied:tupletOccupied(num)}));
         ti=tj;
       } else ti++;
     }

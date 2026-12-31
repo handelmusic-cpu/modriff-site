@@ -24,6 +24,24 @@ function grabPending(){
 // insert relative to a selection/gap it selects the new note so consecutive
 // taps build forward; a plain append stays in append mode (cursor at the end).
 function insertNoteAtCursor(noteObj){
+  // Re-enter a pitch or MIDI chord on a rest without inserting any time. Right after
+  // one is filled, the next pitch goes on into the rest that follows it, so a deleted
+  // passage can be played back in note by note.
+  const mine=parts[apIdx].notes, pitched=!noteObj.rest && !noteObj.repeatBars;
+  if(pitched && selectedNote?.partIdx===apIdx && selectedNote.filled && mine[selectedNote.noteIdx+1]?.rest)
+    selectedNote={partIdx:apIdx,noteIdx:selectedNote.noteIdx+1};
+  const slot=selectedNote?.partIdx===apIdx && mine[selectedNote.noteIdx];
+  if(slot?.rest && pitched){
+    noteObj.dur=slot.dur.replace(/r$/,'');
+    noteObj.tempo??=slot.tempo;
+    noteObj.dyn??=slot.dyn;
+    mine[selectedNote.noteIdx]=noteObj;
+    // Filling the last event is back to plain writing: the next pitch appends, and a
+    // length tapped now is for that next note rather than this one.
+    selectedNote=selectedNote.noteIdx<mine.length-1 ? {partIdx:apIdx,noteIdx:selectedNote.noteIdx,filled:true} : null;
+    updateSelectionUI();
+    return;
+  }
   collapseRangeToCursor();
   const notes=parts[apIdx].notes;
   let pos, fromCursor;
@@ -31,7 +49,18 @@ function insertNoteAtCursor(noteObj){
   else if(caretGap && caretGap.partIdx===apIdx){ pos=Math.min(caretGap.index,notes.length); fromCursor=true; }
   else { pos=notes.length; fromCursor=false; }
   notes.splice(pos,0,noteObj);
-  if(fromCursor){ selectedNote={partIdx:apIdx,noteIdx:pos}; caretGap=null; }
+  if(pos===notes.length-1){
+    // At the end of the staff there is nothing to insert before: plain writing.
+    selectedNote=null; caretGap=null;
+    if(fromCursor) updateSelectionUI();
+  }
+  else if(fromCursor && noteObj.rest){
+    // The next pitch should follow an intentionally inserted rest. Only
+    // selecting a rest or deleting a note makes it a replacement target.
+    selectedNote=null; caretGap={partIdx:apIdx,index:pos+1};
+    updateSelectionUI();
+  }
+  else if(fromCursor){ selectedNote={partIdx:apIdx,noteIdx:pos}; caretGap=null; }
   else { selectedNote=null; caretGap=null; }
   // Tuplet mode groups exactly N notes — auto-exit once N are entered so it
   // doesn't linger and silently tuplet-ize everything after, the same trap
@@ -44,8 +73,10 @@ function insertNoteAtCursor(noteObj){
 // Keep the note just entered/edited in view: scroll to the selected note if
 // one is set (mid-phrase insert), otherwise to the end (append mode).
 function scrollAfterEntry(){
-  if(selectedNote && selectedNote.partIdx===apIdx){
-    const pos=notePositions.find(p=>p.partIdx===apIdx && p.noteIdx===selectedNote.noteIdx);
+  const idx=selectedNote?.partIdx===apIdx ? selectedNote.noteIdx
+    : caretGap?.partIdx===apIdx ? caretGap.index-1 : -1;
+  if(idx>=0){
+    const pos=notePositions.find(p=>p.partIdx===apIdx && p.noteIdx===idx);
     const wrap=document.getElementById('score-wrap');
     if(pos && (pos.x>wrap.scrollLeft+wrap.clientWidth-40 || pos.x<wrap.scrollLeft+40)){
       wrap.scrollTo({left:Math.max(0,pos.x-wrap.clientWidth/2),top:wrap.scrollTop,behavior:SCROLL_BEHAVIOR});
@@ -89,8 +120,11 @@ function enterPitch(name, acc, oct, vfAcc){
 // Anchor for octave placement: the last real note entered in this part, or
 // (if the part is still empty) the instrument's idiomatic default register.
 function getEntryAnchorMidi(part){
-  const prev=[...part.notes].reverse().find(n=>!n.rest&&(n.midiVals||[]).length);
-  if(prev) return prev.midiVals[prev.midiVals.length-1];
+  const at=selectedNote?.partIdx===apIdx ? selectedNote.noteIdx+1
+    : caretGap?.partIdx===apIdx ? caretGap.index : part.notes.length;
+  const pitched=n=>n&&!n.rest&&n.midiVals?.length;
+  for(let i=at-1;i>=0;i--) if(pitched(part.notes[i]))return part.notes[i].midiVals.at(-1);
+  for(let i=at;i<part.notes.length;i++) if(pitched(part.notes[i]))return part.notes[i].midiVals.at(-1);
   const inst=IMAP[part.instId]||IMAP.piano;
   return noteToMidi('C',null,inst.defaultOct??4);
 }
@@ -147,15 +181,28 @@ function enterLetterKey(letter){
   if(deg<0) deg=0;
   handleScaleBtn(deg);
 }
-// Backspace with nothing selected removes the last note of the active part
-// (the old ⌫ behavior, now reachable only from the keyboard).
+// With no selection, erase the preceding event at the caret or the end.
 function deleteLastNote(){
   const arr=parts[apIdx].notes;
-  if(!arr.length) return;
-  arr.pop();
-  parts[apIdx].hairpins=(parts[apIdx].hairpins||[]).filter(hp=>hp.end<arr.length);
-  selectedNote=null; caretGap=null;
-  render(); updateSelectionUI();
+  const end=caretGap?.partIdx===apIdx ? caretGap.index : arr.length;
+  if(end<1||end>arr.length)return;
+  selectedNote={partIdx:apIdx,noteIdx:end-1};
+  caretGap=null;
+  if(arr[end-1].rest && end<arr.length){ render(); updateSelectionUI(); scrollAfterEntry(); return; }
+  removeSelected();
+}
+// Backspace held down keeps erasing leftwards: pressed again on the rest it just left, it
+// steps to the event before and silences that. On a rest you picked yourself it is Delete.
+function eraseBack(){
+  const {partIdx,noteIdx,erased}=selectedNote||{};
+  if(erased && noteIdx>0){
+    selectedNote={partIdx,noteIdx:noteIdx-1};
+    if(!parts[partIdx].notes[noteIdx-1].rest){ removeSelected(); return; }
+    selectedNote.erased=true;
+    render(); updateSelectionUI(); scrollAfterEntry();
+    return;
+  }
+  removeSelected();
 }
 // Arrow-key navigation: move the selection to the previous/next note in the
 // active part (starting from an end if nothing is selected yet).
@@ -275,7 +322,7 @@ function updateSelectionUI(){
   const nk=n.rest?0:(n.midiVals||[]).length;
   if(selectedNote.pitchIdx!=null && (nk<2 || selectedNote.pitchIdx>=nk)) delete selectedNote.pitchIdx;
   let label;
-  if(n.rest) label='Rest';
+  if(n.rest) label='Rest · tap pitch';
   else if(nk>1){
     label='Chord';
     const mk=(text,idx)=>{
@@ -549,14 +596,87 @@ function syncIntervalRows(on){
   document.querySelectorAll('.int-row').forEach(r=>r.classList.toggle('dim',!on));
 }
 
-// "⇢Rest" turns the note into a rest, keeping its rhythmic slot & timing.
-function makeRest(){
-  if(!selectedNote)return;
-  const p=parts[selectedNote.partIdx]; const n=p?.notes[selectedNote.noteIdx]; if(!n)return;
-  const clef=p.clef||(IMAP[p.instId]?.clef)||'treble';
-  n.rest=true; n.midiVals=[]; n.keys=[clef==='bass'?'d/3':'b/4']; n.vfAccs=[null]; n.arts=[]; n.lyric=null; n.rud=null; n.grace=[]; n.sticking=null;
-  delete selectedNote.pitchIdx;
-  render(); updateSelectionUI();
+// Delete preserves musical time. Only the explicit close-gap command splices it out.
+function removeSelected(){
+  const r=getRange();
+  const targets=r?.members || (selectedNote ? [{partIdx:selectedNote.partIdx,
+    i0:selectedNote.noteIdx,i1:selectedNote.noteIdx}] : []);
+  if(!targets.length)return;
+  if(targets.every(({partIdx,i0,i1})=>parts[partIdx]?.notes.slice(i0,i1+1).every(n=>n.rest))){
+    // Already silent. Rests that end a staff hold nothing in place, so they can go.
+    const ends=targets.filter(({partIdx,i0})=>parts[partIdx].notes.slice(i0).every(n=>n.rest));
+    if(!ends.length){ toast('Already a rest. Delete & close gap takes its time out too.'); return; }
+    ends.forEach(({partIdx,i0})=>removeNotesFrom(parts[partIdx],i0,parts[partIdx].notes.length-1));
+    apIdx=ends[0].partIdx;
+    selectedNote=null; rangeSel=null; caretGap=null;
+    render(); updateSelectionUI(); updateCopyUI();
+    return;
+  }
+  for(const {partIdx,i0,i1} of targets){
+    const p=parts[partIdx];
+    if(!p?.notes[i0]||!p.notes[i1])return;
+    const key=(p.clef||IMAP[p.instId]?.clef)==='bass'?'d/3':'b/4';
+    for(let i=i1;i>=i0;i--){
+      const n=p.notes[i];
+      if(n.rest)continue;
+      const k=selectedNote?.pitchIdx;
+      if(k!=null && n.midiVals.length>1 && k>=0 && k<n.midiVals.length){
+        for(const a of [n.keys,n.midiVals,n.vfAccs]) a?.splice(k,1);
+        continue;
+      }
+      // A bar repeat can represent e.g. 5/4, requiring several rests.
+      const durs=n.repeatBars ? beatsToDurs(beatsAt(measureIndexOfNote(partIdx,i))) : [n.dur];
+      const rests=durs.map((dur,j)=>({keys:[key],dur:dur.replace(/r$/,'')+'r',
+        rest:true,vfAccs:[null],midiVals:[],lyric:null,arts:[],grace:[],rud:null,sticking:null,
+        tempo:j?null:n.tempo,dyn:j?null:n.dyn}));
+      p.notes.splice(i,1,...rests);
+      if(rests.length>1) for(const hp of p.hairpins||[]){
+        if(hp.start>i)hp.start+=rests.length-1;
+        if(hp.end>i)hp.end+=rests.length-1;
+      }
+    }
+  }
+  const first=targets[0];
+  apIdx=first.partIdx;
+  selectedNote={partIdx:apIdx,noteIdx:first.i0,erased:true};
+  rangeSel=null; caretGap=null;
+  render(); updateSelectionUI(); updateCopyUI();
+}
+function silence(p,dur){
+  return {keys:[(p.clef||IMAP[p.instId]?.clef)==='bass'?'d/3':'b/4'],dur:dur+'r',vfAccs:[null],midiVals:[],rest:true,
+    lyric:null,dyn:null,arts:[],tempo:null,rud:null,grace:[],sticking:null};
+}
+// Gives a note a new length without moving anything after it. Shorter leaves a rest in the
+// time it gave up; longer writes over what it now covers, as Repeat does.
+function resizeNote(pi,i,dur){
+  const p=parts[pi], n=p.notes[i], tupN=tupletNumOf(n.dur);
+  const diff=durBeats(dur)-durBeats(n.dur);
+  n.dur=dur;
+  if(i===p.notes.length-1 || Math.abs(diff)<1e-6) return;
+  let j=i+1, fill=-diff, replaced=0;
+  if(diff>0){
+    let got=0;
+    while(j<p.notes.length && got<diff-1e-6){
+      const x=p.notes[j++];
+      got+=x.repeatBars?beatsAt(measureIndexOfNote(pi,j-1)):durBeats(x.dur);
+      if(!x.rest) replaced++;
+    }
+    fill=j<p.notes.length?got-diff:0;   // nothing after it to hold in place
+  }
+  // Inside a tuplet the rest belongs to the tuplet; next to one, whatever writes it exactly.
+  const last=p.notes[j-1], nearby=[tupN,tupletNumOf(last.dur||'q'),0];
+  const pad=fill>1e-6?nearby.map(t=>beatsToTupletDurs(fill,t)).find(Boolean)||[]:[];
+  const cut=j-i-1, delta=pad.length-cut;
+  p.hairpins=(p.hairpins||[]).filter(h=>!(h.start>i&&h.start<j)&&!(h.end>i&&h.end<j))
+    .map(h=>({...h,start:h.start>=j?h.start+delta:h.start,end:h.end>=j?h.end+delta:h.end}));
+  p.notes.splice(i+1,cut,...pad.map(d=>silence(p,d)));
+  if(replaced) toast('Longer now. It replaced '+replaced+(replaced===1?' note':' notes')+' that came after; Undo brings '+(replaced===1?'it':'them')+' back.');
+}
+// A span written in N-tuplet values (N=0: plain ones), or null if they can't spell it exactly.
+function beatsToTupletDurs(beats,N){
+  const ratio=N?tupletOccupied(N)/N:1, plain=beats/ratio;
+  if(Math.abs(plain*8-Math.round(plain*8))>1e-4) return null;
+  return beatsToDurs(plain).map(d=>d+(N?'t'+N:''));
 }
 // Removes notes [i0..i1] of a part and mends the hairpins that pointed into or past them.
 function removeNotesFrom(p,i0,i1){
@@ -566,10 +686,10 @@ function removeNotesFrom(p,i0,i1){
     .filter(hp=>!(hp.start>=i0&&hp.start<=i1)&&!(hp.end>=i0&&hp.end<=i1))
     .map(hp=>({...hp,start:hp.start>i1?hp.start-cut:hp.start,end:hp.end>i1?hp.end-cut:hp.end}));
 }
-// True delete: remove the note entirely (everything after shifts left). Leaves
+// Close gap: remove the note entirely (everything after shifts left). Leaves
 // a gap caret at that spot so the next note you write lands in the vacated slot.
 // A selected passage goes the same way, staff by staff.
-function removeSelected(){
+function closeSelectionGap(){
   const r=getRange();
   if(r){
     r.members.slice().reverse().forEach(m=>removeNotesFrom(parts[m.partIdx],m.i0,m.i1));

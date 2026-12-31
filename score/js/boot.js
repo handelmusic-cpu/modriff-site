@@ -51,7 +51,7 @@ document.addEventListener('keydown', e=>{
   if(k==='Escape'){ if(sel||copyMode){ e.preventDefault(); clearSelection(); } return; }
   if(k==='.'){ e.preventDefault(); toggleDot(); return; }
   if(k==='t'||k==='T'){ e.preventDefault(); toggleTuplet(); return; }
-  if(k==='Backspace'||k==='Delete'){ e.preventDefault(); sel?removeSelected():deleteLastNote(); return; }
+  if(k==='Backspace'||k==='Delete'){ e.preventDefault(); !sel?deleteLastNote():k==='Backspace'?eraseBack():removeSelected(); return; }
   if(k===' '){ e.preventDefault(); playing?stopScore():playScore(); return; }
   if(e.altKey&&e.shiftKey&&(k==='ArrowUp'||k==='ArrowDown')){ e.preventDefault(); extendSelection(0,k==='ArrowUp'?-1:1); return; }
   if(e.altKey&&(k==='ArrowUp'||k==='ArrowDown')){ e.preventDefault(); cycleChordPitch(k==='ArrowUp'?1:-1); return; }
@@ -72,9 +72,9 @@ const TOUR=[
   {title:'Welcome to mõdStäff', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
   {tab:'notes', sel:'#note-grid', title:'Write notes', text:'Tap a letter (C–B) to add that note. Each one lands in the octave closest to the note before it, so melodies flow naturally. The last button adds a rest.'},
   {tab:'notes', sel:'#score-wrap', title:'The cursor', text:'Tap a note on the staff to select it (it turns blue). New notes insert right after it — so you can add music in the middle, not just the end. Tap an empty spot to drop the blue cursor where the next note will go.'},
-  {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Select a note and this bar appears with everything for it: lengths, ↑½ ↓½ and ♯ ♭ ♮ for pitch (on a chord, pick one note and only it moves), ↻ Repeat, ⇢Rest and Delete. Press 2–9 to add an interval above it (Shift for below).'},
+  {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Delete leaves a rest. Tap a pitch to fill it without moving the next beat. To shift later notes earlier, scroll to Delete & close gap. Pick a chord pitch to edit it alone.'},
   {tab:'notes', sel:'#tab-bar', title:'The tabs', text:'Each tab opens its tools just above it. They also show where you are: the note length you’re writing, the part, the key and time. Tap the open tab again to fold it away and give the staff more room.'},
-  {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note. “Octave” shifts notes up or down.'},
+  {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note; later notes stay on their beats. “Octave” shifts notes up or down.'},
   {tab:'notes', sel:'#acc-row', title:'Sharps & flats', text:'“Key” follows the key signature automatically; ♯ ♭ ♮ force an accidental on the notes you enter.'},
   {tab:'chords', sel:'#panel-chords', title:'Chords', text:'Tap a chord to drop the whole thing in at once. “7th” adds the seventh; “Build” lets you stack a custom chord note by note.'},
   {tab:'markings', sel:'#panel-markings', title:'Markings', text:'Dynamics (p, f, cresc.), articulations (accent, staccato), tempo words, lyrics, and drumline rudiments (rolls, flams, stickings). They apply to a selected note, or attach to your next note.'},

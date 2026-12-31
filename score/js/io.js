@@ -921,6 +921,54 @@ function drumTrackToPart(events,ppq,timeSig){
   });
   return {notes:nd,name:(events.name||'').trim().length<=24&&(events.name||'').trim()?events.name.trim():'Drums',drums:true};
 }
+// Chords ({start,len} in beats, in order) written out as notes and rests, each one starting on
+// the beat it was played on. Lengths used to be rounded one after the other with nothing
+// checking the total, so one length with no single note value (a triplet, two and a half
+// beats, a note held into the next) moved everything after it.
+//
+// Starts go to the nearest 32nd, or in a beat played in three to the nearest sixth of it.
+// A beat in three is written as a triplet of its own; a note held into one stops at its edge,
+// since a stored note has no tie.
+function placeOnBeats(chords){
+  const EPS=1e-6, near=(x,g)=>Math.round(x/g)*g, off=(x,g)=>Math.abs(x-near(x,g));
+  const beatOf=t=>Math.floor(t+.0625), errs=new Map();
+  chords.forEach(({start})=>{
+    const b=beatOf(start), e=errs.get(b)||[0,0];
+    e[0]+=off(start-b,1/8); e[1]+=off(start-b,1/6); errs.set(b,e);
+  });
+  const three=new Set([...errs].filter(([,e])=>e[0]>.02&&e[1]<e[0]/2).map(([b])=>b));
+  const at=[];
+  chords.forEach(c=>{
+    const b=beatOf(c.start), t=b+near(c.start-b,three.has(b)?1/6:1/8), prev=at[at.length-1];
+    if(prev && t<prev.t+EPS){ prev.midis=prev.midis.concat(c.midis); prev.len=Math.max(prev.len,c.len); }
+    else at.push({t:Math.max(0,t),len:c.len,midis:c.midis});
+  });
+  const out=[]; let now=0;
+  const put=(beats,N,midis)=>{
+    if(beats<EPS) return;
+    (beatsToTupletDurs(beats,N)||beatsToDurs(beats)).forEach((dur,k)=>out.push(midis&&!k?{dur,midis}:{dur,rest:true}));
+    now+=beats;
+  };
+  // Silence up to `to`, a triplet beat at a time where it crosses one.
+  const edges=[...three].sort((a,b)=>a-b);
+  const zone=t=>{ const b=Math.floor(t+EPS); return three.has(b)?b:-1; };
+  const nextEdge=t=>{ const z=zone(t); return z>=0?z+1:edges.find(b=>b>t+EPS)??Infinity; };
+  const restTo=to=>{ while(now<to-EPS) put(Math.min(to,nextEdge(now))-now,zone(now)>=0?3:0); };
+  at.forEach((c,i)=>{
+    restTo(c.t);
+    const N=zone(now)>=0?3:0, next=at[i+1]?.t??Infinity, room=Math.min(next,nextEdge(now))-now;
+    // Played notes let go a little early; that isn't a rest. The value nearest what was
+    // held, unless it was held for most of the time there is.
+    const scale=N?2/3:1, unit=N?1/6:1/8;
+    let len=c.len>=room*.8?room:durBeats(beatsToDur(c.len/scale))*scale;
+    len=Math.max(unit,Math.min(room,near(len,unit)));
+    if(!beatsToTupletDurs(len,N)) len=unit;
+    put(len,N,c.midis);
+  });
+  // Finish a triplet left open by the last note.
+  if(zone(now)>=0 && now-zone(now)>EPS) restTo(zone(now)+1);
+  return out;
+}
 function midiToData(parsed){
   const bpm=Math.max(20,Math.min(320,Math.round(60000000/parsed.tempo)));
   let keyId='C';
@@ -941,20 +989,21 @@ function midiToData(parsed){
     });
     if(!notes.length)return;
     notes.sort((a,b)=>a.start-b.start||a.midi-b.midi);
-    const nd=[]; let cursor=notes[0].start, i=0;
-    if(cursor>tol)nd.push(restNote(cursor/ppq));
-    while(i<notes.length){
-      const start=notes[i].start; const group=[]; let j=i;
-      while(j<notes.length&&Math.abs(notes[j].start-start)<tol){group.push(notes[j]);j++;}
-      if(start-cursor>tol)nd.push(restNote((start-cursor)/ppq));
-      const dur=Math.max(...group.map(g=>g.end-g.start));
-      const midis=group.map(g=>g.midi).sort((a,b)=>a-b);
+    // Notes struck together are one chord.
+    const chords=[];
+    for(let i=0;i<notes.length;){
+      const start=notes[i].start, group=[];
+      while(i<notes.length&&notes[i].start-start<tol) group.push(notes[i++]);
+      chords.push({start:start/ppq,len:Math.max(...group.map(g=>g.end-g.start))/ppq,midis:group.map(g=>g.midi)});
+    }
+    const nd=placeOnBeats(chords).map(c=>{
+      if(c.rest) return {...restNote(1),dur:c.dur+'r'};
+      const midis=[...new Set(c.midis)].sort((a,b)=>a-b);
       // With a key signature in the file, spell in that key: notes of the key draw no
       // accidental. Without one, as before (C, every black key with its sharp).
       const res=kd?midis.map(m=>spellInScale(m,kd.scale,preferFlat)):midis.map(m=>{const r=midiToNote(m);return {...r,vfAcc:r.acc};});
-      nd.push({keys:res.map(r=>r.name+'/'+r.oct),dur:beatsToDur(dur/ppq),vfAccs:res.map(r=>r.vfAcc),midiVals:midis,rest:false,lyric:null,dyn:null,arts:[],tempo:null});
-      cursor=start+dur; i=j;
-    }
+      return {keys:res.map(r=>r.name+'/'+r.oct),dur:c.dur,vfAccs:res.map(r=>r.vfAcc),midiVals:midis,rest:false,lyric:null,dyn:null,arts:[],tempo:null};
+    });
     // A track name becomes the part name (a Bounce names its tracks Melody, Bass…); a long
     // one, like a whole chart title, would crowd the staff label, so it falls back.
     const nm=(events.name||'').trim();
@@ -1024,7 +1073,9 @@ function parseMusicXML(text){
         const xmlDur=parseInt(nEl.querySelector('duration')?.textContent||'0')||0;
         // Prefer the written type; fall back to the sounding duration for a
         // note that has none (which MusicXML permits).
-        const dur=typeT?((XML_TYPE[typeT]||'q')+(dots>0?'d':'')):beatsToDur(xmlDur/divisions);
+        const tm=nEl.querySelector('time-modification'), tupN=parseInt(tm?.querySelector('actual-notes')?.textContent)||0;
+        const tup=tupN>1&&parseInt(tm.querySelector('normal-notes')?.textContent)===tupletOccupied(tupN)?'t'+tupN:'';
+        const dur=typeT?((XML_TYPE[typeT]||'q')+(dots>0?'d':'')+tup):beatsToDur(xmlDur/divisions);
 
         if(isChord){
           // A chord member sits on the same beat as the note before it and
@@ -1047,7 +1098,8 @@ function parseMusicXML(text){
           line.cursor=cursor;
         }
         if(isRest){
-          line.notes.push(restNote(xmlDur?xmlDur/divisions:durBeats(dur)));
+          if(tup&&typeT) line.notes.push({...restNote(1),dur:dur+'r'});
+          else beatsToDurs(xmlDur?xmlDur/divisions:durBeats(dur)).forEach(d=>line.notes.push({...restNote(1),dur:d+'r'}));
         } else {
           const pit=nEl.querySelector('pitch');
           if(!pit) return;

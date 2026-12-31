@@ -46,11 +46,10 @@ function updatePartPill(){
   const p=parts[apIdx];
   if(!p){ pill.textContent='—'; if(sub) sub.textContent='Parts'; return; }
   const inst=IMAP[p.instId]||IMAP.piano;
-  // The tab reads "Treble / Piano": the staff you're writing on, over its
-  // instrument. A part named after its instrument just says "Part" below.
+  // Keep the destination visible even when the staff has a custom name.
   pill.textContent=p.name;
-  if(sub) sub.textContent=inst.label!==p.name?inst.label:'Part';
-  if(tab) tab.setAttribute('aria-label','Parts. Writing to '+p.name+' · '+inst.label);
+  if(sub) sub.textContent='+ Instrument';
+  if(tab) tab.setAttribute('aria-label','Parts and add instrument. Writing to '+p.name+' · '+inst.label);
 }
 // Position on the circle of fifths, keyed by the signature a key carries —
 // so a key and its relative minor (same signature) land on the same colour.
@@ -200,7 +199,14 @@ function selectCat(cat){
   INSTRUMENTS.filter(i=>i.cat===cat).forEach(inst=>{
     const b=document.createElement('button');
     b.className='chip'; b.textContent=inst.label; b.dataset.id=inst.id;
-    b.onclick=()=>{newInstId=inst.id;document.querySelectorAll('#inst-grid .chip').forEach(x=>x.classList.toggle('on',x.dataset.id===inst.id));document.getElementById('btn-add-confirm').style.display='inline-flex';};
+    b.onclick=()=>{
+      newInstId=inst.id;
+      document.querySelectorAll('#inst-grid .chip').forEach(x=>x.classList.toggle('on',x.dataset.id===inst.id));
+      const add=document.getElementById('btn-add-confirm');
+      add.textContent='+ Add '+inst.label;
+      add.style.display='inline-flex';
+      add.scrollIntoView({block:'nearest'});
+    };
     ig.appendChild(b);
   });
 }
@@ -209,11 +215,17 @@ function confirmAddPart(){
   const inst=IMAP[newInstId];
   parts.push(mkPart(inst.label,newInstId,inst.clef||'treble'));
   apIdx=parts.length-1;
+  selectedNote=null; rangeSel=null; caretGap=null; copyMode=false;
+  setSelectModeUI(); updateCopyUI();
   newInstId=null;
   document.querySelectorAll('#cat-grid .chip').forEach(b=>b.classList.remove('on'));
   document.getElementById('inst-grid').innerHTML='';
   document.getElementById('btn-add-confirm').style.display='none';
-  renderPartsList(); render();
+  renderPartsList(); render(); updateSelectionUI(); relabelNoteButtons();
+  switchTab('notes');
+  const wrap=document.getElementById('score-wrap');
+  wrap.scrollTo({left:0,top:wrap.scrollHeight});
+  toast('Writing to '+inst.label);
 }
 function deletePart(i){
   if(parts.length<=1)return;
@@ -222,7 +234,7 @@ function deletePart(i){
   // Both hold a part *index*, and every index above the deleted one has just
   // shifted down — keeping either would aim the next edit at a different
   // instrument, or at a part that is no longer there.
-  selectedNote=null; caretGap=null;
+  selectedNote=null; caretGap=null; rangeSel=null;
   renderPartsList(); render(); updateSelectionUI();
 }
 // Names are the one string in this app that comes from outside it — a song
@@ -271,7 +283,7 @@ function renderPartsList(){
       del.onclick=e=>{e.stopPropagation();deletePart(i);};
       row.appendChild(del);
     }
-    row.onclick=()=>{apIdx=i;selectedNote=null;caretGap=null;renderPartsList();render();updateSelectionUI();relabelNoteButtons();};
+    row.onclick=()=>{apIdx=i;rangeSel=null;selectedNote=null;caretGap=null;renderPartsList();render();updateSelectionUI();relabelNoteButtons();};
     ul.appendChild(row);
     // A fader per part, on every row rather than only the active one —
     // balancing a score means moving one part against another, which you
@@ -346,7 +358,7 @@ function switchTab(name){
   });
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
   document.getElementById('panel-'+name).classList.add('on');
-  if(name==='parts')renderPartsList();
+  if(name==='parts'){ renderPartsList(); document.getElementById('control-rail').scrollTop=0; }
   syncEditorsToSelection();
 }
 // A tap on a tab. Tapping the one already open folds the drawer away so the
@@ -415,7 +427,7 @@ function switchSubTab(name){
 // Notes controls
 // ═══════════════════════════════════════════════════════
 // The Dur row does double duty: with a note selected it CHANGES that note's
-// length (reflowing what follows); with nothing selected it sets the default
+// length (what follows keeps its beat, see resizeNote); with nothing selected it sets the default
 // for new notes. refreshDurRow() keeps the row's highlight in sync with either.
 function refreshDurRow(){
   const n=selectedNoteAny();
@@ -437,14 +449,14 @@ function setDur(dNew){
   selDur=dNew;
   document.getElementById('rest-btn').innerHTML=durIcon(selDur,true,dotted);
   const n=selectedNoteAny();
-  if(n){ const d=decomposeDur(n.dur); n.dur=composeDur(dNew,d.dot,d.tupN,d.rest); render(); updateSelectionUI(); }
+  if(n){ const d=decomposeDur(n.dur); resizeNote(selectedNote.partIdx,selectedNote.noteIdx,composeDur(dNew,d.dot,d.tupN,d.rest)); render(); updateSelectionUI(); }
   else refreshDurRow();
 }
 function toggleDot(){
   dotted=!dotted;
   document.getElementById('rest-btn').innerHTML=durIcon(selDur,true,dotted);
   const n=selectedNoteAny();
-  if(n){ const d=decomposeDur(n.dur); n.dur=composeDur(d.base,!d.dot,d.tupN,d.rest); render(); updateSelectionUI(); }
+  if(n){ const d=decomposeDur(n.dur); resizeNote(selectedNote.partIdx,selectedNote.noteIdx,composeDur(d.base,!d.dot,d.tupN,d.rest)); render(); updateSelectionUI(); }
   else refreshDurRow();
 }
 // Marks the next notes entered (or the selected note) as part of an N-tuplet —

@@ -193,8 +193,9 @@ body { font-family:-apple-system,BlinkMacSystemFont,sans-serif; background:var(-
 #panel-notes .int-row .lbl{min-width:66px;}
 #qe-label{font-size:11px;font-weight:700;color:var(--info-fg);flex-shrink:0;margin-right:2px;white-space:nowrap;}
 .qe-sep{width:1px;align-self:stretch;background:var(--info);opacity:.45;flex-shrink:0;margin:2px 3px;}
-#qe-del{color:var(--danger);border-color:var(--danger);}
-#qe-rest{color:var(--warn);border-color:var(--warn);font-size:11px;}
+#qe-del{color:var(--danger);border-color:var(--danger);width:auto;padding:0 9px;font-size:13px;flex-shrink:0;}
+#qe-close-gap{color:var(--warn);border-color:var(--warn);font-size:11px;}
+#part-pill-inst{font-size:10px;white-space:nowrap;letter-spacing:0;}
 
 /* The deck: transport, undo/redo, the song, and the ··· menu. It used to be
    one horizontally-scrolling row of 14 buttons and 8 status pills, and on a
@@ -531,6 +532,8 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   animation:toast-in .18s ease-out;max-width:100%;}
 .toast.warn{border-color:var(--warn);}
 .toast.err{border-color:var(--danger);}
+/* On a phone the letters and tabs are at the bottom: say it just above them, not over them. */
+@media (max-width:600px){ #toast-host{bottom:calc(116px + env(safe-area-inset-bottom));} }
 @keyframes toast-in{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
 
 /* Copy and paste banners. They lived inside the Notes tab, so starting a
@@ -623,6 +626,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
      the Notes tab. -->
 <div id="quick-edit-bar">
   <span id="qe-label"></span>
+  <button class="chip" id="qe-del" onclick="removeSelected()" title="Delete and keep timing">Delete</button>
   <span id="qe-heads"></span>
   <button class="chip qe-dur" id="qe-d-w"   onclick="setDur('w')"></button>
   <button class="chip qe-dur" id="qe-d-h"   onclick="setDur('h')"></button>
@@ -643,8 +647,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   <span class="qe-sep"></span>
   <button class="chip" id="qe-repeat" onclick="repeatSelection()" title="Repeat what is selected, right after it (R)">↻ Repeat</button>
   <button class="chip qe-range" id="qe-copy" onclick="copySelectedRange()" title="Copy this passage (one staff)">Copy</button>
-  <button class="chip qe-single" id="qe-rest" onclick="makeRest()" title="Turn this note into a rest, keeping its timing">⇢Rest</button>
-  <button class="chip" id="qe-del"  onclick="removeSelected()" title="Delete the selection">Delete</button>
+  <button class="chip" id="qe-close-gap" onclick="closeSelectionGap()" title="Remove the selected time and shift later notes earlier">Delete &amp; close gap</button>
 </div>
 
 <!-- Copy / paste instructions — above the deck so they show whichever
@@ -755,12 +758,13 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 
 <!-- Parts panel -->
 <div id="panel-parts" class="panel">
-  <div class="hint" style="margin:0 0 6px">Tap a part to write into it.</div>
-  <div id="parts-list"></div>
-  <div class="sec">Add new part</div>
+  <div class="sec">Add instrument</div>
   <div class="cat-grid" id="cat-grid"></div>
   <div id="inst-grid"></div>
-  <button class="chip on2" id="btn-add-confirm" onclick="confirmAddPart()" style="display:none">+ Add This Part</button>
+  <button class="chip on2" id="btn-add-confirm" onclick="confirmAddPart()" style="display:none">+ Add instrument</button>
+  <div class="sec">Parts</div>
+  <div class="hint" style="margin:0 0 6px">Tap a staff below to write on it.</div>
+  <div id="parts-list"></div>
 </div>
 
 <!-- Markings panel (Lyrics / Dynamics / Articulation / Tempo, grouped) -->
