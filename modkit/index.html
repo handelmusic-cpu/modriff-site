@@ -113,8 +113,8 @@
     </div>
     <canvas id="wave" aria-label="Waveform. Drag the ends to trim, tap to hear it."></canvas>
     <div class="four">
-      <button id="libBtn"><svg><use href="#i-list"/></svg>Sounds</button><button id="recordBtn"><svg><use href="#i-mic"/></svg>Record</button><button id="loadBtn"><svg><use href="#i-open"/></svg>File</button><button id="chopBtn"><svg><use href="#i-cut"/></svg>Chop</button>
-      <input id="fileIn" type="file" accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden>
+      <button id="libBtn"><svg><use href="#i-list"/></svg>Sounds</button><button id="recordBtn"><svg><use href="#i-mic"/></svg>Record</button><button id="loadBtn" title="One file for this pad, or several to fill the pads"><svg><use href="#i-open"/></svg>Files</button><button id="chopBtn"><svg><use href="#i-cut"/></svg>Chop</button>
+      <input id="fileIn" type="file" multiple accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden>
     </div>
     <div id="knobs" class="knobs"></div>
     <div class="four" id="switches">
@@ -197,6 +197,7 @@
   <div class="heading"><h2 id="libTitle">Sounds</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <div class="tabs" id="libTabs" role="group" aria-label="Kind of sound"></div>
   <div id="libList" class="list"></div>
+  <button id="libFiles" hidden><svg><use href="#i-open"/></svg>Load files</button>
 </dialog>
 
 <dialog id="recDlg" aria-labelledby="recTitle">
@@ -264,7 +265,7 @@
   <p><strong>Split.</strong> Hold a hit to open its panel. ×2 to ×4 are ratchets inside a sixteenth; 3:2 is three hits in the time of two sixteenths, and so on. Each hit is its own note, so any of them can be moved, tuned or taken out. Chance is how often a hit plays; Flam and Ruff add soft hits just before it.</p>
   <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
   <p><strong>Grooves.</strong> In the Project menu. Save groove keeps what this clip's kits play, under a name, for any other project. Tap one to put it in the clip you are on.</p>
-  <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record or open any sound, and chop a loop across a kit of its own.</p>
+  <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record a sound or load files of your own: several at once fill the pads in order, and all of them stay in Sounds under My samples. Chop a loop across a kit of its own.</p>
   <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. Space plays, Delete removes what is selected, arrows move it.</p>
   <p class="note">The sounds are recordings released to the public domain (CC0) by the Versilian Community Sample Library, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you. Nothing leaves your device.</p>
 </dialog>

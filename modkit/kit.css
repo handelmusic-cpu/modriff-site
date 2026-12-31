@@ -197,6 +197,7 @@ dialog::backdrop {background:#000a}
 #grooveForm {display:grid; gap:7px}
 .mine {grid-column:1/-1; display:flex; gap:7px}
 .mine button:first-child {flex:1}
+.list .wide {grid-column:1/-1}
 .list small {display:block; color:var(--dim)}
 .pairs {display:grid; grid-template-columns:1fr 1fr; gap:7px}
 .check {display:flex; gap:10px; align-items:center; font-size:.94rem}

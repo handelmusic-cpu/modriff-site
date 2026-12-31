@@ -586,25 +586,81 @@ const MIX_KNOBS = [
 // ---------- one sound ----------
 let wave;
 async function placeSound(i, sound, { name, root = 60, fine = 0, c = 5, more = {} }) {
-  const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  putSound('user:' + id, sound);
-  await store.saveAudio(id, sound).catch(() => save());
+  const m = await addSample(sound, { name, root, fine, c });
   before();
-  P.pads[i] = { ...blankPad(), choke: P.pads[i].choke, name, src: { user: id }, root, fine, c, ...more };
+  P.pads[i] = { ...samplePad(m, i), ...more };
   after('pads');
+}
+const samplePad = (m, i) => ({ ...blankPad(), choke: P.pads[i].choke, name: m.name, src: { user: m.id }, root: m.root, fine: m.fine, c: m.c });
+
+// ---------- My samples ----------
+// Every file loaded and every take recorded, newest first, for any pad of any project until it is deleted here.
+let mine = [];
+// The same file loaded again is the same sample. A name and a length are not enough: an edited file keeps both.
+function markOf(s) {
+  let h = s.rate;
+  for (const ch of s.channels) for (let i = 0; i < ch.length; i++) h = (Math.imul(h, 31) + (ch[i] * 8388608 | 0)) | 0;
+  return s.channels.length + ':' + s.channels[0].length + ':' + h;
+}
+async function addSample(sound, { name, root = 60, fine = 0, c = 5 }) {
+  const mark = markOf(sound), had = mine.find(m => m.mark === mark && m.name === name);
+  if (had) { putSound('user:' + had.id, sound); return had; }
+  const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const m = { id, name, root, fine, c, mark, secs: sound.channels[0].length / sound.rate, added: Date.now() };
+  mine.unshift(m);
+  putSound('user:' + id, sound);
+  // Not kept on this device: it still plays until the page closes, and save() says so.
+  try { await store.saveAudio(id, sound); await store.saveMine(m); } catch { save(); }
+  return m;
+}
+// What a project brought with it joins the list too.
+function adoptSamples() {
+  for (const p of P.pads) {
+    const id = p.src?.user, s = id && sounds.get('user:' + id);
+    if (!s || mine.some(m => m.id === id)) continue;
+    const m = { id, name: p.name || 'Sample', root: p.root, fine: p.fine, c: p.c, mark: markOf(s), secs: s.channels[0].length / s.rate, added: Date.now() };
+    mine.unshift(m);
+    store.saveMine(m).catch(() => {});
+  }
 }
 function pitchOf(sound) {
   const t = sound.channels[0].length > sound.rate * 0.25 && detectPitch(sound);
   return t && t.clarity > 0.85 ? { root: t.midi, fine: -t.cents, c: 6 } : {};
 }
-async function loadFile(file) {
-  try {
-    if (file.size > 60e6) throw new Error('That file is too big. Up to 60 MB works.');
-    let s = await decode(await file.arrayBuffer());
-    if (s.channels[0].length > MAX_RECORD * 4 * s.rate) s = slice(s, 0, MAX_RECORD * 4 * s.rate);
-    await placeSound(P.selected, s, { name: file.name.replace(/\.[^.]+$/, '').slice(0, 24), ...pitchOf(s) });
-    hearSoon();
-  } catch (e) { say(e.message.startsWith('That file') ? e.message : 'That file could not be read as sound.'); }
+const MAX_FILES = 64;
+let picking = null;   // the new kit the files being picked are for, or null for the chosen pad
+function pickFiles(bank = null) { picking = bank; $('fileIn').click(); }
+// One file goes on the chosen pad. Several fill the pads from there up in the order of their names; what does not fit
+// in the kit waits in My samples.
+async function loadFiles(files, bank = null) {
+  const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), list = sorted.slice(0, MAX_FILES);
+  if (!list.length) return;
+  const from = bank === null ? P.selected : 0, got = [];
+  let failed = 0, why = '';
+  for (const [n, file] of list.entries()) {
+    if (list.length > 1) say('Loading ' + (n + 1) + ' of ' + list.length + '.');
+    try {
+      if (file.size > 60e6) throw new Error('That file is too big. Up to 60 MB works.');
+      let s = await decode(await file.arrayBuffer());
+      if (s.channels[0].length > MAX_RECORD * 4 * s.rate) s = slice(s, 0, MAX_RECORD * 4 * s.rate);
+      got.push(await addSample(s, { name: file.name.replace(/\.[^.]+$/, '').slice(0, 24), ...pitchOf(s) }));
+    } catch (e) { failed++; why = e.message.startsWith('That file') ? e.message : 'That file could not be read as sound.'; }
+  }
+  if (!got.length) return say(list.length > 1 ? 'None of those files could be read as sound.' : why);
+  before();
+  let first = from;
+  if (bank !== null && P.kits.length < MAX_KITS) { first = P.kits.length * 16; putKit(P, 'empty', P.kits.length); }
+  else if (bank !== null || first >= P.kits.length * 16) first = P.selected;   // the kits changed while the files came in
+  const placed = got.slice(0, 16 - first % 16);
+  placed.forEach((m, k) => { P.pads[first + k] = samplePad(m, first + k); });
+  P.bank = first >> 4;
+  P.selected = first;
+  after('pads');
+  if (list.length > 1 || bank !== null) {
+    const rest = got.length - placed.length, lost = failed + sorted.length - list.length;
+    say(placed.length + (placed.length === 1 ? ' sample' : ' samples') + ' on kit ' + ((first >> 4) + 1) + '.' + (rest ? ' ' + rest + ' more in Sounds, under My samples.' : '') + (lost ? ' ' + lost + ' not loaded.' : ''));
+  }
+  hearSoon();
 }
 function setupSound() {
   wave = new Wave($('wave'), {
@@ -620,8 +676,10 @@ function setupSound() {
   $('revBtn').onclick = () => { editPad({ reverse: !P.pads[P.selected].reverse }); hearSoon(); };
   $('chokeBtn').onclick = () => editPad({ choke: (P.pads[P.selected].choke + 1) % 5 });
   $('clearPad').onclick = () => { before(); P.pads[P.selected] = blankPad(); after('pads'); say('Pad ' + tagOf(P.selected) + ' is empty. Undo brings it back.'); };
-  $('loadBtn').onclick = () => $('fileIn').click();
-  $('fileIn').onchange = () => { const f = $('fileIn').files[0]; $('fileIn').value = ''; if (f) loadFile(f); };
+  $('loadBtn').onclick = () => pickFiles();
+  // Read before the field is emptied: emptying it empties the list as well.
+  $('fileIn').onchange = () => { const list = [...$('fileIn').files]; $('fileIn').value = ''; loadFiles(list, picking); };
+  $('libFiles').onclick = () => { $('libDlg').close(); pickFiles(); };
   $('libBtn').onclick = openLibrary;
   $('recordBtn').onclick = () => { $('recPad').textContent = 'pad ' + tagOf(P.selected); paintRecorder(); $('recState').textContent = ''; $('recDlg').showModal(); };
   $('chopBtn').onclick = openChop;
@@ -643,15 +701,19 @@ function paintSound() {
   for (let k = 0; k < 16; k++) paintPad(stripPad(k), P.bank * 16 + k, P.pads[P.bank * 16 + k].name, '', P.bank * 16 + k === i);
 }
 
+const MINE = 'My samples';
 let libTab = 'Kicks';
 function openLibrary() {
   const now = P.pads[P.selected].src?.lib;
   if (now) libTab = byFile(now).cat;
+  else if (P.pads[P.selected].src?.user) libTab = MINE;
   paintLibrary();
   $('libDlg').showModal();
 }
 function paintLibrary() {
-  $('libTabs').replaceChildren(...CATEGORIES.map(c => { const b = document.createElement('button'); b.textContent = c; b.setAttribute('aria-pressed', c === libTab); b.onclick = () => { libTab = c; paintLibrary(); }; return b; }));
+  $('libTabs').replaceChildren(...[MINE, ...CATEGORIES].map(c => { const b = document.createElement('button'); b.textContent = c; b.setAttribute('aria-pressed', c === libTab); b.onclick = () => { libTab = c; paintLibrary(); }; return b; }));
+  $('libFiles').hidden = libTab !== MINE;
+  if (libTab === MINE) return paintMine();
   $('libList').replaceChildren(...LIBRARY.filter(s => s.cat === libTab).map(s => {
     const b = document.createElement('button');
     b.textContent = s.name;
@@ -670,6 +732,40 @@ function paintLibrary() {
     };
     return b;
   }));
+}
+
+function paintMine() {
+  const note = document.createElement('p');
+  note.className = 'note wide';
+  note.textContent = 'Files you load and sounds you record are kept here, for any pad of any project.';
+  $('libList').replaceChildren(...(mine.length ? mine.map(m => {
+    const line = document.createElement('div'), b = document.createElement('button'), text = document.createElement('span'), about = document.createElement('small'), x = document.createElement('button');
+    line.className = 'mine';
+    about.textContent = m.secs < 10 ? m.secs.toFixed(1) + ' s' : Math.floor(m.secs / 60) + ':' + String(Math.floor(m.secs % 60)).padStart(2, '0');
+    text.append(m.name, about);
+    b.append(text);
+    b.setAttribute('aria-pressed', P.pads[P.selected].src?.user === m.id);
+    b.onclick = async () => {
+      const i = P.selected;
+      try { await ensure('user:' + m.id); } catch (e) { return say(e.message); }
+      before('lib' + i);
+      P.pads[i] = { ...P.pads[i], name: m.name, src: { user: m.id }, pack: '', root: m.root, start: 0, end: null, fine: m.fine };
+      after('pads');
+      paintMine();
+      preview(i);
+    };
+    x.className = 'danger';
+    x.textContent = 'Delete';
+    x.setAttribute('aria-label', 'Delete ' + m.name);
+    // The sound itself is cleared out by tidyStore, once this project does not use it either.
+    x.onclick = () => ask('Delete ' + m.name + '?', 'It leaves My samples. Pads in this project that use it keep it.', 'Delete', async () => {
+      try { await store.deleteMine(m.id); } catch { return say(m.name + ' was not deleted. Try again.'); }
+      mine = mine.filter(q => q !== m);
+      paintMine();
+    });
+    line.append(b, x);
+    return line;
+  }) : [note]));
 }
 
 // ---------- kits and packs ----------
@@ -711,6 +807,12 @@ function paintKits() {
     b.onclick = () => loadKit({ id, pack: 'free' }, bank);
     return b;
   })];
+  if (bank === P.kits.length) {
+    const b = document.createElement('button');
+    b.textContent = 'Your own files';
+    b.onclick = () => { $('kitDlg').close(); pickFiles(bank); };
+    others.push(b);
+  }
   $('kitList').replaceChildren(...[...PACKS].sort((a, b) => weight(a) - weight(b)).flatMap(p => {
     const head = document.createElement('div'), name = document.createElement('h3');
     head.className = 'pack';
@@ -953,7 +1055,7 @@ async function stopRecording() {
   const l = join(r.left), rr = join(r.right), wide = l.some((v, i) => Math.abs(v - rr[i]) > 1e-4);
   const clean = r.frames && tidy({ rate: r.rate, channels: wide ? [l, rr] : [l] });
   if (!clean) { $('recState').textContent = 'That was silent. Check the microphone and try again.'; return; }
-  const used = P.pads.map(p => Number(/^Take (\d+)$/.exec(p.name)?.[1] || 0));
+  const used = [...P.pads, ...mine].map(p => Number(/^Take (\d+)$/.exec(p.name)?.[1] || 0));
   await placeSound(P.selected, clean, { name: 'Take ' + (Math.max(...used) + 1), ...pitchOf(clean) });
   $('recDlg').close();
   hearSoon();
@@ -1186,12 +1288,14 @@ async function openBytes(buf, name = '') {
     $('menuDlg').close();
     after('pads', 'mix', 'seq');
     await loadAll();
+    adoptSamples();
     say('Opened ' + (fileName || P.name) + '.');
   } catch (e) { say(e.message.startsWith('This is not') ? e.message : 'That project could not be opened.'); }
 }
-// Recordings nothing points at are cleared out when the page opens, never while Undo could still want one.
+// Sounds that neither the project nor My samples has are cleared out when the page opens, never while Undo could still
+// want one. If the list could not be read, nothing is.
 async function tidyStore() {
-  const used = new Set(userAudio(P));
+  const used = new Set([...userAudio(P), ...(await store.loadMine()).map(m => m.id)]);
   for (const id of await store.audioIds()) if (!used.has(id)) await store.deleteAudio(id);
 }
 
@@ -1348,9 +1452,9 @@ function setup() {
     save();
     if (!NATIVE && !pos.playing) ctx?.suspend();
   });
-  // Files dropped on the page go to the chosen pad.
+  // Files dropped on the page go to the chosen pad and the ones after it.
   addEventListener('dragover', e => e.preventDefault());
-  addEventListener('drop', async e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.modkit$/i.test(f.name)) openBytes(await f.arrayBuffer(), f.name); else loadFile(f); });
+  addEventListener('drop', async e => { e.preventDefault(); const list = [...e.dataTransfer.files], f = list.find(x => /\.modkit$/i.test(x.name)); if (f) openBytes(await f.arrayBuffer(), f.name); else loadFiles(list); });
 }
 
 async function boot() {
@@ -1359,7 +1463,9 @@ async function boot() {
   try { const saved = await store.loadProject(); if (saved) P = upgrade(saved); } catch { say('This browser is not keeping your work. Save the project to keep it.'); }
   setView(view);
   try { await start(); } catch (e) { say(e.message); }
+  try { mine = [...mine, ...(await store.loadMine()).sort((a, b) => b.added - a.added)]; } catch {}
   if (ctx) await loadAll();
+  if (!prefs.mine) { adoptSamples(); prefs.mine = true; savePrefs(); }   // work from before there was a list
   tidyStore().catch(() => {});
   shop.refresh();
   document.fonts?.ready.then(paint);
@@ -1368,6 +1474,6 @@ async function boot() {
     native('pendingDocument').then(d => { if (d?.data) openBytes(b64ToBytes(d.data).buffer, d.name); }, () => {});
   }
   // For the checks in modkit/test.
-  window.modkit = { get project() { return P; }, get pos() { return pos; }, get ctx() { return ctx; }, get player() { return player; }, sounds, roll, panel, shop, setView, rendered, packed, openBytes };
+  window.modkit = { get project() { return P; }, get mine() { return mine; }, get pos() { return pos; }, get ctx() { return ctx; }, get player() { return player; }, sounds, roll, panel, shop, setView, rendered, packed, openBytes };
 }
 boot();

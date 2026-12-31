@@ -171,6 +171,42 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   check(await other.evaluate(() => modkit.project.clips[modkit.project.clip].notes.length) >= kept.parts[0].notes.length && await other.evaluate(() => modkit.pos.playing), 'a saved groove goes into a clip and plays');
   await other.close();
 
+  // Files of your own: several at once, in the order of their names, and a list that outlives the project.
+  const tone = (hz, secs) => { const n = Math.round(44100 * secs), b = Buffer.alloc(44 + n * 2); b.write('RIFF'); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(44100, 24); b.writeUInt32LE(88200, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.sin(i / 44100 * hz * 6.2832) * 20000, 44 + i * 2); return b; };
+  const files = (from, n) => Array.from({ length: n }, (_, i) => ({ name: 'Hit ' + (from + n - 1 - i) + '.wav', mimeType: 'audio/wav', buffer: tone(100 + 20 * (from + n - 1 - i), 0.1) }));
+  await page.evaluate(() => modkit.setView('pads')); await page.tap('#grid .pad[data-k="12"]');
+  await page.evaluate(() => modkit.setView('sound'));
+  const had = await get(() => modkit.mine.length);
+  const choose = async (sel, list) => { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.tap(sel)]); await c.setFiles(list); };
+  await choose('#loadBtn', [...files(1, 6), { name: 'Notes.wav', mimeType: 'audio/wav', buffer: Buffer.from('not a sound') }]);
+  await page.waitForFunction(n => modkit.mine.length === n + 6 && modkit.project.pads[12].name === 'Hit 1', had, { timeout: 8000 }).catch(() => {});
+  check(await get(() => modkit.project.pads.slice(12, 17).map(p => p.name).join()) === 'Hit 1,Hit 2,Hit 3,Hit 4,' + await get(() => modkit.project.pads[16].name) && await get(() => modkit.project.pads[16].src?.lib !== undefined), 'files fill the pads by name and stop at the end of the kit');
+  check(await get(() => document.querySelector('#status').textContent) === '4 samples on kit 1. 2 more in Sounds, under My samples. 1 not loaded.', 'and it says so: ' + await get(() => document.querySelector('#status').textContent));
+  await page.tap('#undo'); await page.waitForTimeout(100);
+  check(await get(() => modkit.project.pads[13].name !== 'Hit 2' && modkit.mine.length) === had + 6, 'one Undo puts the pads back and the list stays');
+  await page.tap('#libBtn'); await page.tap('#libTabs button:text-is("My samples")'); await page.waitForTimeout(150); await shot(page, 'phone-mine');
+  await page.tap('#libList .mine:has-text("Hit 6") button:first-child');
+  await page.waitForFunction(() => modkit.project.pads[modkit.project.selected].name === 'Hit 6', null, { timeout: 3000 }).catch(() => {});
+  check(await get(() => modkit.project.pads[modkit.project.selected].name) === 'Hit 6', 'a sample from the list goes on the pad');
+  await page.tap('#libList .mine:has-text("Hit 5") .danger'); await page.tap('#askYes'); await page.waitForTimeout(200);
+  check(await get(() => modkit.mine.length) === had + 5, 'and one can be deleted');
+  await page.tap('#libDlg [data-close]');
+  await choose('#loadBtn', files(1, 1)); await page.waitForTimeout(600);
+  check(await get(() => modkit.mine.length) === had + 5, 'the same file again is not listed twice');
+  // A clean start, a kit made of files, and the list still there after the page is opened again.
+  await page.tap('#menuBtn').catch(() => {}); await page.evaluate(() => document.querySelector('#newProj').click()); await page.tap('#askYes'); await page.waitForTimeout(300);
+  await page.evaluate(() => modkit.setView('pads')); await page.tap('.kit.add'); await choose('#kitList button:text-is("Your own files")', files(20, 16));
+  await page.waitForFunction(() => modkit.project.kits.length === 4, null, { timeout: 8000 }).catch(() => {});
+  check(await get(() => modkit.project.kits.length === 4 && modkit.project.pads[48].name === 'Hit 20' && modkit.project.pads[63].name === 'Hit 35'), 'sixteen files make a kit of their own');
+  await shot(page, 'phone-own-kit');
+  const many = await get(() => modkit.mine.length);
+  await page.waitForTimeout(700); await page.reload(); await page.waitForFunction(() => window.modkit?.sounds.size >= 40, null, { timeout: 30000 }).catch(() => {});
+  check(await get(() => modkit.mine.length) === many && await get(() => modkit.project.pads[63].name === 'Hit 35'), 'and all of it is there the next time: ' + many + ' samples');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { modkit.project.selected = 0; modkit.project.bank = 0; modkit.setView('sound'); }); await page.tap('#libBtn'); await page.tap('#libTabs button:text-is("My samples")'); await page.tap('#libList .mine:has-text("Hit 6") button:first-child'); await page.waitForTimeout(300);
+  check(await get(() => modkit.project.pads[0].name) === 'Hit 6', 'a sample no pad was using is still there to load');
+  await page.tap('#libDlg [data-close]');
+
   // A project file holds everything, the recording too.
   check(await get(async () => { const buf = await modkit.packed(), flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x)), was = flat(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return flat(modkit.project) === was; }), 'a saved project opens the same');
 
