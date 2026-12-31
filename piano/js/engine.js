@@ -53,12 +53,14 @@
   var got = {}, held = [], pedal = false;
   function pack(bytes) { var s = ""; for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
   var line = Promise.resolve();                                           // one recording at a time: each is megabytes
-  function fetchOne(key) {
+  function slot(k) { return k + (page.concert() ? 128 : 0); }              // the second piano: PIANO_SECOND, pianocore.h
+  function fetchOne(s) {
+    var key = slot(s), url = page.url(s);
     return got[key] = got[key] || (line = line.then(function () { return up; }).then(function (ok) {
       if (!ok) return;
       // In the app a sound file answers with status 0, not 200, although all of it arrives (Capacitor's file handler).
       // Taking that for a failure left the piano silent. A missing file still fails, when it is decoded.
-      return fetch(page.url(key)).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })
+      return fetch(url).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })
         .then(function (ab) { return new OfflineAudioContext(2, 1, rate).decodeAudioData(ab); })
         .then(function (buf) {
           var l = buf.getChannelData(0), r = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), n = buf.length, top = 1, i;
@@ -73,13 +75,14 @@
   page.ctx = function () { return clock; };
   page.now = function () { return clock.currentTime; };
   page.load = function (lo, hi) {
+    page.range = [lo, hi];
     var need = {};
     for (var m = lo; m <= hi; m++) { var s = page.nearest(m); if (s !== null) need[s] = 1; }
     return Promise.all(Object.keys(need).map(function (s) { return fetchOne(+s); }));
   };
   page.play = function (m, when, dur, vel) {
     var s = page.nearest(m); if (s !== null) fetchOne(s);
-    return ask(OP.note, when, [m, dur || 0.6, vel == null ? 0.8 : vel]);
+    return ask(OP.note, when, [slot(m), dur || 0.6, vel == null ? 0.8 : vel]);
   };
   page.down = function (m, vel) { return page.play(m, 0, 8, vel); };
   page.pedal = function (on) { pedal = !!on; if (!pedal) held.splice(0).forEach(page.up); };

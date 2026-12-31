@@ -63,6 +63,10 @@ function bridge(works) {
     ok(heard.live && heard.notes.join() === "60,64", "it hears a C and then an E: " + heard.notes);
     ok(heard.late.every(x => x > -10 && x < 60), "and when they were struck, " + heard.late + " ms out");
     ok(heard.back && heard.closed, "a microphone the phone closed is opened again, and Stop closes it");
+    await D(() => { __eng.msgs = []; __eng.keys = []; }); await D(() => MKSound.load(60, 60)); await D(() => document.querySelector("#concert").click()); await p.waitForTimeout(900); n = await notes();
+    ok(await D(() => __eng.keys.join() === "188,191,194" && MKSound.url(60) === "../score/samples/concert/C4.mp3") && n.filter(m => m.i === 0).map(m => m.v[0]).join() === "188,192,195", "Concert grand goes to the engine as its second piano, and is heard: " + await D(() => __eng.keys.join()));
+    await D(() => document.querySelector("#concert").click()); await p.waitForTimeout(300); n = await notes();
+    ok(n.filter(m => m.i === 0).slice(3).map(m => m.v[0]).join() === "60,64,67", "and back to the first: " + n.filter(m => m.i === 0).map(m => m.v[0]));
     ok(await D(() => __eng.made === 0 && navigator.audioSession.type === "ambient"), "the page opened no sound of its own, so other apps keep playing");
     ok(!errors.length, "no errors " + errors); await p.close();
   }

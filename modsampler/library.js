@@ -88,6 +88,7 @@ export const LIBRARY = [
   { file: 'ep-bright-vcsl/C4.mp3', name: 'E-piano', cat: 'Instruments', root: 60 },
   { file: 'ep-fm-vcsl/C4.mp3', name: 'FM piano', cat: 'Instruments', root: 60 },
   { file: 'piano-grand/C4.mp3', name: 'Grand piano', cat: 'Instruments', root: 60 },
+  { file: 'piano-concert/C4.mp3', name: 'Concert grand', cat: 'Instruments', root: 60 },
   { file: 'nylongtr-freepats/C4.mp3', name: 'Nylon guitar', cat: 'Instruments', root: 60 },
   { file: 'ukulele-freepats/C4.mp3', name: 'Ukulele', cat: 'Instruments', root: 60 },
   { file: 'tenorsax-vcsl/C4.mp3', name: 'Tenor sax', cat: 'Instruments', root: 60 },

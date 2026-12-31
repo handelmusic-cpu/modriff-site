@@ -1,9 +1,9 @@
-/* mõdKeys sound: the Salamander grand (CC-BY 3.0) that mõdStäff ships, played
-   from ../score/samples/salamander/ with plain Web Audio. No Tone.js: four
+/* mõdKeys sound: the two pianos mõdStäff ships, the Salamander grand (CC-BY 3.0) and
+   mõd's own concert grand (computed, not recorded), with plain Web Audio. No Tone.js: four
    samples an octave (C, D#, F#, A), each note pitched from the nearest one, and
    only the octaves a song uses are fetched, to go easy on an old iPad. */
 (function (root) {
-  var BASE = "../score/samples/salamander/";
+  var BASE = "../score/samples/", concert = false;
   var ctx = null, out = null, buffers = {}, loading = {}, voices = [];
   var SAMPLED = [0, 3, 6, 9]; // pitch classes with a file: C, D#, F#, A
 
@@ -27,7 +27,10 @@
 
   var api = {}, pedal = false, held = [];
   api.nearest = nearestSample;
-  api.url = function (s) { return BASE + fileFor(s); };
+  api.url = function (s) { return BASE + (concert ? "concert/" : "salamander/") + fileFor(s); };
+  // Which piano. The keys last loaded are fetched for it too; the promise is when they are ready.
+  api.concert = function (on) { if (on !== undefined && !!on !== concert) { concert = !!on; if (api.range) return api.load(api.range[0], api.range[1]); } return concert; };
+  function slot(s) { return s + (concert ? 128 : 0); }
   // Call from a tap: Safari only starts audio from one.
   api.init = function () {
     if (!ctx) {
@@ -47,16 +50,17 @@
   api.now = function () { return ctx ? ctx.currentTime : 0; };
 
   function loadOne(s) {
-    if (buffers[s] || loading[s]) return loading[s] || Promise.resolve();
-    loading[s] = fetch(BASE + fileFor(s)).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })   // 0: see engine.js
+    var k = slot(s);
+    if (buffers[k] || loading[k]) return loading[k] || Promise.resolve();
+    loading[k] = fetch(api.url(s)).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })   // 0: see engine.js
       .then(function (ab) { return new Promise(function (ok, bad) { ctx.decodeAudioData(ab, ok, bad); }); })
-      .then(function (buf) { buffers[s] = buf; })
+      .then(function (buf) { buffers[k] = buf; })
       .catch(function () { /* that note falls back to a soft synth tone */ });
-    return loading[s];
+    return loading[k];
   }
   // Fetch what a range of keys needs.
   api.load = function (lo, hi) {
-    api.init();
+    api.init(); api.range = [lo, hi];
     var need = {};
     for (var m = lo; m <= hi; m++) { var s = nearestSample(m); if (s !== null) need[s] = 1; }
     return Promise.all(Object.keys(need).map(function (s) { return loadOne(+s); }));
@@ -70,8 +74,8 @@
     // A soft touch is a duller sound as well as a quieter one.
     if (vel < 0.7) { var f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.3; f.frequency.value = 900 + 12000 * vel * vel; f.connect(g); into = f; }
     g.connect(out);
-    if (s !== null && buffers[s]) {
-      node = ctx.createBufferSource(); node.buffer = buffers[s];
+    if (s !== null && buffers[slot(s)]) {
+      node = ctx.createBufferSource(); node.buffer = buffers[slot(s)];
       node.playbackRate.value = Math.pow(2, (m - s) / 12);
       level = vel; g.gain.setValueAtTime(level, when);
     } else {

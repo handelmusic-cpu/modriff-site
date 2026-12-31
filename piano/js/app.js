@@ -662,6 +662,16 @@
   $("#echo").onclick = function () { prefs.echo = !prefs.echo; store.set("mk_prefs", prefs); renderHelp(); };
   $("#fingers").onclick = function () { stop(); prefs.fingers = !prefs.fingers; store.set("mk_prefs", prefs); renderHelp(); applyView(); idleCue(true); };
   $("#names").onclick = function () { prefs.names = !prefs.names; store.set("mk_prefs", prefs); kb.labels(prefs.names); this.setAttribute("aria-pressed", prefs.names); };
+  // The other piano: kept for next time, and heard at once.
+  function showPiano() { ["#concert", "#free-concert"].forEach(function (b) { $(b).setAttribute("aria-pressed", !!prefs.concert); }); }
+  MKSound.concert(!!prefs.concert); showPiano();
+  ["#concert", "#free-concert"].forEach(function (b) {
+    $(b).onclick = function () {
+      stop(); prefs.concert = !prefs.concert; store.set("mk_prefs", prefs); showPiano(); this.blur();
+      MKSound.init(); var mine = prefs.concert; MKSound.concert(mine);
+      MKSound.load.apply(null, MKSound.range || [60, 67]).then(function () { if (prefs.concert === mine) [60, 64, 67].forEach(function (m) { MKSound.play(m, 0, 1.2, 0.8); }); });
+    };
+  });
   function openOptions(on) { $("#opts").classList.toggle("open", on); $("#more").setAttribute("aria-expanded", on); }
   $("#more").onclick = function () { openOptions(!$("#opts").classList.contains("open")); };
 

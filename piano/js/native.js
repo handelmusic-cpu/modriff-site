@@ -165,7 +165,7 @@
     }
     var foot = $("#shelf .foot");
     if (foot) {
-      foot.textContent = "Tunes include public-domain scores and mõdKeys arrangements. Piano: Salamander Grand (CC-BY). Your stars stay on this device. ";
+      foot.textContent = "Tunes include public-domain scores and mõdKeys arrangements. Pianos: Salamander Grand (CC-BY) and mõd's own concert grand. Your stars stay on this device. ";
       var a = el("a", "", "More mõd apps"); a.href = "https://modriff.com/"; foot.appendChild(document.createElement("br")); foot.appendChild(a);
     }
   }
