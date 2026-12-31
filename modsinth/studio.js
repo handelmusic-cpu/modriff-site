@@ -737,8 +737,9 @@
   /* ── Editor: the app's knob panel (engine/ui.js), or Mega's own sliders ─ */
 
   var ui = null, rack = null, edBuiltFor = null;
-  var PAGES = [['osc', 'Osc'], ['fm', 'FM'], ['filter', 'Filter'], ['env', 'Env'], ['lfo', 'LFO'], ['matrix', 'Matrix'], ['fx', 'FX']];
-  var GROUP = { osc: 'synth', fm: 'synth', filter: 'synth', env: 'synth', lfo: 'mod', matrix: 'mod', fx: 'fx' };
+  // The amp envelope has a page of its own beside Osc: under Env, fourth along, it was hard to find on a phone.
+  var PAGES = [['osc', 'Osc'], ['amp', 'Amp Env'], ['fm', 'FM'], ['filter', 'Filter'], ['env', 'Env 2–3'], ['lfo', 'LFO'], ['matrix', 'Matrix'], ['fx', 'FX']];
+  var GROUP = { osc: 'synth', amp: 'synth', fm: 'synth', filter: 'synth', env: 'synth', lfo: 'mod', matrix: 'mod', fx: 'fx' };
   var OSC_CHIPS = [['Oscillator 1', 'Osc 1'], ['Oscillator 2', 'Osc 2'], ['Oscillator 3', 'Osc 3'], ['Mix & Sources', 'Sources'], ['Voice', 'Voice']];
   var MACRO_DEFS = ['Tone', 'Motion', 'Texture', 'Space', 'Drive', 'Width', 'Color', 'Chaos'];
   var edPage = 'osc', edOsc = 'Oscillator 1';
@@ -786,7 +787,7 @@
         if (GROUP[pg[0]] !== grp) return;
         var rk = document.createElement('div'); rk.className = 'mu-rack'; rack.pages[pg[0]].page.appendChild(rk); groups[pg[0]] = rk;
       });
-      if (grp === 'synth') ui.buildSynthPage(null, groups); else ui.buildModPage(null, groups);
+      if (grp === 'synth') { ui.buildSynthPage(null, groups); groups.amp.appendChild(groups.env.querySelector('[data-title^="Env 1"]')); } else ui.buildModPage(null, groups);
       Object.keys(groups).forEach(function (k) { groups[k].querySelectorAll('.mu-panel').forEach(function (p) { p.classList.remove('fold'); }); });
       if (groups.osc) oscChips(groups.osc);
     }
