@@ -167,7 +167,7 @@
     clearTimeout(saveT);
     saveT = setTimeout(function () {
       tracks.forEach(collect);
-      var out = { v: 2, bpm: bpm, swing: swing, focus: focus, view: view, user: user, cat: libCat, master: saved.master, midi: saved.midi,
+      var out = { v: 2, bpm: bpm, swing: swing, focus: focus, view: view, user: user, cat: libCat, master: saved.master, midi: saved.midi, midiChannel: saved.midiChannel,
         tracks: tracks.map(trackSpec).concat(parked) };
       try { localStorage.setItem(STORE, JSON.stringify(out)); } catch (e) {}
     }, 400);
@@ -473,7 +473,7 @@
     if (view === 'edit') buildEditor();
     if (view === 'seq') drawGrid();
     if (view === 'mix') paintMix();
-    $('octv').textContent = 'C' + (Math.floor(cur().kb / 12) - 1);
+    syncPan();
   }
 
   /* ── Track bar ──────────────────────────────────────────────────────── */
@@ -511,12 +511,14 @@
   }
   function removeTrack(i) {
     if (tracks.length < 2) return;
+    if (focus === i) releaseAll();
     var tr = tracks[i];
     if (tr.held) Array.from(tr.held).forEach(function (n) { noteOff(tr, n); });
     if (ctx) unwire(tr);
     tracks.splice(i, 1);
+    if (i < focus) focus--;
     focus = Math.min(focus, tracks.length - 1);
-    levels(); save(); refreshAll();
+    levels(); buildKeys(); save(); refreshAll();
   }
   function setFocus(i) {
     releaseAll();
@@ -1076,7 +1078,7 @@
       if (!may('slot', j.tracks.length)) return;
       stop(); releaseAll();
       if (ctx) tracks.forEach(unwire);
-      loadProject(j);
+      loadProject(j); buildKeys();
       if (ctx) tracks.reduce(function (p, tr) { return p.then(function () { return wire(tr); }); }, Promise.resolve()).then(refreshAll);
       save(); refreshAll();
     }).catch(function (err) { status('That file is not a mõdSïnth project.'); console.warn(err); });
@@ -1086,7 +1088,20 @@
   /* ── Keyboard ───────────────────────────────────────────────────────── */
 
   var kb = $('kb'), keyEls = {}, byPointer = new Map(), byKey = new Map();
+  // Store the visible left edge in the existing per-synth keyboard field.
+  var naturals = [0, 2, 4, 5, 7, 9, 11], panKey = $('key-pan');
+  function syncPan() {
+    var n = cur().kb, i = naturals.indexOf(n % 12);
+    var name = 'CDEFGAB'[i] + (Math.floor(n / 12) - 1);
+    $('octv').textContent = name;
+    panKey.value = (Math.floor(n / 12) - 2) * 7 + i;
+    panKey.setAttribute('aria-valuetext', name);
+    panKey.style.accentColor = cur().colour;
+  }
   function buildKeys() {
+    var tr = cur();
+    tr.kb = Math.max(24, Math.min(84, Math.round(tr.kb) || 48));
+    if (BLACK[tr.kb % 12]) tr.kb--;
     kb.innerHTML = ''; keyEls = {};
     var w = kb.clientWidth || 800, whites = Math.max(8, Math.min(22, Math.floor(w / 46))), ww = w / whites, n = cur().kb, i = 0;
     while (i < whites) {
@@ -1098,12 +1113,12 @@
     }
     kb.style.setProperty('--lit', cur().colour);
     (cur().held || []).forEach(function (m) { lightKey(m, true); });
-    $('octv').textContent = 'C' + (Math.floor(cur().kb / 12) - 1);
+    syncPan();
   }
   function lightKey(n, on) { if (keyEls[n]) keyEls[n].classList.toggle('on', on); }
   function stillHeld(n) {
     var a = Array.from(byPointer.values()).concat(Array.from(byKey.values()));
-    return a.indexOf(n) >= 0;
+    return a.indexOf(n) >= 0 || midiHeld(cur(), n);
   }
   function hit(e) {
     var el = document.elementFromPoint(e.clientX, e.clientY);
@@ -1138,7 +1153,7 @@
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (t && t !== panKey && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { if (seq.playing) stop(); else play(); } return; }
     if (e.code === 'KeyZ') { octave(-1); return; }
     if (e.code === 'KeyX') { octave(1); return; }
@@ -1148,6 +1163,7 @@
     e.preventDefault();
     if (e.repeat || byKey.has(e.code)) return;
     start();
+    // A through K stay a chromatic octave starting on the visible left edge.
     var n = cur().kb + off;
     byKey.set(e.code, n); noteOn(cur(), n, 0.8);
   });
@@ -1158,12 +1174,19 @@
   });
   // Leaving the page with a key down would leave its note on.
   function releaseAll() {
+    if (midiVoices) flushMidi();
     byPointer.clear(); byKey.clear();
     tracks.forEach(function (tr) { if (tr.held) Array.from(tr.held).forEach(function (n) { noteOff(tr, n); }); });
   }
   window.addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', function () { if (document.hidden) { releaseAll(); } });
 
+  panKey.addEventListener('input', function () {
+    var pos = +panKey.value;
+    var note = 24 + Math.floor(pos / 7) * 12 + naturals[pos % 7];
+    if (cur().kb === note) return;
+    cur().kb = note; buildKeys(); save();
+  });
   function octave(d) {
     var tr = cur(), nb = Math.max(24, Math.min(84, tr.kb + d * 12));
     if (nb === tr.kb) return;
@@ -1174,14 +1197,82 @@
 
   /* ── MIDI: a keyboard or controller plays the focused synth ─────────── */
 
-  var midiOn = false;
+  // A separate, explicitly armed input. Use the same sample-clock scheduling
+  // and unique note IDs as the internal sequencer, including overlapping notes.
+  var mux = null, muxClock = null, muxTick = 0, muxButton = $('mux');
+  var muxNotes = [];
+  function stopMuxNotes(sender) {
+    muxNotes = muxNotes.filter(function (n) {
+      if (sender && n.sender !== sender) return true;
+      if (n.engine.ready && n.engine.chokeAt) n.engine.chokeAt(n.key, ctx.currentTime, n.id);
+      return false;
+    });
+  }
+  if (window.ModMux && (window.BroadcastChannel || window.modSequencerEmbedded) && !window.__modApp && (location.protocol !== 'file:' || window.modSequencerEmbedded)) {
+    muxButton.hidden = false;
+    muxButton.onclick = function () {
+      if (mux) { stopMuxNotes(); mux.close(); mux = null; clearInterval(muxTick); }
+      else {
+        start();
+        mux = ModMux.open({ target: 'sinth', stop: stopMuxNotes, play: function (m, delay) {
+          var tr = cur();
+          if (!tr.eng.ready || !audible(tr) || ctx.state !== 'running') return;
+          if (!muxClock) muxClock = ModMux.clock(ctx);
+          var at = Math.max(ctx.currentTime, muxClock.toAudio(performance.now() + delay)), end = at + m.ms / 1000, id = ++seq.nid;
+          awake(tr, end + 2);
+          tr.eng.noteOnAt(m.key, m.velocity, at, id);
+          tr.eng.noteOffAt(m.key, end, id);
+          muxNotes = muxNotes.filter(function (n) { return n.end > ctx.currentTime; });
+          muxNotes.push({ sender: m.id, engine: tr.eng, key: m.key, end: end, id: id });
+        } });
+        if (!mux) status('modMux unavailable');
+        else muxTick = setInterval(function () {
+          if (!ctx || ctx.state !== 'running') return;
+          if (!muxClock) muxClock = ModMux.clock(ctx);
+          muxClock.sample();
+        }, 40);
+      }
+      muxButton.classList.toggle('on', !!mux);
+      muxButton.setAttribute('aria-pressed', String(!!mux));
+    };
+    window.addEventListener('pagehide', function () { if (mux) muxButton.click(); });
+  }
+  // Each MIDI source and channel owns its keys. Preserve another source's
+  // hold on the same key when a pedal, cable or channel changes.
+  var midiVoices = new Map(), midiChannel = $('midi-channel');
+  for (var ch = 1; ch <= 16; ch++) midiChannel.add(new Option('Ch ' + ch, ch));
+  midiChannel.value = String(saved.midiChannel || 0);
+  midiChannel.onchange = function () {
+    flushMidi(); saved.midiChannel = +midiChannel.value; save();
+  };
+  function midiHeld(tr, n) {
+    for (var v of midiVoices.values()) if (v.tr === tr && v.notes.has(n)) return true;
+    return false;
+  }
+  function midiOff(v, n) {
+    if (!v.notes.delete(n)) return;
+    if (v.tr === cur() ? !stillHeld(n) : !midiHeld(v.tr, n)) noteOff(v.tr, n);
+  }
+  function flushMidi(keep) {
+    midiVoices.forEach(function (v, k) {
+      if (keep && keep(v.port)) return;
+      v.notes.forEach(function (_, n) { midiOff(v, n); });
+      if (v.bent && v.tr.eng.setBend) v.tr.eng.setBend(0);
+      if (v.wheel && v.tr.eng.setModWheel) v.tr.eng.setModWheel(0);
+      midiVoices.delete(k);
+    });
+  }
   function midi() {
     if (!navigator.requestMIDIAccess) { status('This browser has no MIDI.'); return; }
     navigator.requestMIDIAccess().then(function (acc) {
-      midiOn = true; saved.midi = true; save();
+      midiChannel.hidden = false; saved.midi = true; save();
       var hook = function () {
         var n = 0;
-        acc.inputs.forEach(function (inp) { inp.onmidimessage = onMidi; n++; });
+        flushMidi(function (port) { return acc.inputs.get(port.id) === port && port.state !== 'disconnected'; });
+        acc.inputs.forEach(function (inp) {
+          if (inp.state === 'disconnected') { inp.onmidimessage = null; return; }
+          inp.onmidimessage = onMidi; n++;
+        });
         $('midi').classList.toggle('on', n > 0);
         $('midi').textContent = n ? 'MIDI ' + n : 'MIDI';
         status(n ? '' : 'No MIDI device found. Plug one in.');
@@ -1190,12 +1281,37 @@
     }, function () { status('MIDI was not allowed.'); });
   }
   function onMidi(ev) {
-    var d = ev.data, st = d[0] & 0xf0, tr = cur();
-    if (st === 0x90 && d[2] > 0) { start(); noteOn(tr, d[1], d[2] / 127); }
-    else if (st === 0x80 || (st === 0x90 && d[2] === 0)) noteOff(tr, d[1]);
-    else if (st === 0xe0 && tr.eng.setBend) tr.eng.setBend(((d[2] << 7 | d[1]) - 8192) / 8192);
-    else if (st === 0xb0 && d[1] === 1 && tr.eng.setModWheel) tr.eng.setModWheel(d[2] / 127);
-    else if (st === 0xb0 && d[1] === 64 && tr.eng.setSustain) tr.eng.setSustain(d[2] >= 64);
+    var d = ev.data, port = ev.target;
+    if (!d || d.length < 3 || !port || port.state === 'disconnected') return;
+    var st = d[0] & 240, ch = (d[0] & 15) + 1, n = d[1], a = d[2], tr = cur();
+    if (+midiChannel.value && +midiChannel.value !== ch) return;
+    var k = port.id + '/' + ch, v = midiVoices.get(k);
+    if (!v) {
+      v = { port: port, tr: tr, notes: new Map(), pedal: false };
+      midiVoices.set(k, v);
+    }
+    if (st === 144 && a > 0) {
+      start();
+      if (v.notes.has(n)) midiOff(v, n);
+      v.notes.set(n, true); noteOn(v.tr, n, a / 127);
+    } else if (st === 128 || (st === 144 && a === 0)) {
+      if (v.pedal && v.notes.has(n)) v.notes.set(n, false);
+      else midiOff(v, n);
+    } else if (st === 224 && tr.eng.setBend) {
+      v.bent = true; tr.eng.setBend(((a << 7 | n) - 8192) / 8192);
+    } else if (st === 176) {
+      if (n === 1 && tr.eng.setModWheel) { v.wheel = true; tr.eng.setModWheel(a / 127); }
+      if (n === 64 || n === 121 || n === 120 || n === 123) {
+        v.pedal = n === 64 && a >= 64;
+        if (!v.pedal) v.notes.forEach(function (down, key) {
+          if (!down || n === 120 || n === 123) midiOff(v, key);
+        });
+        if (n === 121) {
+          if (tr.eng.setBend) tr.eng.setBend(0);
+          if (tr.eng.setModWheel) tr.eng.setModWheel(0);
+        }
+      }
+    }
   }
   $('midi').addEventListener('click', function () { start(); midi(); });
 

@@ -11,6 +11,7 @@
 | mõd*Sïnth* | shape it: up to six of mõdRïff's synths (or Mega) with the full panel, a morph pad, a step sequencer and a mixer | `/modsinth/` | page: `modriff-site` repo, `modsinth/` (`studio.js`, `mega.js`); engine: `modriff` repo `modsynth/`, copied by `build/sync-apps.sh modsinth` |
 | mõd*Loop* | record and overdub live audio on eight pads | `/modloop/` | `modriff-site` repo, `modloop/` |
 | mõd*Sämpler* | sample it: pads and a keyboard, record, chop, sequence, effects | `/modsampler/` | `modriff-site` repo, `modsampler/`; design in `docs/superpowers/specs/2026-12-15-modsampler-design.md` |
+| mõd*Sëquencer* | sequence it: drum lanes and piano rolls, each at its own speed and direction, tuplets, MIDI out | `/modsequencer/` (unlisted preview) | `modriff-site` repo, `modsequencer/`; notes to mõdSïnth over `suite/mod-mux.js` (modMux) |
 | mõd*FXY* | play effects: mõdRïff's X/Y effects pad on your own songs and the microphone | `/modfxy/` (unlisted preview) | `modriff-site` repo, `modfxy/`; effects: `modriff` repo `index.html`, cut out by `build/sync-apps.sh modfxy` |
 | mõd*Chörds* | find chords: a piano whose keys are the chords of your key, and the borrowed ones between them | `/modchords/` (unlisted preview) | `modriff-site` repo, `modchords/`; theory: `modSuite` repo `packages/mod-core`, copied by `build/sync-apps.sh modchords`; sound: `modsinth/engine/` |
 | mõd*Vision* | Turn audio into music videos with timed lyrics | `/modvision/` | `audio-visualizer` repo with self-hosted lyric recognition here |
