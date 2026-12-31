@@ -1,5 +1,5 @@
 /* mõdKeys inside its iPhone, iPad and Mac app (modriff repo, ios/apps/modkeys). On the web
-   this file does nothing but define an empty MKNative: the web page stays free and whole.
+   it defines an empty MKNative, and on modriff.com locks what the app sells (assets/web-free.js).
    In the app it adds the purchase (free: the first tunes, free play and scales; one unlock:
    every other tune, your own files and chord charts), MIDI through CoreMIDI (WebKit has no
    Web MIDI), haptics, keeping the screen on, and app wording. Loaded before app.js, which
@@ -14,7 +14,22 @@
     offer: function () {}, haptic: function () {}, awake: function () {}, share: function () {},
     onChange: null, micBlocked: null
   };
-  if (!inApp) return;
+  // The first group on the shelf is the free course; scales and reading pieces are tools, free too.
+  function paid(song) { return !!song && song.group !== "first" && !/^(scale|read)-/.test(String(song.id)); }
+  if (!inApp) {
+    // On modriff.com the free page has the app's free course (assets/web-free.js sets ModFree).
+    var F = root.ModFree;
+    if (!F) return;
+    N.locked = paid;
+    N.offer = function () { F.offer("This tune is in the app."); };
+    ["#song-file", "#chart-file", "#chart-add", "#chart-text"].forEach(function (s) {
+      var e = document.querySelector(s); if (!e) return;
+      ["click", "paste"].forEach(function (t) {
+        e.addEventListener(t, function (ev) { ev.preventDefault(); ev.stopImmediatePropagation(); F.offer("Your own files and chord charts are in the app."); }, true);
+      });
+    });
+    return;
+  }
 
   function call(plugin, method, args) { return C.nativePromise(plugin, method, args || {}); }
   function quiet(p) { p.catch(function () {}); }
@@ -23,10 +38,7 @@
 
   // ── the purchase ──
   var owned = (root.__modOwnedCached || []).indexOf("unlock") >= 0, price = "";
-  // The first group on the shelf is the free course; scales and reading pieces are tools, free too.
-  N.locked = function (song) {
-    return !owned && !!song && song.group !== "first" && !/^(scale|read)-/.test(String(song.id));
-  };
+  N.locked = function (song) { return !owned && paid(song); };
   N.owned = function () { return owned; };
   function take(st) {
     if (!st) return;

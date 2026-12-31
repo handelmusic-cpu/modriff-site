@@ -394,11 +394,13 @@ setupPedals(perform, pads, () => unlocked() || (upsell('MIDI pedals'), false), m
 settings();
 show('loops');
 if (isApp) app();
+else if (window.ModFree) locks();
 
 // ── The app: the unlock, Ableton Link, the links out ──
 // var, not let: app() above runs before this line does.
 var link = null;
 function upsell(what) {
+  if (!isApp) return window.ModFree.offer(what + ' come with the app.');
   $('upsellWhat').textContent = what + ' come with the unlock.';
   $('upsell').showModal();
 }
@@ -406,12 +408,13 @@ function locks() {
   const free = unlocked();
   document.body.classList.toggle('free', !free);
   pads.forEach((p, i) => [p.panel, p.lane].forEach(el => el.classList.toggle('locked', !free && i >= FREE_PADS)));
+  const tag = isApp ? ' (unlock)' : ' (app)';
   for (const o of $('length').options) {
     o.disabled = !free && Number(o.value) > FREE_BARS;
-    o.textContent = o.textContent.replace(' (unlock)', '') + (o.disabled ? ' (unlock)' : '');
+    o.textContent = o.textContent.replace(tag, '') + (o.disabled ? tag : '');
   }
   if ($('length').selectedOptions[0]?.disabled) $('length').value = String(FREE_BARS);
-  $('unlockRow').hidden = free;
+  $('unlockRow').hidden = free || !isApp;
 }
 function paintLink() {
   $('linkState').textContent = link?.enabled ? 'Enabled' : 'Disabled';
