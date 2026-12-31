@@ -72,3 +72,21 @@ const imported=S.fromRiff({rhythm:{grid:{0:[{v:1,r:3,rs:2,hits:[{v:1},{v:0},{v:1
 assert.deepEqual(S.events(S.validate(imported),0,4).filter(h=>h.d===0).map(h=>h.key),[36,41]);
 assert.deepEqual(S.events(imported,0,4).filter(h=>h.d<0).map(h=>h.key),[48,50,52,55]);
 console.log('Tuplet timing, coverage, reverse order, member edits, modRiff and modSeek imports passed');
+// mõdRïff's lean: later hits of a tuplet and later repeats at 75%, unless a hit has its own velocity.
+const le=S.project(),ld=le.drums[0];ld.level=100;
+ld.notes=[S.split(S.cell(0,36,{p:3,pr:90,r:2}),3,2),S.cell(4,36,{r:3})];
+const [h0,h1]=ld.notes[0].tuplet.hits;
+assert.deepEqual([h0.r,h1.r,h0.p,h1.p,h1.pr,ld.notes[0].p,ld.notes[0].pr],[2,1,3,3,90,0,100]);
+ld.notes[0].tuplet.hits.forEach(h=>h.pr=100);
+assert.deepEqual(S.events(le,0,4).map(h=>h.v),[100,75,75,75,100,75,75]);
+S.split(ld.notes[0],5,4);assert.equal(ld.notes[0].tuplet.hits[4].p,3);
+S.join(ld.notes[0]);assert.deepEqual([ld.notes[0].p,ld.notes[0].r,ld.notes[0].tuplet],[3,2,undefined]);
+// The hit that lights is the hit that sounds.
+for(const dir of [0,1]){
+  ld.dir=dir;ld.length=8;ld.notes=[S.cell(2,36,{tuplet:S.group(5,4)})];
+  S.events(le,0,2).forEach((e,k)=>{
+    const {s,f}=S.place(ld,e.at+.01,8),j=Math.floor((s-2+f)*5/4);
+    assert.equal(j,dir?4-k:k);
+  });
+}
+console.log('Split, join, lean and lit hit passed');

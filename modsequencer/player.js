@@ -1,6 +1,6 @@
 /* Adapted from modRiff's Digital 1 (LIN) kit, sqTn and sqNs. No samples. */
 function createPlayer(status) {
-  let ctx, out, noise, timer, start, thru, tempo, project, running=false, seed, generation=0;
+  let ctx, out, noise, timer, start, thru, tempo, project, running=false, seed, generation=0, clock, shift=0;
   const mux=window.ModMux.open(), output=window.ModMux.midiOutput(status);
   // A worker keeps pumping if a silent MIDI-only tab loses focus. Events are
   // still dated on the audio clock. Fall back if the site blocks blob workers.
@@ -19,7 +19,7 @@ function createPlayer(status) {
   }
   function ready(){
     if(!ctx){
-      ctx=new AudioContext({latencyHint:'interactive'});
+      ctx=new AudioContext({latencyHint:'interactive'});clock=window.ModMux.clock(ctx);
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
       const a=noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
     }
@@ -69,14 +69,15 @@ function createPlayer(status) {
     }
   }
   function send(h,t,seconds){
-    const delay=Math.max(0,(t-ctx.currentTime)*1000);
+    const at=clock.toPerf(t),now=performance.now();
     if(h.l.out==='local')sound(h,t,seconds);
-    if(h.l.out==='sinth')mux?.note('sinth',h.key,h.v/127,h.l.ch,delay,seconds*1000);
-    if(h.l.out==='midi')output.note(h.key,h.v,h.l.ch,performance.now()+delay,seconds*1000);
+    if(h.l.out==='sinth')mux?.note('sinth',h.key,h.v/127,h.l.ch,Math.max(0,at-now),seconds*1000);
+    if(h.l.out==='midi')output.note(h.key,h.v,h.l.ch,Math.max(now,at+shift),seconds*1000);
   }
   function beat(){return running?(ctx.currentTime-start)*tempo/60:0}
   function pump(){
     if(!running)return;
+    clock.sample();
     if(tempo!==project.bpm){
       start=ctx.currentTime-beat()*60/project.bpm; tempo=project.bpm;
     }
@@ -89,22 +90,24 @@ function createPlayer(status) {
     }
     output.release(performance.now()+horizon*1000-1); thru=next;
   }
-  function stop(){
+  function stop(all){
     generation++; running=false;clearInterval(timer);worker?.postMessage(false);mux?.stop();
     if(out){
       const old=out;out=null;old.gain.setTargetAtTime(0,ctx.currentTime,.004);
       setTimeout(()=>old.disconnect(),50);
     }
-    output.panic();
+    output.panic(all===true);
   }
   async function play(p){
-    stop();ready();const g=generation;await ctx.resume();if(g!==generation)return;
-    running=true;project=p;tempo=p.bpm;start=ctx.currentTime+.06;thru=0;
+    stop();ready();const g=generation;await ctx.resume();await clock.settle();if(g!==generation)return;
+    running=true;project=p;tempo=p.bpm;
+    // Room for an early MIDI offset, and for what a Stop could not call back.
+    start=Math.max(ctx.currentTime+.06+Math.max(0,-shift)/1000,output.quiet?clock.toAudio(output.quiet)+.005:0);thru=0;
     seed=Math.floor(Math.random()*2147483647);tick();pump();
   }
   const midi=output.connect;
-  window.addEventListener('pagehide',stop);
-  return {play,stop,beat,midi,preview(d,key){ready();sound({d,key,v:90},ctx.currentTime,.16)},
+  window.addEventListener('pagehide',()=>stop());
+  return {play,stop,beat,midi,use(p){project=p},set shift(ms){shift=ms},preview(d,key){ready();sound({d,key,v:90},ctx.currentTime,.16)},
     select(id){stop();output.select(id)},get playing(){return running},get midiPort(){return output.port},
     get connected(){return mux?.active('sinth')},get seed(){return seed??0}};
 }

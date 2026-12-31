@@ -6,6 +6,8 @@
   const voices = ['Kick','Snare','Closed hat','Open hat','Perc','Conga'];
   const roots = [36,38,42,46,56,64];
   const modes = {vel:[1,127,100],r:[1,9,1],p:[-24,24,0],time:[-49,49,0],pr:[0,100,100],gate:[5,400,78]};
+  // mõdRïff's rule for a run: the first hit is the played one, the rest lean back to 75%.
+  const TAIL = .75;
   const cell = (s,n,v={}) => ({s,n,vel:100,r:1,p:0,time:0,pr:100,gate:78,...v});
   const lane = (i,spec={}) => ({dir:0,rate:'1/16',length:16,shift:0,ch:i+1,out:'local',on:true,level:85,swing:0,solo:false,...spec});
   const roll = (base=60,length=16,notes=[]) => ({
@@ -47,9 +49,39 @@
     const t=beat/rates[l.rate],pair=2*Math.floor(t/2);
     return index(pair+(t-pair>=1+l.swing/200?1:0),size,l.dir);
   }
+  // The same, with how far through the step it is, for lighting one hit of a tuplet.
+  function place(l,beat,size) {
+    const t=beat/rates[l.rate],pair=2*Math.floor(t/2),x=t-pair,b=1+l.swing/200,odd=x>=b;
+    const n=pair+odd,s=index(n,size,l.dir),f=odd?(x-b)/(2-b):x/b;
+    const back=l.dir<2?l.dir===1:size>1&&index(n+1,size,l.dir)<s;
+    return {s,f:back?1-f:f};
+  }
   function group(count,span,prior) {
     return {span,hits:Array.from({length:count},(_,j)=>prior?.hits[j]||
-      {on:true,p:0,vel:null,pr:100,r:null})};
+      {on:true,p:prior?.hits[0].p||0,vel:null,pr:prior?.hits[0].pr??100,r:null})};
+  }
+  // How hard hit j of a tuplet is: its own velocity, or the note's with mõdRïff's lean.
+  const hitVel = (c,j) => c.tuplet.hits[j].vel??(j?Math.max(1,Math.round(c.vel*TAIL)):c.vel);
+  // Pitch, chance and repeat belong to a tuplet's hits. Moves what the note itself still says onto them.
+  function fold(c){
+    if(!c.tuplet)return c;
+    for(const h of c.tuplet.hits){
+      h.p=clamp(h.p+c.p,-24,24);h.pr=Math.round(h.pr*c.pr/100);
+      if(h.r===null&&c.r>1)h.r=c.r;
+    }
+    c.p=0;c.pr=100;c.r=1;return c;
+  }
+  // A note becomes a tuplet: hit 1 keeps its repeat, the others are single.
+  function split(c,count,span){
+    if(c.tuplet){c.tuplet=group(count,span,c.tuplet);return c}
+    c.tuplet=group(count,span);
+    if(c.r>1){c.tuplet.hits.forEach((h,j)=>h.r=j?1:c.r);c.r=1}
+    return fold(c);
+  }
+  // Back to a plain note, which keeps what hit 1 had.
+  function join(c){
+    const h=c.tuplet.hits[0];
+    Object.assign(c,{vel:h.vel??c.vel,p:h.p,pr:h.pr,r:h.r??1});delete c.tuplet;return c;
   }
   function owner(notes,key,s){
     return notes.find(c=>c.n===key&&c.tuplet&&s>=c.s&&s<c.s+c.tuplet.span);
@@ -94,8 +126,9 @@
               if(Math.floor(span*(j*r+k)/(count*r))!==column)continue;
               const off=(j+k/r)/count;
               const at=dt*((origin>=0?base:start+c.time/100)+off*width);
+              const vel=(g?hitVel(c,member):c.vel)*(k?TAIL:1);
               if(at>=from&&at<to)hits.push({at,gate,key,d,i,l,noteLength:c.gate,
-                v:clamp(Math.round((h?.vel??c.vel)*l.level/100),1,127)});
+                v:clamp(Math.round(vel*l.level/100),1,127)});
             }
           }
         }
@@ -171,6 +204,7 @@
           for(const h of g.hits)check(h&&typeof h.on==='boolean'&&int(h.p,-24,24)&&
             (h.vel===null||int(h.vel,1,127))&&int(h.pr,0,100)&&(h.r===null||int(h.r,1,9)));
         }
+        fold(c);
         const id=c.s*128+c.n;
         check(!seen.has(id)); seen.add(id);
         for(const [k,[a,b]] of Object.entries(modes))check(int(c[k],a,b));
@@ -189,7 +223,7 @@
       if(!byTrack.has(h.i))byTrack.set(h.i,[]);
       byTrack.get(h.i).push(h);
     }
-    for(const [i,hits] of byTrack) {
+    for(const [i,hits] of [...byTrack].sort((a,b)=>a[0]-b[0])) {
       const list=[],last=new Map();
       for(const h of hits) {
         const start=Math.min(end-1,Math.round(h.at*ppq)),ch=h.l.ch-1;
@@ -206,5 +240,5 @@
     }
     return new Uint8Array(chunk('MThd',[0,1,...be(chunks.length,2),...be(ppq,2)]).concat(...chunks));
   }
-  root.Step={group,owner,clash,rates,voices,roots,modes,clamp,cell,lane,roll,project,tracks,index,cursor,events,validate,fromRiff,midi};
+  root.Step={place,hitVel,fold,split,join,group,owner,clash,rates,voices,roots,modes,clamp,cell,lane,roll,project,tracks,index,cursor,events,validate,fromRiff,midi};
 })(typeof window==='undefined'?module.exports:window);

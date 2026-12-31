@@ -1,10 +1,10 @@
 # mõdSëquencer preview
 
-These changes are for handelmusic-cpu/modriff-site at 58c66f77d37b8dc6f94a5bb67f656ff14b5886a3. This preview has no navigation entry on the public site.
+Step sequencer for drums and piano rolls, with tuplets, modMux to mõdSïnth and MIDI out. First version by ChatGPT, December 2026. The page is unlisted (noindex, no link from the site) until v1.0.
 
 ## Try it
 
-Run these commands at the root of the patched site.
+Run these commands at the root of this repository.
 
     node tests/modsequencer.cjs
     node tests/modmux.cjs
@@ -25,7 +25,7 @@ Open http://127.0.0.1:8123/modsequencer/ and http://127.0.0.1:8123/modsinth/ in 
 
 Choose Tuplet and click an existing note or empty step in Drums or a piano roll. Select 3:2 for three hits across two steps, 5:4 for five across four, or set Hits (2–9) and Steps (1–64) and click Apply. Repeat subdivides a single hit. Tuplet changes the span as well.
 
-Use the numbered buttons to select a hit and On to turn it into a rest. Change pitch, velocity, repeat and chance per hit. Group chance is evaluated first. The group must fit inside the pattern and cannot cross another group on its row. Remove tuplet restores ordinary notes under the group. Reverse reads the hits in reverse order, including rests.
+Or hold any note, as in mõdKït. A tuplet shows one numbered block a hit. In Draw a tap switches that hit on or off, as in mõdRïff; in Velocity, Pitch, Repeat and Chance a drag edits it alone. Offset and Length move the whole group. The later hits play at 75% of the first until they get a velocity of their own, and so do repeats: mõdRïff's rule (`TAIL` in engine.js). The group must fit inside the pattern and cannot cross another group on its row. Remove tuplet gives back a plain note with what hit 1 had, and any notes under the group. Reverse reads the hits in reverse order, including rests.
 
 At 120 BPM, choose a sixteenth-note lane and 5:4. Rest hit 2 and set hit 3 to +7. The group lasts 500 ms. Listen for attacks at 0, 200, 300 and 400 ms. The same event generator drives internal playback, modMux, MIDI out and file export.
 
@@ -35,9 +35,19 @@ Open file accepts the modStep1 and modSeek1 project formats and migrates it in m
 
 The suite/mod-mux.js transport uses BroadcastChannel across tabs on the same site and a private MessageChannel in the portable build. Each message carries a finite note lifetime, velocity, pitch, channel, sender and intended onset. There is no cloud service or loopback. Multiple armed tabs will each sound. The same module provides the external Web MIDI output adapter. Select one dedicated output and assign each lane its own channel. For MIDI input in modSinth, tap MIDI and select Omni or a channel. The direct modMux shortcut plays the focused synth independently of this filter. Browser buffers, suspended tabs and CPU overload can affect timing. Late events are skipped to avoid bursts. This is a browser preview. No native app packaging, audio routing, MIDI clock, Ableton Link or AUv3 integration is included.
 
+## How MIDI stays reliable
+
+- **Dates.** An AudioContext's clock moves in buffer-sized jumps. `ModMux.clock` keeps the smallest gap to performance time from the last two seconds and dates every note from that, at both ends of modMux.
+- **Stop.** Chrome has no `MIDIOutput.clear()`, so notes already queued (up to 150 ms) still go out. Each gets a note-off at its own time, and Play waits until they are past. The Stop notes button also sends All Notes Off and All Sound Off on every channel.
+- **Tempo changes.** A note never lands before a note-off already sent for the same key.
+- **Unplugging.** The chosen port comes back by itself. The port and the MIDI timing offset are remembered per computer (`modSequencer.midi`), not in the project.
+
+`node tests/modmux.cjs` covers all four.
+
 ## Before release
 
 - Confirm the public name and store availability.
-- Test timing and stop behavior under load with Mac IAC, external hardware and iOS foreground/background changes. Test simultaneous notes on the same channel and pitch using the actual receiving instrument.
-- Bring over the existing modRiff CoreMIDI input/output bridge when adding Apple targets. The web tab transport does not span separate native app containers.
-- Decide whether to map modMux channels to separate modSinth slots. Today modSinth plays its focused slot.
+- Try it with real gear: Mac IAC into Live, a hardware synth, two notes of one pitch on one channel, a phone going to the background.
+- Bring over mõdRïff's CoreMIDI bridge for the Apple apps: Safari and iOS web views have no Web MIDI, and modMux between tabs does not reach another app.
+- Decide whether modMux channels should reach separate mõdSïnth slots. Today it plays the focused one.
+- No MIDI clock, Ableton Link or AUv3 yet.

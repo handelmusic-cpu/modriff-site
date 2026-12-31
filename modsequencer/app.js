@@ -26,13 +26,14 @@ function remember(){
 }
 function buttons(){$('undo').disabled=!historyBack.length;$('redo').disabled=!historyNext.length}
 function save(){try{localStorage.setItem(storage,JSON.stringify(p))}catch{warning='Local save unavailable. Use Project → Save file.';say(warning)}}
-function load(next){
-  player.stop();p=next;tab=focus=0;chosen=gesture=null;save();paint();
+function load(next,keep){
+  if(keep)player.use(next);else player.stop();
+  p=next;tab=focus=0;chosen=gesture=null;save();paint();
 }
 function travel(from,to){
   if(!from.length)return;
   to.push(JSON.stringify(p));const prev=JSON.parse(from.pop());
-  const t=tab,f=focus;load(prev);if(t<=p.rolls.length){tab=t;focus=f;paint()}
+  const t=tab,f=focus;load(prev,true);if(t<=p.rolls.length){tab=t;focus=f;paint()}
 }
 $('undo').onclick=()=>travel(historyBack,historyNext);$('redo').onclick=()=>travel(historyNext,historyBack);
 const btn=(name,fn,title='',cls='')=>{
@@ -69,7 +70,7 @@ function tabs(){
   ['Drums',...p.rolls.map((_,i)=>'Piano roll '+(i+1))].forEach((t,i)=>el.append(btn(t,()=>setTab(i),'',i===tab?'active':'')));
   if(p.rolls.length<4){const plus=btn('+',null,'Add piano roll');plus.id='add';plus.onclick=()=>{remember();p.rolls.push(Step.roll());save();setTab(p.rolls.length)};el.append(plus)}
   if(window.openSinth){
-    const b=btn('modSinth ↗︎',window.openSinth);b.id='instrument';el.append(b);
+    const b=btn('mõdSïnth ↗︎',window.openSinth);b.id='instrument';el.append(b);
   }
 }
 function scrollRange(){
@@ -139,11 +140,13 @@ function grid(){
     pads[i]=[];
     for(let s=0;s<len;s++){
       const head=Step.owner(l.notes,n,s);
+      if(head&&s>head.s){pads[i].push(pads[i][head.s]);continue}
       const c=head||l.notes.find(c=>c.s===s&&c.n===n);
       const b=btn('',null,'','pad');pads[i].push(b);b.style.setProperty('--c',tint(tab?focus:i));
       if(s>=l.length){b.classList.add('rest');b.disabled=true;el.append(b);continue}
       b.classList.toggle('group',Math.floor(s/4)%2===0);
       b.classList.toggle('dark',!!tab&&dark);b.classList.toggle('off',!tab&&(!l.on||soloed&&!l.solo));
+      if(head)b.style.gridColumn='span '+head.tuplet.span;
       b.info={l,i,s,n,c};drawPad(b);
       b.onpointerdown=e=>press(e,b);b.onpointermove=e=>move(e,b);
       b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>lift(e,b);
@@ -153,8 +156,13 @@ function grid(){
   }
   $('board').replaceChildren(el);$('board').scrollLeft=x;$('board').scrollTop=y;scrollRange();
 }
-function format(c,full=false){
-  const k=mode==='draw'||mode==='tuplet'?'vel':mode,v=c[k];
+// What a drag or the slider edits: the note, or for these four the chosen hit of a tuplet.
+const kind=()=>mode==='draw'||mode==='tuplet'?'vel':mode;
+const perHit=(c,k)=>c.tuplet&&['vel','p','pr','r'].includes(k);
+const target=(c,k)=>perHit(c,k)?c.tuplet.hits[Math.min(hitIndex,c.tuplet.hits.length-1)]:c;
+const value=(c,k,j=Math.min(hitIndex,(c.tuplet?.hits.length||1)-1))=>!perHit(c,k)?c[k]:k==='vel'?Step.hitVel(c,j):c.tuplet.hits[j][k]??1;
+function format(c,full=false,j){
+  const k=kind(),v=value(c,k,j);
   if(k==='time'){
     const ms=Math.round(v/100*rates[lane().rate]*60000/p.bpm*10)/10;
     return signed(v)+'%'+(full?' · '+signed(ms)+' ms':'');
@@ -169,27 +177,26 @@ function drawPad(b){
   b.setAttribute('aria-label',name+(c?' · '+(mode==='draw'?'Velocity':edit[mode])+' '+format(c):' · empty'));
   b.replaceChildren();
   if(!c)return;
-  const k=mode==='draw'||mode==='tuplet'?'vel':mode,[a,z]=modes[k];
+  const k=kind(),[a,z]=modes[k];
   const bipolar=k==='p'||k==='time';
+  if(c.tuplet){
+    // One numbered block a hit, as in mõdRïff's drum grid.
+    const g=c.tuplet,row=box('hits'),tight=g.hits.length>g.span*2.4;
+    b.classList.add('groupNote');b.setAttribute('aria-label',name+' · '+g.hits.length+' hits over '+g.span+' steps');
+    g.hits.forEach((h,j)=>{
+      const el=box('hitBlock'+(h.on?'':' silent')+(chosen===c&&j===hitIndex?' picked':'')),v=value(c,k,j);
+      el.style.setProperty('--fill',(bipolar?100:k==='r'?100*v/z:100*(v-a)/(z-a))+'%');
+      const plain=mode==='draw'||mode==='tuplet';
+      if(!tight||!plain&&!j)el.append(plain?String(j+1):perHit(c,k)||!j?format(c,false,j):'');
+      if(plain&&!tight&&h.p)el.append(box('hitP',signed(h.p)));
+      row.append(el);
+    });
+    b.append(row);return;
+  }
   const frac=bipolar?c[k]/z:(k==='r'?c[k]/z:(c[k]-a)/(z-a));
   b.classList.toggle('bipolar',bipolar);
   b.style.setProperty('--fill',Math.abs(frac)*(bipolar?50:100)+'%');
   b.style.setProperty('--zero',bipolar?(frac<0?50+frac*50:50)+'%':'0%');
-  if(c.tuplet){
-    const g=c.tuplet,part=s-c.s;
-    b.classList.add('groupNote');b.classList.toggle('tail',part>0);
-    b.setAttribute('aria-label',name+' · '+g.hits.length+' hits over '+g.span+' steps');
-    const text=document.createElement('b');
-    if(mode==='tuplet'||mode==='draw')text.textContent=part?'':g.hits.length+':'+g.span;
-    else text.textContent=part?'':format(c);
-    b.append(text);
-    g.hits.forEach((h,j)=>{
-      const x=j*g.span/g.hits.length;
-      if(Math.floor(x)!==part)return;
-      const marker=box('strike'+(h.on?'':' silent'));marker.style.left=(3+92*(x-part))+'%';b.append(marker);
-    });
-    return;
-  }
   const v=document.createElement('b');v.textContent=(mode==='draw'||mode==='tuplet')?(c.r>1?'×'+c.r:c.pr<100?c.pr+'%':''):format(c);b.append(v);
   const stripes=document.createElement('em');for(let j=0;j<c.r;j++)stripes.append(document.createElement('i'));b.append(stripes);
 }
@@ -203,32 +210,46 @@ function press(e,b){
     remember();m.c=Step.cell(m.s,m.n);m.l.notes.push(m.c);
     if(!player.playing&&lane().out==='local')player.preview(tab?-1:m.i,m.n+lane().shift);
   }
-  if(chosen!==m.c)$('board').querySelector('.selected')?.classList.remove('selected');
-  chosen=m.c;
-  const k=mode==='draw'||mode==='tuplet'?'vel':mode;
-  gesture={b,add,k,start:chosen[k],y:e?.clientY,id:e?.pointerId,moved:false};
+  $('board').querySelectorAll('.selected').forEach(x=>x.classList.remove('selected'));
+  const was=chosen;chosen=m.c;
+  hitIndex=0;
+  if(e&&m.c.tuplet){
+    const r=b.getBoundingClientRect(),n=m.c.tuplet.hits.length;
+    hitIndex=clamp(Math.floor((e.clientX-r.left)/r.width*n),0,n-1);
+  }
+  editCell=chosen;
+  if(was?.tuplet&&was!==chosen)for(const row of pads)for(const x of row)if(x.info?.c===was)drawPad(x);
+  const k=kind(),o=target(chosen,k);
+  gesture={b,add,k,o,raw:o[k],start:value(chosen,k),y:e?.clientY,id:e?.pointerId,moved:false};
+  // Hold a hit to split it, as in mõdKït.
+  if(e&&!add&&mode!=='tuplet')gesture.timer=setTimeout(()=>{
+    if(gesture?.b!==b||gesture.moved)return;
+    gesture.held=true;mode='tuplet';tools();drawPad(b);inspect();
+  },450);
   drawPad(b);inspect();
 }
 function move(e,b){
-  const g=gesture;if(!g||g.b!==b||e.pointerId!==g.id)return;
-  if(mode==='tuplet')return;
+  const g=gesture;if(!g||g.b!==b||e.pointerId!==g.id||g.held||mode==='tuplet')return;
   const delta=g.y-e.clientY;if(!g.moved&&Math.abs(delta)<4)return;
-  if(!g.add&&!g.moved)remember();g.moved=true;
+  if(!g.add&&!g.moved)remember();g.moved=true;clearTimeout(g.timer);
   const [lo,hi]=modes[g.k],px={p:4,r:12,gate:.4,time:1.5,vel:1,pr:1}[g.k];
-  chosen[g.k]=clamp(g.start+Math.round(delta/px),lo,hi);
+  g.o[g.k]=clamp(g.start+Math.round(delta/px),lo,hi);
   drawPad(b);inspect();
 }
 function lift(e,b){
   const g=gesture;if(!g||g.b!==b||e?.pointerId!==g.id)return;
+  clearTimeout(g.timer);
   if(e&&e.type!=='pointerup'){
     if(g.add||g.moved){
       if(g.add)b.info.l.notes.splice(b.info.l.notes.indexOf(chosen),1);
-      else chosen[g.k]=g.start;
+      else g.o[g.k]=g.raw;
     }
-    chosen=null;
+    if(!g.held)chosen=null;
   }
-  else if(!g.add&&!g.moved&&mode==='draw'&&(!e||e.type==='pointerup')){
-    if(chosen.tuplet) {mode='tuplet';tools()}
+  else if(!g.add&&!g.moved&&!g.held&&mode==='draw'){
+    // A tap on a tuplet switches the hit under it, as in mõdRïff. From the keyboard it opens the tuplet.
+    if(chosen.tuplet&&!e){mode='tuplet';tools()}
+    else if(chosen.tuplet){remember();const h=chosen.tuplet.hits[hitIndex];h.on=!h.on}
     else {remember();const l=b.info.l;l.notes.splice(l.notes.indexOf(chosen),1);chosen=null;}
   }
   gesture=null;save();grid();detail();inspect();
@@ -251,14 +272,14 @@ function tupleEditor(c){
     if(c.s+width>track.length){msg.textContent='Only '+(track.length-c.s)+' steps remain. Start earlier or extend the pattern.';return}
     if(Step.clash(track.notes,c,width)){msg.textContent='This overlaps another tuplet on this row. Choose a shorter span.';return}
     if(g?.hits.length===n&&g.span===width)return;
-    remember();c.tuplet=Step.group(n,width,g);hitIndex=Math.min(hitIndex,n-1);save();grid();inspect();
+    remember();Step.split(c,n,width);hitIndex=Math.min(hitIndex,n-1);save();grid();inspect();
   }
   for(const [n,w] of choices){
     const b=btn(n+':'+w,()=>apply(n,w),n+' hits over '+w+' steps');
     b.setAttribute('aria-pressed',g?.span===w&&g.hits.length===n);picks.append(b);
   }
   custom.append(field('Hits',count),field('Steps',span),btn('Apply',()=>apply(+count.value,+span.value)));
-  if(g)custom.append(btn('Remove tuplet',()=>{remember();delete c.tuplet;hitIndex=0;save();grid();inspect()}));
+  if(g)custom.append(btn('Remove tuplet',()=>{remember();Step.join(c);hitIndex=0;save();grid();inspect()}));
   root.append(picks,custom,msg);
   if(!g){msg.textContent='Choose a ratio. 3:2 spaces three hits evenly across two steps.';return}
   const switches=box('members'),hit=g.hits[hitIndex],ctrl=box('hitCtrl');
@@ -274,7 +295,7 @@ function tupleEditor(c){
   g.hits.forEach((h,j)=>{
     const slot=box('member');
     const chooseHit=btn(String(j+1),()=>{
-      hitIndex=j;tupleEditor(c);
+      hitIndex=j;grid();tupleEditor(c);
       if(!player.playing&&h.on&&lane().out==='local')player.preview(tab?-1:focus,c.n+c.p+h.p+lane().shift);
     },'Edit hit '+(j+1),'memberNote');
     chooseHit.setAttribute('aria-pressed',j===hitIndex);
@@ -288,7 +309,7 @@ function tupleEditor(c){
   });
   ctrl.append(box('hitTitle','Hit '+(hitIndex+1)),
     field('Pitch ±',number(hit.p,-24,24,x=>set('p',x),'Hit pitch')),
-    field('Velocity',number(hit.vel??c.vel,1,127,x=>set('vel',x),'Hit velocity')),
+    field('Velocity',number(Step.hitVel(c,hitIndex),1,127,x=>set('vel',x),'Hit velocity')),
     field('Repeat',number(hit.r??c.r,1,9,x=>set('r',x),'Hit repeat')),
     field('Chance %',number(hit.pr,0,100,x=>set('pr',x),'Hit chance')),
     btn('Reset hit',()=>{remember();g.hits[hitIndex]=Step.group(2,1).hits[0];repaint()}));
@@ -297,7 +318,7 @@ function tupleEditor(c){
 
 function inspect(){
   const el=$('inspect');el.replaceChildren();el.style.setProperty('--c',tint(focus));
-  const k=mode==='draw'||mode==='tuplet'?'vel':mode;
+  const k=kind();
   $('tuple').style.setProperty('--c',tint(focus));
   tupleEditor(chosen);
   if(mode==='tuplet'){
@@ -306,17 +327,17 @@ function inspect(){
     return;
   }
   if(!chosen){
-    el.textContent=mode==='draw'?'Tap a step to add or remove it. Drag up or down for velocity.':'Drag a note up or down to edit '+edit[k].toLowerCase()+'. Tap for the slider.';
+    el.textContent=mode==='draw'?'Tap a step to add or remove it. Drag up or down for velocity. Hold a note to split it into a tuplet.':'Drag a note up or down to edit '+edit[k].toLowerCase()+'. Tap for the slider.';
     if(k==='time')el.textContent+=' Negative is early. Positive is late.';
     return;
   }
   const c=chosen,[a,z,def]=modes[k],title=document.createElement('strong'),out=document.createElement('output');
-  title.textContent=(tab?pitch(c.n):label(focus))+'  /  '+(c.s+1);
-  const range=number(c[k],a,z,()=>{},edit[k],'range');
+  title.textContent=(tab?pitch(c.n):label(focus))+'  /  '+(c.s+1)+(perHit(c,k)?' · hit '+(hitIndex+1):'');
+  const range=number(value(c,k),a,z,()=>{},edit[k],'range');
   let dirty=false;
-  range.oninput=()=>{if(!dirty)remember();dirty=true;c[k]=+range.value;out.textContent=format(c,true);grid();save()};
+  range.oninput=()=>{if(!dirty)remember();dirty=true;target(c,k)[k]=+range.value;out.textContent=format(c,true);grid();save()};
   range.onchange=()=>dirty=false;out.textContent=format(c,true);
-  el.append(title,edit[k],range,out,btn('Reset',()=>change(c,k,def)));
+  el.append(title,edit[k],range,out,btn('Reset',()=>{const o=target(c,k),v=o===c?def:k==='vel'||k==='r'?null:def;if(o[k]!==v){remember();o[k]=v;save();paint()}}));
 }
 function detail(){
   const el=$('detail');el.replaceChildren();meterCache=[];
@@ -327,7 +348,7 @@ function detail(){
       field('Swing %',swing(l,i)));
     else wrap.append(field('Note',number(l.key,0,127,set('key'),'MIDI note')));
     wrap.append(field('Transpose',number(l.shift,-24,24,set('shift'),'Transpose '+label(i))),
-      field('Output',select({local:tab?'Pluck':'Kit',sinth:'modSinth',midi:'MIDI'},l.out,set('out'),'Output '+label(i))),
+      field('Output',select({local:tab?'Pluck':'Kit',sinth:'mõdSïnth',midi:'MIDI'},l.out,set('out'),'Output '+label(i))),
       field('Ch',number(l.ch,1,16,set('ch'),'Channel '+label(i))),
       field('Level',number(l.level,0,100,set('level'),'Level '+label(i),'range')));
   }
@@ -354,13 +375,18 @@ $('bpm').onchange=e=>{change(p,'bpm',clamp(Math.round(+e.target.value),40,240));
 function linkStatus(){
   const out=Step.tracks(p).filter(t=>t.l.on).map(t=>t.l.out);
   const s=out.includes('sinth'),m=out.includes('midi');
-  $('links').textContent=[s||player.connected?'modMux '+(player.connected?'connected':'· enable in modSinth'):'',
+  $('links').textContent=[s||player.connected?'modMux '+(player.connected?'connected':'· enable in mõdSïnth'):'',
     m||player.midiPort?'MIDI '+(player.midiPort?.name||'· select a port in Routing'):''].filter(Boolean).join('   /   ');
 }
 function frame(){
   const run=player.playing,b=Math.max(0,player.beat());
   const cursor=lanes().map(l=>!run||!l.on?-1:Step.cursor(l,b,tab?roll().length:l.length));
-  const id=run+':'+Math.floor(b*4)+'/'+cursor.join();
+  // Which hit of each drum tuplet is sounding: hits start between steps.
+  const member=tab?[]:cursor.map((s,i)=>{
+    const c=s<0?null:pads[i]?.[s]?.info?.c,g=c?.tuplet;if(!g)return -1;
+    return Math.min(g.hits.length-1,Math.floor((s-c.s+Step.place(lanes()[i],b,lanes()[i].length).f)*g.hits.length/g.span));
+  });
+  const id=run+':'+Math.floor(b*4)+'/'+cursor.join()+'/'+member.join();
   if(lastBeat!==id){
     lastBeat=id;$('go').textContent=run?'■':'▶';$('go').classList.toggle('playing',run);
     $('go').setAttribute('aria-label',run?'Stop':'Play');
@@ -373,6 +399,8 @@ function frame(){
         meterCache[i].textContent=s<0?'·':s+1;
       });
     }else pads.forEach((row,i)=>{
+      row.lit?.classList.remove('lit');row.lit=member[i]<0?null:row[cursor[i]].querySelectorAll('.hitBlock')[member[i]];
+      row.lit?.classList.add('lit');
       if(past[i]===cursor[i])return;
       row[past[i]]?.classList.remove('now');row[cursor[i]]?.classList.add('now');
     });
@@ -390,7 +418,7 @@ function openProject(data){
   const own=['modStep1','modSeek1','modSequencer1'].includes(data?.format);
   const next=Step.validate(own?data:Step.fromRiff(data));
   remember();load(next);dialog.close();
-  say(own?'Project opened':'Imported up to six kit rows plus any bass and melody. Sounds and effects stay in modRiff.');
+  say(own?'Project opened':'Imported up to six kit rows plus any bass and melody. Sounds and effects stay in mõdRïff.');
 }
 $('project').onclick=()=>{
   show(`<h2>Project</h2><p>Edits save on this device. Save a file to move a project between devices.</p>
@@ -398,7 +426,7 @@ $('project').onclick=()=>{
   <button id="new">New</button><button id="exercise">Drum exercise</button></div>
   <h3>Export MIDI</h3><p>Each active lane and playhead gets its own track. Chance is rendered for this pass.</p>
   <div class="line"><select id="bars" aria-label="Export length"><option value="1">1 bar</option><option value="4" selected>4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option></select><button id="bounce">Export .mid</button></div>
-  <h3>Import from modRiff</h3><p>Read the last local groove from the same site or open a grid JSON file. Imports the first six main kit rows by position and any bass and melody grids, up to 64 steps. Reads drum tuplets and split notes. Custom kits, ornaments, swing and effects stay in modRiff.</p>
+  <h3>Import from mõdRïff</h3><p>Read the last local groove from the same site or open a grid JSON file. Imports the first six main kit rows by position and any bass and melody grids, up to 64 steps. Reads drum tuplets and split notes. Custom kits, ornaments, swing and effects stay in mõdRïff.</p>
   <button id="riff">Load local groove</button><p id="err" role="status"></p>`);
   $('save').onclick=()=>download(JSON.stringify(p),'modSequencer.json','application/json');
   $('open').onclick=()=>$('file').click();
@@ -407,7 +435,7 @@ $('project').onclick=()=>{
   $('riff').onclick=()=>{
     try{
       const data=JSON.parse(localStorage.getItem('modo-seq-autosave'));
-      if(!data)throw Error('No local groove. Use the same browser and site as modRiff, or open a file.');
+      if(!data)throw Error('No local groove. Use the same browser and site as mõdRïff, or open a file.');
       openProject(data);
     }catch(e){$('err').textContent=e.message}
   };
@@ -417,17 +445,27 @@ $('file').onchange=async e=>{
   try{if(file.size>8e6)throw Error('Project is too large');openProject(JSON.parse(await file.text()))}
   catch(err){if($('err'))$('err').textContent='Could not open project. '+err.message}
 };
+// The MIDI port and its timing belong to this computer, not to the project. A port allowed before comes back by itself.
+const portKey='modSequencer.midi';let port={id:'',shift:0};
+try{const x=JSON.parse(localStorage.getItem(portKey));if(x)port={id:String(x.id||''),shift:clamp(Math.round(+x.shift)||0,-100,100)}}catch{}
+const keepPort=()=>{try{localStorage.setItem(portKey,JSON.stringify(port))}catch{}};
+player.shift=port.shift;
+if(port.id)navigator.permissions?.query({name:'midi'}).then(async x=>{
+  if(x.state!=='granted'||player.midiPort)return;
+  await player.midi(()=>{});player.select(port.id);linkStatus();
+}).catch(()=>{});
 $('routes').onclick=()=>{
   show(`<h2>Routing</h2><p>Set Output on a drum lane or playhead. All patterns run together. Turn off the lanes you don't want.</p>
-    <h3>modMux · modSinth</h3><p id="muxStatus"></p>
+    <h3>modMux · mõdSïnth</h3><p id="muxStatus"></p>
     <div class="line" id="synth"></div>
     <h3>External MIDI</h3><p>Choose a port, then set the lane to MIDI and choose its channel. On Mac, enable the IAC Driver in Audio MIDI Setup and listen to that bus in Live. Use a dedicated bus.</p>
     <div class="line"><button id="connect">Connect MIDI</button><select id="ports" aria-label="MIDI output"><option value="">No port</option></select></div>
-    <p id="midiStatus"></p><div class="line"><button id="internal">All internal</button><button id="external">All MIDI</button><button id="panic">Stop notes</button></div>`);
+    <p id="midiStatus"></p><div class="line"><label>MIDI timing <input id="shift" type="number" min="-100" max="100" aria-label="MIDI timing in milliseconds"> ms</label></div>
+    <p>Below zero sends notes early, for an instrument that answers late.</p><div class="line"><button id="internal">All internal</button><button id="external">All MIDI</button><button id="panic">Stop notes</button></div>`);
   if(window.openSinth){
-    $('synth').append(btn('Open modSinth',()=>{dialog.close();window.openSinth()}));
+    $('synth').append(btn('Open mõdSïnth',()=>{dialog.close();window.openSinth()}));
   }else if(location.protocol!=='file:'){
-    const a=document.createElement('a');a.href='../modsinth/';a.target='_blank';a.rel='noopener';a.textContent='Open modSinth';$('synth').append(a);
+    const a=document.createElement('a');a.href='../modsinth/';a.target='_blank';a.rel='noopener';a.textContent='Open mõdSïnth';$('synth').append(a);
   }
   muxStatus();
   function ports(list,id){
@@ -436,16 +474,18 @@ $('routes').onclick=()=>{
     $('ports').value=id||'';$('midiStatus').textContent=list.length?'Select a port. Changing ports stops playback.':'No MIDI outputs found.';
     linkStatus();
   }
-  const connect=async()=>{try{await player.midi(ports)}catch(e){if($('midiStatus'))$('midiStatus').textContent=e.message}};
+  const connect=async()=>{try{await player.midi(ports);if(!player.midiPort&&port.id){player.select(port.id);await player.midi(ports)}}catch(e){if($('midiStatus'))$('midiStatus').textContent=e.message}};
   if(player.midiPort)connect();
   $('connect').onclick=connect;
-  $('ports').onchange=e=>{player.select(e.target.value);linkStatus()};
+  $('ports').onchange=e=>{port.id=e.target.value;player.select(port.id);keepPort();linkStatus()};
   function route(out){player.stop();remember();Step.tracks(p).forEach(({l})=>l.out=out);save();detail();dialog.close()}
-  $('internal').onclick=()=>route('local');$('external').onclick=()=>route('midi');$('panic').onclick=()=>player.stop();
+  $('internal').onclick=()=>route('local');$('external').onclick=()=>route('midi');$('panic').onclick=()=>player.stop(true);
+  $('shift').value=port.shift;
+  $('shift').onchange=e=>{port.shift=e.target.value=clamp(Math.round(+e.target.value)||0,-100,100);player.shift=port.shift;keepPort()};
 };
 function muxStatus(){
   if($('muxStatus'))$('muxStatus').textContent=!window.openSinth && location.protocol==='file:'?'Direct tab routing needs both apps served from the same site. This portable copy can use external MIDI.':
-    player.connected?'Connected. Notes play on the focused synth.':'Open modSinth and tap modMux to receive notes on the focused synth.';
+    player.connected?'Connected. Notes play on the focused synth.':'Open mõdSïnth and tap modMux to receive notes on the focused synth.';
 }
 document.addEventListener('keydown',e=>{
   if(dialog.open||gesture||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;

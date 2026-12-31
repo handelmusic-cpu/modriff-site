@@ -5,6 +5,7 @@ const quote=s=>JSON.stringify(s).replaceAll('<','\\u003c');
 function inline(dir){
   return read(dir+'/index.html')
     .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,f)=>'<style>'+read(dir+'/'+f)+'</style>')
+    .replace(/<script src="\/[^"]+"><\/script>\n?/g,'')   // the site's own scripts: web limits, visit counter
     .replace(/<script src="([^"]+)"><\/script>/g,(_,f)=>'<script>'+read(dir+'/'+f).replace(/<\/script/gi,'<\\/script')+'</script>');
 }
 const instrument=inline('modsinth')
@@ -16,7 +17,7 @@ const embed=`<style>
 #instrumentPanel button{margin:7px 12px;color:var(--lit)}
 #instrumentPanel span{color:var(--sub);font-size:12px}
 </style>
-<div id="instrumentPanel" hidden><button id="back">← mõdSëquencer</button><span>Tap modMux to receive notes</span><iframe title="modSinth" id="instrumentFrame"></iframe></div>
+<div id="instrumentPanel" hidden><button id="back">← mõdSëquencer</button><span>Tap modMux to receive notes</span><iframe title="mõdSïnth" id="instrumentFrame"></iframe></div>
 <script>
 const pair=new MessageChannel();
 window.modSequencerPort=pair.port1;window.synthPort=pair.port2;

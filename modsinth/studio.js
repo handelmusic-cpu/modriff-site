@@ -1199,7 +1199,7 @@
 
   // A separate, explicitly armed input. Use the same sample-clock scheduling
   // and unique note IDs as the internal sequencer, including overlapping notes.
-  var mux = null, muxButton = $('mux');
+  var mux = null, muxClock = null, muxTick = 0, muxButton = $('mux');
   var muxNotes = [];
   function stopMuxNotes(sender) {
     muxNotes = muxNotes.filter(function (n) {
@@ -1211,13 +1211,14 @@
   if (window.ModMux && (window.BroadcastChannel || window.modSequencerEmbedded) && !window.__modApp && (location.protocol !== 'file:' || window.modSequencerEmbedded)) {
     muxButton.hidden = false;
     muxButton.onclick = function () {
-      if (mux) { stopMuxNotes(); mux.close(); mux = null; }
+      if (mux) { stopMuxNotes(); mux.close(); mux = null; clearInterval(muxTick); }
       else {
         start();
         mux = ModMux.open({ target: 'sinth', stop: stopMuxNotes, play: function (m, delay) {
           var tr = cur();
           if (!tr.eng.ready || !audible(tr) || ctx.state !== 'running') return;
-          var at = ctx.currentTime + delay / 1000, end = at + m.ms / 1000, id = ++seq.nid;
+          if (!muxClock) muxClock = ModMux.clock(ctx);
+          var at = Math.max(ctx.currentTime, muxClock.toAudio(performance.now() + delay)), end = at + m.ms / 1000, id = ++seq.nid;
           awake(tr, end + 2);
           tr.eng.noteOnAt(m.key, m.velocity, at, id);
           tr.eng.noteOffAt(m.key, end, id);
@@ -1225,6 +1226,11 @@
           muxNotes.push({ sender: m.id, engine: tr.eng, key: m.key, end: end, id: id });
         } });
         if (!mux) status('modMux unavailable');
+        else muxTick = setInterval(function () {
+          if (!ctx || ctx.state !== 'running') return;
+          if (!muxClock) muxClock = ModMux.clock(ctx);
+          muxClock.sample();
+        }, 40);
       }
       muxButton.classList.toggle('on', !!mux);
       muxButton.setAttribute('aria-pressed', String(!!mux));
