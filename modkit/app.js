@@ -1,6 +1,8 @@
 // mõdKït's page: it holds the project, draws it and sends it to the player (engine.js). It never makes a sound
 // itself, and it never decides when a hit happened: what you play is timed by the player and read back (onHits).
 import { Roll } from './roll.js';
+import { Steps } from './steps.js';
+import { RATES, DIRS, MAX_STEPS, laneOf, stepsOf, isPlain, makeLane, dropLane, settle, flat, hasHits, placeIn, timeOf } from './lanes.js';
 import { Wave } from './wave.js';
 import { setupMidi } from './midi.js';
 import * as store from './store.js';
@@ -217,6 +219,15 @@ function onHit(h) {
   const late = repeating ? 0 : player.latency * pos.tempo / 60, beat = h.beat - late;
   if (recording && h.playing) {
     const clip = P.clips[h.clip], grid = prefs.snap ? roll.grid : 0;
+    const lane = laneOf(clip, h.pad);
+    if (lane) {
+      const to = placeIn(lane, h.lane - late, P.swing, prefs.snap);
+      before('rec' + recording);
+      const n = N.add(lane, { pad: h.pad, note, vel: h.vel, at: to.at, len: T16 });
+      if (to.ahead) player.event(EV.SKIP, h.pad + PADS, stepOf(timeOf(lane, to.k)));
+      held.set(id, { note: n, clock: h.clock });
+      return after('seq');
+    }
     const { at, pass } = N.placeHit(beat, clip, P.swing, grid);
     before('rec' + recording);
     const n = N.add(clip, { pad: h.pad, note, vel: h.vel, at, len: T16 });
@@ -225,7 +236,7 @@ function onHit(h) {
     held.set(id, { note: n, clock: h.clock });
     after('seq');
   } else {
-    const k = { pad: h.pad, note, vel: h.vel, clock: h.clock, beat, playing: h.playing, clip: h.clip, len: T16 };
+    const k = { pad: h.pad, note, vel: h.vel, clock: h.clock, beat, lane: h.lane - late, playing: h.playing, clip: h.clip, len: T16 };
     if (kept.length && kept[0].playing !== k.playing) kept = [];
     kept.push(k);
     if (kept.length > 2000) kept.shift();
@@ -241,15 +252,18 @@ function keep() {
     // The last time round, and nothing older: what was tried out before it is not wanted.
     const clip = P.clips[last.clip], span = clip.bars * 4, grid = prefs.snap ? roll.grid : 0;
     const list = kept.filter(k => k.clip === last.clip && k.clock > last.clock - span + 0.05);
-    for (const k of list) N.add(clip, { pad: k.pad, note: k.note, vel: k.vel, len: k.len, at: N.placeHit(k.beat, clip, P.swing, grid).at });
+    for (const k of list) {
+      const lane = laneOf(clip, k.pad), n = { pad: k.pad, note: k.note, vel: k.vel, len: k.len };
+      N.add(lane || clip, { ...n, at: lane ? placeIn(lane, k.lane, P.swing, prefs.snap).at : N.placeHit(k.beat, clip, P.swing, grid).at });
+    }
     say('Kept ' + list.length + (list.length === 1 ? ' hit.' : ' hits.'));
   } else {
     let from = kept.length - 1;
     while (from > 0 && (kept[from].clock - kept[from - 1].clock) * 60 / P.bpm < 3.5) from--;
     const secs = kept.slice(from).map(k => ({ ...k, time: k.clock * 60 / P.bpm, len: k.len / BEAT * 60 / P.bpm }));
-    const fresh = P.clips.every(c => !c.notes.length);
+    const fresh = !P.clips.some(hasHits);
     let to = P.clip;
-    if (P.clips[to].notes.length) { const free = P.clips.findIndex(c => !c.notes.length); if (free >= 0) to = free; }
+    if (hasHits(P.clips[to])) { const free = P.clips.findIndex(c => !hasHits(c)); if (free >= 0) to = free; }
     const made = N.clipFromHits(secs, { bpm: fresh ? 0 : P.bpm, prefer: P.bpm, grid: prefs.snap ? roll.grid : 0 });
     P.clips[to] = made.clip;
     P.clip = to;
@@ -271,7 +285,8 @@ function plays(k) {
 }
 function glow(i, note) {
   roll.flash(i, note);
-  roll.draw();
+  steps.flash(i);
+  stage().draw();
   const els = [];
   if (i >> 4 !== P.bank && $('kits').children[i >> 4]) els.push($('kits').children[i >> 4]);   // a kit that plays off the screen
   for (const el of $('grid').children) { const [p, n, v] = plays(Number(el.dataset.k)); if (p === i && n === note && (!v || el.classList.contains('down'))) els.push(el); }
@@ -353,9 +368,10 @@ function paintPads() {
 }
 
 // ---------- clips ----------
-function drawClip(cv, clip, { playTick = -1, big = false } = {}) {
+function drawClip(cv, clipped, { playTick = -1, big = false } = {}) {
   const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
   if (!w || !h) return;
+  const clip = flat(clipped, P.swing);
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d'), end = clipTicks(clip), pad = big ? 6 : 4, H = h - pad * 2;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -397,11 +413,11 @@ function chooseClip(i) {
 }
 function openClip() {
   $('clipTitle').textContent = 'Clip ' + (P.clip + 1);
-  const free = P.clips.findIndex((c, i) => i !== P.clip && !c.notes.length);
+  const free = P.clips.findIndex((c, i) => i !== P.clip && !hasHits(c));
   $('copyClip').textContent = free < 0 ? 'No empty clip to copy to' : 'Copy to clip ' + (free + 1);
-  $('copyClip').disabled = free < 0 || !P.clips[P.clip].notes.length;
+  $('copyClip').disabled = free < 0 || !hasHits(P.clips[P.clip]);
   $('copyClip').onclick = () => { before(); P.clips[free] = structuredClone(P.clips[P.clip]); $('clipDlg').close(); chooseClip(free); say('This is the copy, clip ' + (free + 1) + '.'); };
-  $('emptyClip').disabled = !P.clips[P.clip].notes.length;
+  $('emptyClip').disabled = !hasHits(P.clips[P.clip]);
   for (const b of $('barsSeg').children) {
     b.setAttribute('aria-pressed', Number(b.textContent) === P.clips[P.clip].bars);
     b.onclick = () => { editClip(c => N.setBars(c, Number(b.textContent))); roll.fit(); openClip(); };
@@ -411,7 +427,7 @@ function openClip() {
 function paintClips() {
   [...$('clips').children].forEach((b, i) => {
     b.setAttribute('aria-pressed', i === P.clip);
-    b.setAttribute('aria-label', 'Clip ' + (i + 1) + (P.clips[i].notes.length ? '' : ', empty'));
+    b.setAttribute('aria-label', 'Clip ' + (i + 1) + (hasHits(P.clips[i]) ? '' : ', empty'));
     b.classList.toggle('next', pos.playing && !P.songMode && i === P.clip && pos.clip !== i);
     drawClip(b.firstChild, P.clips[i]);
   });
@@ -432,6 +448,7 @@ function frame() {
   if (NATIVE) player?.poll();
   if (!$('view-pads').hidden) { const t = playTick(); drawClip($('mini'), P.clips[P.clip], { big: true, playTick: t ?? -1 }); }
   if (view === 'roll') roll.draw();
+  if (view === 'steps') steps.draw();
   if (pos.playing || pos.wanted || performance.now() < busyUntil) requestAnimationFrame(frame); else ticking = false;
 }
 
@@ -443,9 +460,77 @@ const roll = new Roll($('roll'), {
   setBars: (bars, tag) => { before(tag); P.clips[P.clip] = structuredClone(past[past.length - 1].clips[P.clip]); N.setBars(P.clips[P.clip], bars); after('seq'); },
   editing: () => panel.isOpen, openHit: n => { if (P.selected !== n.pad) select(n.pad); panel.open(n); },
   bankName: () => 'Kit ' + (P.bank + 1), nextBank: () => setBank((P.bank + 1) % P.kits.length),
+  ghosts: () => { const c = P.clips[P.clip]; return c.lanes && Object.keys(c.lanes).length ? flat(c, P.swing).notes.slice(c.notes.length) : []; },
+  laneOf: pad => laneOf(P.clips[P.clip], pad), toSteps: pad => { select(pad); say(P.pads[pad].name + ' runs on its own steps. Change it here.'); setView('steps'); }, settle,
   select, play: hit, stop: lift, preview, beat: playTick, changed: () => { paintRoll(); paintPads(); },
 });
-const panel = makeHitPanel($, { roll, edit: editClip, clip: () => P.clips[P.clip], preview, playing: () => pos.playing, say, done: () => paintRoll() });
+// ---------- steps ----------
+const steps = new Steps($('steps'), {
+  clip: () => P.clips[P.clip], pads: () => P.pads, colorOf, selected: () => P.selected, bank: () => P.bank,
+  edit: editClip, editing: () => panel.isOpen, openHit: n => panel.open(n),
+  bankName: () => 'Kit ' + (P.bank + 1), nextBank: () => setBank((P.bank + 1) % P.kits.length),
+  select, play: i => hit(i), stop: i => lift(i), preview, where: stepNow, changed: () => paintSteps(),
+});
+// Where a row is now: { step, at }, or null when it is not playing.
+function stepNow(lane) {
+  if (!lane) { const t = playTick(); return t === null ? null : { step: Math.floor(t / T16), at: t }; }
+  if (!pos.playing || pos.clip !== P.clip || !player) return null;
+  const b = pos.lane + ((performance.now() - pos.at) / 1000 - player.latency) * pos.tempo / 60;
+  if (b < 0) return null;
+  const w = placeIn(lane, b, P.swing);
+  return { step: w.step, at: w.back ? (w.step + 1) * T16 - w.into : w.at };
+}
+// A change to how the chosen pad's row runs. Put back to the clip's own length and speed, it is the clip's again.
+function editLane(fn, tag) {
+  editClip(c => {
+    const l = makeLane(c, P.selected);
+    fn(l);
+    if (isPlain(l) && l.bars === c.bars) dropLane(c, P.selected, P.swing);
+  }, tag && tag + P.selected);
+  steps.prune();
+}
+function paintSteps() {
+  steps.prune();
+  const clip = P.clips[P.clip], lane = laneOf(clip, P.selected), from = steps.first + 1;
+  $('stepPage').textContent = from + '–' + Math.min(steps.longest, from + steps.cols - 1) + ' of ' + steps.longest;
+  $('stepPrev').disabled = steps.page === 0;
+  $('stepNext').disabled = steps.page >= steps.pages - 1;
+  if (document.activeElement !== $('laneSteps')) $('laneSteps').value = stepsOf(lane || clip);
+  $('laneRate').value = lane ? lane.rate : '1/16';
+  $('laneDir').value = lane ? lane.dir : 0;
+  const swing = lane && lane.swing != null ? Math.round(lane.swing * 100) : '';
+  if (swing !== '' && ![...$('laneSwing').options].some(o => o.value === String(swing))) $('laneSwing').append(new Option(swing + '%', swing));
+  $('laneSwing').value = swing;
+  $('laneReset').disabled = !lane;
+  $('laneClear').disabled = !(lane || clip).notes.some(n => n.pad === P.selected);
+  panel.paint();
+  steps.draw();
+}
+function setupSteps() {
+  for (const r of Object.keys(RATES)) $('laneRate').append(new Option(r, r));
+  DIRS.forEach((d, i) => $('laneDir').append(new Option(d, i)));
+  $('laneSwing').append(new Option('Song', ''));
+  for (let s = 0; s <= 60; s += 10) $('laneSwing').append(new Option(s + '%', s));
+  const count = (n, tag) => editLane(l => { l.bars = clamp(Math.round(n), 1, MAX_STEPS) / 16; }, tag);
+  const now = () => stepsOf(laneOf(P.clips[P.clip], P.selected) || P.clips[P.clip]);
+  $('laneLess').onclick = () => count(now() - 1, 'steps');
+  $('laneMore').onclick = () => count(now() + 1, 'steps');
+  $('laneSteps').onchange = () => { const n = Number($('laneSteps').value); if (n >= 1) count(n); paintSteps(); };
+  $('laneRate').onchange = () => editLane(l => { l.rate = $('laneRate').value; });
+  $('laneDir').onchange = () => editLane(l => { l.dir = Number($('laneDir').value); });
+  $('laneSwing').onchange = () => editLane(l => { l.swing = $('laneSwing').value === '' ? null : Number($('laneSwing').value) / 100; });
+  $('laneReset').onclick = () => editClip(c => dropLane(c, P.selected, P.swing));
+  $('laneClear').onclick = () => editClip(c => { const b = laneOf(c, P.selected) || c; b.notes = b.notes.filter(n => n.pad !== P.selected); });
+  $('stepPrev').onclick = () => steps.turn(-1);
+  $('stepNext').onclick = () => steps.turn(1);
+  $('stepSplit').onclick = () => panel.open();
+}
+// The hit panel works on whichever of the two is on screen, and there on whatever holds the chosen pad's hits.
+const stage = () => (view === 'steps' ? steps : roll);
+const onStage = new Proxy({}, { get: (_, k) => { const s = stage(), v = s[k]; return typeof v === 'function' ? v.bind(s) : v; }, set: (_, k, v) => { stage()[k] = v; return true; } });
+const holding = c => (view === 'steps' && laneOf(c, P.selected)) || c;
+const paintStage = () => (view === 'steps' ? paintSteps() : paintRoll());
+const panel = makeHitPanel($, { roll: onStage, edit: (fn, tag) => editClip(c => fn(holding(c)), tag), clip: () => holding(P.clips[P.clip]), preview, playing: () => pos.playing, say, done: () => paintStage() });
 // The row of kits: a tap looks at one, a tap on the one in view changes it, + adds another to play along.
 const KIT_COLORS = ['#ffb03a', '#2ad4c8', '#bd7dff', '#5fdc6a', '#ff5a5f', '#4aa5ff'];
 function buildKitRow() {
@@ -781,7 +866,7 @@ function openKits(at = P.bank) {
 }
 const kitIn = bank => kitById(P.kits[bank]?.id);
 function showKits() {
-  const c = P.clips[P.clip], kit = kitIn(kitBank), mine = c.notes.filter(n => n.pad >> 4 === kitBank);
+  const c = flat(P.clips[P.clip], P.swing), kit = kitIn(kitBank), mine = c.notes.filter(n => n.pad >> 4 === kitBank);
   const own = kit && layBeat(c, kit, kitBank).notes.filter(n => n.pad >> 4 === kitBank);
   // A beat nobody has touched may be swapped with its kit; one that was edited is only replaced when asked.
   $('kitBeat').checked = !mine.length || JSON.stringify(mine) === JSON.stringify(own);
@@ -847,7 +932,7 @@ async function loadKit(k, bank) {
   putKit(P, k.id, bank, pads);
   if (P.bank !== bank) setBank(bank);
   if (k.beat && $('kitBeat').checked) {
-    const alone = P.clips[P.clip].notes.every(n => n.pad >> 4 === bank);
+    const alone = flat(P.clips[P.clip]).notes.every(n => n.pad >> 4 === bank);
     P.clips[P.clip] = layBeat(P.clips[P.clip], k, bank);
     // The first kit sets the tempo; one that joins a beat takes the tempo that is there.
     if (!bank || alone) { P.bpm = k.bpm; P.swing = k.swing; }
@@ -914,7 +999,7 @@ async function useGroove(g) {
   const kits = seats(P, g).filter(s => s.load && s.at >= 0).map(s => kitById(s.load));
   await Promise.allSettled(kits.flatMap(k => padsFor(k.id)).map(p => ensure(keyOf(p))));
   const places = seats(P, g);   // again: the kits may have changed while the sounds came in
-  const alone = P.clips[P.clip].notes.every(n => places.some(s => s.at === n.pad >> 4));
+  const alone = flat(P.clips[P.clip]).notes.every(n => places.some(s => s.at === n.pad >> 4));
   before();
   for (const { at, load } of places) if (load && at >= 0) { if (!shop.isOpen(kitById(load).pack)) trying(kitById(load).pack); putKit(P, load, at); }
   P.clips[P.clip] = layGroove(P.clips[P.clip], g, places.map(s => s.at));
@@ -1082,7 +1167,7 @@ function openChop() {
   }
   paintChop();
 }
-const freeClip = () => { const i = P.clips.findIndex(c => !c.notes.length); return i < 0 ? P.clip : i; };
+const freeClip = () => { const i = P.clips.findIndex(c => !hasHits(c)); return i < 0 ? P.clip : i; };
 function paintChop() {
   const { s, start, end } = chop;
   document.querySelectorAll('[data-chop]').forEach(b => b.setAttribute('aria-pressed', b.dataset.chop === chop.by));
@@ -1242,9 +1327,9 @@ function download(data, name, type) {
 const safeName = s => (s || '').replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'mõdKït';
 async function rendered(song) {
   const used = song ? P.song.map(i => P.clips[i]) : [P.clips[P.clip]];
-  const missing = new Set(used.flatMap(c => c.notes.map(n => P.pads[n.pad].pack)).filter(id => !shop.owns(id)));
+  const missing = new Set(used.flatMap(c => flat(c, P.swing).notes.map(n => P.pads[n.pad].pack)).filter(id => !shop.owns(id)));
   if (missing.size) { $('menuDlg').close(); offerPack([...missing][0], 'This uses sounds from ' + [...missing].map(id => packById(id).name).join(' and ') + '. Trying a pack does not cover saving a WAV.'); return null; }
-  if (used.every(c => !c.notes.length)) { say(song ? 'The song is empty.' : 'Clip ' + (P.clip + 1) + ' is empty.'); return null; }
+  if (!used.some(hasHits)) { say(song ? 'The song is empty.' : 'Clip ' + (P.clip + 1) + ' is empty.'); return null; }
   say('Making the file.');
   await Promise.allSettled(P.pads.map(p => ensure(keyOf(p))));
   await new Promise(r => setTimeout(r, 30));   // lets the message show before the work holds the page
@@ -1361,9 +1446,14 @@ function paintTransport() {
 const wide = matchMedia('(min-width:860px), (max-height:480px) and (orientation:landscape)');
 function setView(v) {
   if (wide.matches && v === 'pads') v = 'roll';   // there the pads are always out
+  if (v !== view) panel.close();
   view = v;
+  if (v === 'steps' || v === 'roll') {   // one clip menu and one hit panel, on whichever is shown
+    $('view-' + v).querySelector('.tools').prepend($('clipSel'));
+    $('view-' + v).insertBefore($('hitPanel'), $('view-' + v).querySelector('.acts'));
+  }
   document.querySelector('main').dataset.view = v;
-  for (const name of ['sound', 'roll', 'mix']) $('view-' + name).hidden = name !== v;
+  for (const name of ['steps', 'sound', 'roll', 'mix']) $('view-' + name).hidden = name !== v;
   $('view-pads').hidden = !wide.matches && v !== 'pads';
   document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
   kick();
@@ -1383,6 +1473,7 @@ function paint() {
     if (!$('view-pads').hidden && !pos.playing) drawClip($('mini'), P.clips[P.clip], { big: true });
     if (view === 'sound') paintSound();
     if (view === 'roll') paintRoll();
+    if (view === 'steps') paintSteps();
     if (view === 'mix') paintMix();
   });
 }
@@ -1399,6 +1490,7 @@ function setupKeys() {
       return;
     }
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); return; }
+    if (view === 'steps' && panel.isOpen && e.key === 'Escape') return panel.close();
     if (view === 'roll' && roll.sel.size) {
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return deleteNotes(); }
       if (e.key === 'Escape') { panel.close(); roll.sel.clear(); return paintRoll(); }
@@ -1439,10 +1531,10 @@ function setup() {
     before(); removeKit(P, kitBank); kitsMoved(); roll.sel.clear(); $('kitDlg').close(); after('pads', 'seq');
     say(title + ' is out. Undo brings it back.');
   };
-  $('emptyClip').onclick = () => { editClip(c => { c.notes = []; }); $('clipDlg').close(); };
+  $('emptyClip').onclick = () => { editClip(c => { c.notes = []; c.lanes = {}; }); $('clipDlg').close(); };
   document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
   document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } }); });
-  setupTransport(); setupRoll(); setupSound(); setupRecorder(); setupChop(); setupShop(); buildMix(); setupMenu(); setupKeys();
+  setupTransport(); setupRoll(); setupSteps(); setupSound(); setupRecorder(); setupChop(); setupShop(); buildMix(); setupMenu(); setupKeys();
   addEventListener('pointerdown', wake, true);
   wide.addEventListener('change', () => setView(view));
   addEventListener('resize', paint);
@@ -1474,6 +1566,6 @@ async function boot() {
     native('pendingDocument').then(d => { if (d?.data) openBytes(b64ToBytes(d.data).buffer, d.name); }, () => {});
   }
   // For the checks in modkit/test.
-  window.modkit = { get project() { return P; }, get mine() { return mine; }, get pos() { return pos; }, get ctx() { return ctx; }, get player() { return player; }, sounds, roll, panel, shop, setView, rendered, packed, openBytes };
+  window.modkit = { get project() { return P; }, get mine() { return mine; }, get pos() { return pos; }, get ctx() { return ctx; }, get player() { return player; }, sounds, roll, steps, panel, shop, setView, rendered, packed, openBytes };
 }
 boot();

@@ -57,6 +57,7 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></symbol>
   <symbol id="i-pads" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M3 4h4v4H3zM10 4h4v4h-4zM17 4h4v4h-4zM3 16h4v4H3zM10 16h4v4h-4zM17 16h4v4h-4z"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 5h3m3 0h3m3 0h3m-15 7h3m9 0h3M3 19h3m3 0h3m6 0h3"/></symbol>
   <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M5 3v5m0 5v8M12 3v10m0 5v3M19 3v3m0 5v10M3 10h4m3 6h4m3-8h4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -126,6 +127,20 @@
     <div id="strip" class="strip" role="group" aria-label="Pads"></div>
   </section>
 
+  <section id="view-steps" aria-label="Steps" hidden>
+    <div class="tools">
+      <span class="pager"><button id="stepPrev" aria-label="Earlier steps">‹</button><output id="stepPage"></output><button id="stepNext" aria-label="Later steps">›</button></span>
+    </div>
+    <canvas id="steps" tabindex="0" aria-label="Step grid. Tap a box to add a hit, tap it again to take it away."></canvas>
+    <div id="laneBox" role="group" aria-label="How the chosen row runs">
+      <div>Steps<span class="count"><button id="laneLess" aria-label="One step fewer">−</button><input id="laneSteps" type="number" min="1" max="256" inputmode="numeric" aria-label="Steps in this row"><button id="laneMore" aria-label="One step more">+</button></span></div>
+      <label>Speed<select id="laneRate"></select></label>
+      <label>Direction<select id="laneDir"></select></label>
+      <label>Swing<select id="laneSwing"></select></label>
+    </div>
+    <div class="acts"><button id="stepSplit" title="Ratchets, tuplets, flams, chance. Or hold a hit.">Tuplets</button><button id="laneReset" title="Back to the clip's own length and speed">Follow clip</button><button id="laneClear">Clear row</button></div>
+  </section>
+
   <section id="view-roll" aria-label="Roll" hidden>
     <div class="tools">
       <select id="clipSel" aria-label="Clip"></select>
@@ -170,7 +185,7 @@
   </section>
 
   <nav aria-label="View">
-    <button data-view="pads"><svg><use href="#i-pads"/></svg><span>Pads</span></button><button data-view="roll"><svg><use href="#i-grid"/></svg><span>Roll</span></button><button data-view="sound"><svg><use href="#i-wave"/></svg><span>Sound</span></button><button data-view="mix"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
+    <button data-view="pads"><svg><use href="#i-pads"/></svg><span>Pads</span></button><button data-view="steps"><svg><use href="#i-steps"/></svg><span>Steps</span></button><button data-view="roll"><svg><use href="#i-grid"/></svg><span>Roll</span></button><button data-view="sound"><svg><use href="#i-wave"/></svg><span>Sound</span></button><button data-view="mix"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
   </nav>
   <div id="status" role="status"></div>
 </main>
@@ -262,6 +277,7 @@
   <p><strong>Pads.</strong> Play them. Levels puts the chosen sound on every pad from soft to loud; Notes puts it on every pad at a different pitch. With Repeat on, a held pad keeps hitting at the rate you pick, and sliding down softens it.</p>
   <p><strong>Keep.</strong> Play first, decide after. Whatever you just played goes into the clip when you tap Keep, even if nothing was recording. Played with the beat stopped, it sets the tempo too.</p>
   <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next kit.</p>
+  <p><strong>Steps.</strong> A row of boxes for each pad. Tap to add a hit, drag up or down on it for how hard, drag along a row to paint. Each row can have its own number of steps, speed, direction and swing: five steps against sixteen keep moving against each other. Hold a hit for tuplets; tap one of its numbers to rest it. Follow clip puts a row back with the others.</p>
   <p><strong>Split.</strong> Hold a hit to open its panel. ×2 to ×4 are ratchets inside a sixteenth; 3:2 is three hits in the time of two sixteenths, and so on. Each hit is its own note, so any of them can be moved, tuned or taken out. Chance is how often a hit plays; Flam and Ruff add soft hits just before it.</p>
   <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
   <p><strong>Grooves.</strong> In the Project menu. Save groove keeps what this clip's kits play, under a name, for any other project. Tap one to put it in the clip you are on.</p>

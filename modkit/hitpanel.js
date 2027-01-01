@@ -62,14 +62,14 @@ export function makeHitPanel($, { roll, edit, clip, preview, playing, say, done 
     get isOpen() { return !el.hidden; },
     open(n) {
       if (n && !roll.sel.has(n)) roll.sel = new Set([n]);
-      if (el.hidden) { saved = { span: roll.span, x0: roll.x0 }; el.hidden = false; $('view-roll').classList.add('editing'); }
+      if (el.hidden) { saved = { span: roll.span, x0: roll.x0 }; el.hidden = false; el.parentElement.classList.add('editing'); }
       if (!roll.sel.size) say('Tap a hit to split or shape it.');
       done();
     },
     close() {
       if (el.hidden) return;
       el.hidden = true;
-      $('view-roll').classList.remove('editing');
+      el.parentElement.classList.remove('editing');
       Object.assign(roll, saved);
       roll.sel.clear();
       done();

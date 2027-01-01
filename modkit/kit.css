@@ -120,7 +120,7 @@ h2 {font-size:1.05rem; font-weight:700}
 .tools .seg {flex:1}
 #fitBtn {padding:0 6px; flex:none}
 .tools .seg button {padding:0 4px; font-size:.86rem}
-#roll {width:100%; flex:1; min-height:0; border-radius:10px}
+#roll,#steps {width:100%; flex:1; min-height:0; border-radius:10px}
 .acts button {min-height:38px; flex:1}
 #nudgeL,#nudgeR {flex:none; width:42px; font-size:1.3rem}
 .acts .info {display:none}
@@ -135,7 +135,12 @@ h2 {font-size:1.05rem; font-weight:700}
 #hitPanel .step button {font-size:1.2rem}
 .step output {display:block; color:var(--ink); font-weight:600; font-size:.88rem; font-variant-numeric:tabular-nums}
 .extras {grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); gap:4px}
-.editing .acts {display:none}
+.editing .acts,.editing #laneBox {display:none}
+.pager {display:flex; align-items:center; gap:6px; margin-left:auto} .pager button {min-width:42px; font-size:1.3rem} .pager output {min-width:92px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums}
+#laneBox {display:grid; grid-template-columns:1.45fr .95fr 1.25fr 1fr; gap:6px; font-size:.74rem; color:var(--dim)}
+#laneBox label,#laneBox > div {display:grid; gap:2px} #laneBox select,#laneBox input {width:100%; padding:0 3px; font-size:.84rem; color:var(--ink)}
+.count {display:grid; grid-template-columns:34px 1fr 34px; gap:3px} .count button {padding:0; font-size:1.2rem; color:var(--ink)} .count input {text-align:center; appearance:textfield; -moz-appearance:textfield}
+.count input::-webkit-inner-spin-button {display:none}
 
 .faders {flex:1; min-height:0; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:1fr 1fr; gap:6px}
 .fader {--c:#fff; --v:.5; position:relative; border-radius:9px; background:#17191f; border:1px solid #2a2d36; touch-action:none; cursor:ns-resize; overflow:hidden; user-select:none; -webkit-user-select:none}
@@ -171,14 +176,14 @@ h2 {font-size:1.05rem; font-weight:700}
 .tempo small {font-size:.66rem; color:var(--dim)}
 #bpm {background:none; border:0; width:3.6em; min-height:26px; padding:0; font-size:1.25rem; text-align:center; -moz-appearance:textfield; appearance:textfield; cursor:text}
 input::-webkit-inner-spin-button {appearance:none}
-nav {display:grid; grid-template-columns:repeat(4,1fr); gap:4px}
+nav {display:grid; grid-template-columns:repeat(5,1fr); gap:4px}
 nav button {background:none; border-color:transparent; color:var(--dim); flex-direction:column; gap:2px; min-height:46px; font-size:.74rem}
 nav button[aria-pressed=true] {background:#23262f; color:var(--accent)}
 #status {position:absolute; left:50%; bottom:calc(122px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#f5f6f8; color:#101115; font-weight:600; font-size:.9rem; padding:9px 14px; border-radius:10px; max-width:88%; pointer-events:none; opacity:0; transition:opacity .15s; z-index:5}
 #status.show {opacity:1}
 
 /* On the roll everything but the roll steps aside. */
-main[data-view=roll] header,main[data-view=roll] #clips,main[data-view=sound] #clips {display:none}
+main:is([data-view=roll],[data-view=steps]) header,main:is([data-view=roll],[data-view=steps],[data-view=sound]) #clips {display:none}
 
 dialog {background:var(--panel); color:var(--ink); border:1px solid var(--edge); border-radius:18px; padding:16px; width:min(440px,calc(100vw - 24px)); max-height:min(84dvh,720px); overflow:auto}
 dialog[open] {display:flex; flex-direction:column; gap:12px}
@@ -210,13 +215,13 @@ meter {width:100%; height:16px}
 @media (min-width:860px) {
   :root {--gap:10px}
   main {display:grid; grid-template-columns:minmax(320px,min(40vw,calc(100dvh - 262px),620px)) 1fr; grid-template-rows:auto auto 1fr auto; column-gap:16px; padding-inline:16px}
-  main[data-view=roll] header,header {display:flex; grid-column:1; grid-row:1}
+  main:is([data-view=roll],[data-view=steps]) header,header {display:flex; grid-column:1; grid-row:1}
   nav {grid-column:2; grid-row:1; justify-self:end; display:flex}
   nav button {flex-direction:row; padding:0 14px; min-height:40px; font-size:.92rem}
   nav [data-view=pads] {display:none}
-  main #clips,main[data-view=roll] #clips,main[data-view=sound] #clips {display:grid; grid-column:2; grid-row:2}
+  main #clips,main:is([data-view=roll],[data-view=steps],[data-view=sound]) #clips {display:grid; grid-column:2; grid-row:2}
   #view-pads {grid-column:1; grid-row:2/4}
-  #view-sound,#view-roll,#view-mix {grid-column:2; grid-row:3}
+  #view-sound,#view-roll,#view-steps,#view-mix {grid-column:2; grid-row:3}
   .transport {grid-column:1/3; grid-row:4}
   .tempo {margin:0 12px}
   #undo {margin-left:auto}
@@ -236,16 +241,16 @@ meter {width:100%; height:16px}
 /* A phone on its side: the roll or the pads, and one row of buttons. */
 @media (max-height:480px) and (orientation:landscape) {
   :root {--gap:5px}
-  main,main[data-view=roll] {display:grid; grid-template-columns:auto 1fr; grid-template-rows:1fr auto; column-gap:12px}
-  main header,main[data-view=roll] header,main #clips,main[data-view=roll] #clips,main[data-view=sound] #clips,#mini {display:none}
+  main,main:is([data-view=roll],[data-view=steps]) {display:grid; grid-template-columns:auto 1fr; grid-template-rows:1fr auto; column-gap:12px}
+  main header,main:is([data-view=roll],[data-view=steps]) header,main #clips,main:is([data-view=roll],[data-view=steps],[data-view=sound]) #clips,#mini {display:none}
   #view-pads {grid-column:1; grid-row:1; width:calc(100dvh - 152px); justify-content:flex-end}
   #grid {width:100%; max-height:none}
-  #view-sound,#view-roll,#view-mix {grid-column:2; grid-row:1}
-  .transport {grid-column:1/3; grid-row:2; padding-right:230px} .transport button {min-height:40px}
+  #view-sound,#view-roll,#view-steps,#view-mix {grid-column:2; grid-row:1}
+  .transport {grid-column:1/3; grid-row:2; padding-right:260px} .transport button {min-height:40px}
   nav {grid-column:2; grid-row:2; justify-self:end; display:flex} nav button {min-height:40px; flex-direction:row} nav button span {display:none}
   nav [data-view=pads] {display:none}
   #clipSel {display:block}
-  .acts {display:none}
+  .acts {display:none} #laneBox select,#laneBox button,#laneBox input {min-height:30px} #view-steps {gap:4px}
   #hitPanel {grid-template-columns:104px 112px 1fr; gap:4px} #hitPanel button {min-height:32px; font-size:.76rem} .extras {grid-column:auto; gap:3px} #splits {grid-template-columns:repeat(16,1fr); gap:3px} .step {grid-template-columns:30px 1fr 30px}
   #strip {display:none}
   #view-sound,#view-mix {gap:4px} #wave {min-height:36px} #view-sound button,#view-sound input {min-height:32px}

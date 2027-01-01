@@ -7,6 +7,7 @@ import { BANK_B, LIBRARY, byFile } from '../library.js';
 import { KITS, PACKS, kitById, packOf } from '../packs.js';
 import { newProject, upgrade, pack, unpack, kitBeat, kitPads, layBeat, putKit, removeKit, PADS } from '../project.js';
 import { grooveFrom, tidyGroove, seats, layGroove } from '../grooves.js';
+import * as L from '../lanes.js';
 import { packPads, packSeq, stepOf, PAD_FIELDS } from '../wire.js';
 
 test('swing maps ticks to beats and back', () => {
@@ -131,4 +132,51 @@ test('a groove goes from one project to another whole', () => {
   assert.equal(out.notes.filter(n => n.pad < 16).length, 2 * g.parts[0].notes.length);
   assert.equal(tidyGroove({ name: 'x', parts: [{ kit: 'gone', notes: [{}] }] }), null);
   assert.equal(seats({ ...q, kits: Array(6).fill({ id: 'extras' }) }, g)[0].at, -1);
+});
+const lane = (steps, over = {}, notes = []) => ({ bars: steps / 16, rate: '1/16', dir: 0, swing: null, notes: notes.map(n => ({ pad: 3, note: 0, vel: 1, len: 24, ...(typeof n === 'number' ? { at: n * 24 } : n) })), ...over });
+const ats = l => L.playLane(l).notes.map(n => N.tidyTick(n.at)).sort((a, b) => a - b);
+test('a lane plays its steps at its own speed, both ways, and there and back', () => {
+  assert.deepEqual(ats(lane(5, {}, [0, 3, 7])), [0, 72]);                        // step 8 is past the end
+  assert.deepEqual(ats(lane(4, { rate: '1/8' }, [1])), [48]);
+  assert.deepEqual(ats(lane(4, { dir: 1 }, [0, 1])), [48, 72]);
+  assert.deepEqual(ats(lane(4, { dir: 2 }, [0, 1])), [0, 24, 120]);              // 1 2 3 4 3 2
+  assert.deepEqual(ats(lane(4, { dir: 3 }, [0, 1])), [48, 72, 96]);              // 4 3 2 1 2 3
+  for (const dir of [0, 1, 2, 3]) for (const n of [1, 2, 5]) for (let k = 0; k < 12; k++) {
+    const l = lane(n, { dir }, [L.stepAt(lane(n, { dir }), k)]), p = L.playLane(l);
+    assert.ok(p.notes.some(x => Math.abs(x.at - (k * 24) % p.period) < 1e-6), dir + ' ' + n + ' ' + k);
+  }
+});
+test('a tuplet in a lane played backwards runs from its last hit, evenly', () => {
+  const l = lane(4, { dir: 1 });
+  N.split(l, N.add(l, { pad: 3, at: 0 }), 3, 4);
+  const p = L.playLane(l).notes.sort((a, b) => a.at - b.at);
+  assert.deepEqual(p.map(n => n.t[2]), [2, 1, 0]);
+  assert.deepEqual(p.map(n => Math.round(n.at)), [0, 32, 64]);
+});
+test('its own swing holds over an odd number of steps', () => {
+  const p = L.playLane(lane(3, { swing: 0.5 }, [0, 1, 2]));
+  assert.equal(p.period, 144); assert.equal(p.straight, true);
+  assert.deepEqual(p.notes.map(n => N.tidyTick(n.at)), [0, 36, 48, 84, 96, 132]);
+});
+test('a pad gets steps of its own and gives them back unchanged', () => {
+  const p = newProject('analog'), c = p.clips[0], before = JSON.stringify([...c.notes].sort((a, b) => a.pad - b.pad || a.at - b.at));
+  N.split(c, c.notes.find(n => n.pad === 0), 3, 4);
+  const was = c.notes.filter(n => n.pad === 0).length, l = L.makeLane(c, 0);
+  assert.equal(l.notes.length, was); assert.ok(!c.notes.some(n => n.pad === 0));
+  assert.equal(L.flat(c).notes.filter(n => n.pad === 0 && n.t).length, 3);
+  const q = upgrade(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(q.clips[0].lanes[0], l);
+  l.bars = 5 / 16;
+  const d = new Float64Array(packSeq(q)); assert.ok(d.every(Number.isFinite));
+  removeKit(q, 0); assert.deepEqual(q.clips[0].lanes, {});
+  l.bars = c.bars; L.dropLane(c, 0, 0);
+  assert.equal(c.notes.filter(n => n.pad === 0).length, was); assert.ok(before);
+});
+test('a played hit finds its step in any lane', () => {
+  for (const dir of [0, 1, 2, 3]) for (const swing of [null, 0, 0.4]) for (const rate of ['1/16', '1/8T', '1/4']) for (let k = 0; k < 14; k++) {
+    const l = lane(5, { dir, swing, rate }, [L.stepAt(lane(5, { dir }), k)]), p = L.playLane(l), t = L.timeOf(l, k);
+    assert.ok(p.notes.some(n => Math.abs(n.at - t) < 1e-6));
+    const beat = p.straight ? Math.floor(k * 24 * L.RATES[rate] / 24 / p.period) * p.period / 96 + t / 96 : N.tickToBeat(k * L.RATES[rate], 0.3);
+    if (!p.straight || t > 0) assert.equal(L.placeIn(l, beat, 0.3, true).k, k, [dir, swing, rate, k].join(' '));
+  }
 });

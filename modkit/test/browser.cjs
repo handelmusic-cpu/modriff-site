@@ -210,11 +210,43 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   // A project file holds everything, the recording too.
   check(await get(async () => { const buf = await modkit.packed(), flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x)), was = flat(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return flat(modkit.project) === was; }), 'a saved project opens the same');
 
+  // Steps: on a page of its own, with a row that runs by itself.
+  {
+    const s = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await s.evaluate(() => modkit.setView('steps')); await s.waitForTimeout(200);
+    const at = (row, col) => s.evaluate(([r, c]) => { const g = modkit.steps, b = g.cv.getBoundingClientRect(); return [b.x + g.left + (c + 0.5) * g.colW, b.y + g.h - (r + 0.5) * g.rowH]; }, [row, col]);
+    const on = pad => s.evaluate(i => { const c = modkit.project.clips[0]; return (c.lanes?.[i] || c).notes.filter(n => n.pad === i).map(n => n.at).sort((a, b) => a - b); }, pad);
+    await s.touchscreen.tap(...await at(13, 2)); await s.waitForTimeout(60);
+    check((await on(13)).includes(48), 'a tap in Steps adds a hit');
+    await s.touchscreen.tap(...await at(13, 2)); await s.waitForTimeout(60);
+    check(!(await on(13)).includes(48), 'and a second tap takes it away');
+    await s.mouse.move(...await at(13, 0)); await s.mouse.down(); await s.mouse.move(...await at(13, 1), { steps: 4 }); await s.mouse.move(...await at(13, 4), { steps: 8 }); await s.mouse.up(); await s.waitForTimeout(60);
+    check(String(await on(13)) === '0,24,48,72,96', 'a drag paints five');
+    await s.fill('#laneSteps', '5'); await s.press('#laneSteps', 'Enter'); await s.selectOption('#laneRate', '1/32'); await s.waitForTimeout(100);
+    const was = await s.evaluate(() => { const l = modkit.project.clips[0].lanes[13]; for (const c of modkit.project.clips) { c.notes = []; } return [l.bars * 16, l.rate]; });
+    check(String(was) === '5,1/32', 'the row has five steps at its own speed');
+    await s.selectOption('#laneSwing', '0'); const n0 = await s.evaluate(() => modkit.pos.notes); await s.tap('#play'); await s.waitForTimeout(1600); await s.tap('#play');
+    const heard = await s.evaluate(() => modkit.pos.notes) - n0; check(heard > 10, 'and the player plays it (' + heard + ' hits in 1.6 s)');
+    await s.mouse.move(...await at(13, 0)); await s.mouse.down(); await s.waitForTimeout(450); await s.mouse.up(); await s.tap('#splits button:text-is("5:4")'); await s.waitForTimeout(80);
+    check((await on(13)).length === 6, 'a held box splits into a tuplet'); await fits(s, 'Steps, tuplet panel'); await shot(s, 'phone-steps-tuplet'); await s.tap('#hitDone');
+    await fits(s, 'Steps'); await shot(s, 'phone-steps');
+    await s.evaluate(() => modkit.setView('roll')); await s.waitForTimeout(150); await shot(s, 'phone-steps-roll'); await s.evaluate(() => modkit.setView('steps')); await s.waitForTimeout(150);
+    await s.waitForTimeout(700); await s.reload(); await s.waitForFunction(() => window.modkit); await s.waitForTimeout(300);
+    check((await on(13)).length === 6, 'the row is there after a reload');
+    // Recording into a row with its own steps: the hit lands on one of them, and is not doubled.
+    await s.evaluate(() => { const l = modkit.project.clips[0].lanes[13]; l.notes = []; l.rate = '1/4'; modkit.project.selected = 12; }); await s.tap('#recSeq'); await s.waitForTimeout(1500);
+    await s.evaluate(() => modkit.player.event(1, 13, modkit.project.pads[13].root, 0.9)); await s.waitForTimeout(300); await s.tap('#play');
+    const rec = await on(13); check(rec.length === 1 && rec[0] % 24 === 0 && rec[0] < 120, 'a recorded hit lands on one of its steps (' + rec + ')');
+    await s.evaluate(() => { modkit.project.selected = 13; modkit.setView('steps'); }); await s.waitForTimeout(150); await s.tap('#laneReset'); await s.waitForTimeout(80);
+    check(await s.evaluate(() => !modkit.project.clips[0].lanes[13] && modkit.project.clips[0].notes.some(n => n.pad === 13)), 'Follow clip makes its hits the clip\'s');
+    await s.tap('#undo'); await s.waitForTimeout(80); check(await s.evaluate(() => !!modkit.project.clips[0].lanes[13]), 'and Undo brings the row back');
+    await s.context().close();
+  }
   const small = await open({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
-  for (const v of ['pads', 'roll', 'sound', 'mix']) { await small.evaluate(x => modkit.setView(x), v); await small.waitForTimeout(120); await fits(small, 'Small phone, ' + v); await shot(small, 'small-' + v); }
+  for (const v of ['pads', 'steps', 'roll', 'sound', 'mix']) { await small.evaluate(x => modkit.setView(x), v); await small.waitForTimeout(120); await fits(small, 'Small phone, ' + v); await shot(small, 'small-' + v); }
   await small.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await small.waitForTimeout(120); await fits(small, 'Small phone, hit panel'); await shot(small, 'small-split');
   const side = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-  for (const v of ['roll', 'sound', 'mix']) { await side.evaluate(x => modkit.setView(x), v); await side.waitForTimeout(120); await fits(side, 'Phone on its side, ' + v); await shot(side, 'side-' + v); }
+  for (const v of ['steps', 'roll', 'sound', 'mix']) { await side.evaluate(x => modkit.setView(x), v); await side.waitForTimeout(120); await fits(side, 'Phone on its side, ' + v); await shot(side, 'side-' + v); }
   await side.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await side.waitForTimeout(120); await fits(side, 'Phone on its side, hit panel'); await shot(side, 'side-split');
 
   // ---- a desktop ----
@@ -226,7 +258,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await big.keyboard.press('Space');
   await big.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[2]); });
   await big.click('#splits button:text-is("6:4")'); await big.waitForTimeout(150); await fits(big, 'Desktop, hit panel'); await shot(big, 'desktop-split'); await big.click('#hitDone');
-  for (const v of ['sound', 'mix']) { await big.evaluate(x => modkit.setView(x), v); await big.waitForTimeout(120); await fits(big, 'Desktop, ' + v); await shot(big, 'desktop-' + v); }
+  for (const v of ['steps', 'sound', 'mix']) { await big.evaluate(x => modkit.setView(x), v); await big.waitForTimeout(120); await fits(big, 'Desktop, ' + v); await shot(big, 'desktop-' + v); }
 
   check(!errors.length, 'no errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));
   await browser.close();

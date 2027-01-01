@@ -1,6 +1,7 @@
 // Grooves: a clip kept under a name, to put in any clip of any project. It keeps what the drum kits and percussion
 // kits play and which kits they were, not levels or sounds. Pure but for `shelf`, where a person's own are kept.
 import { BAR, clipTicks } from './notes.js';
+import { flat, movedLanes } from './lanes.js';
 import { kitById } from './packs.js';
 import { tidyNotes, MAX_KITS } from './project.js';
 
@@ -10,7 +11,7 @@ export const STYLES = ['Rock & Pop', 'Funk & Hip Hop', 'Electronic', 'Latin & Wo
 // What the clip plays as a groove, or null when no kit from the list has a hit in it. Pads you filled yourself and the
 // Keys & extras kit are left out: their sixteen pads mean nothing in another project.
 export function grooveFrom(p, name, style) {
-  const clip = p.clips[p.clip], parts = [];
+  const clip = flat(p.clips[p.clip], p.swing), parts = [];
   p.kits.forEach((k, at) => {
     const notes = clip.notes.filter(n => n.pad >> 4 === at).map(n => ({ ...n, pad: n.pad & 15 }));
     if (kitById(k.id) && notes.length) parts.push({ kit: k.id, notes: notes.sort((a, b) => a.at - b.at || a.pad - b.pad) });
@@ -49,12 +50,13 @@ export function seats(p, g) {
 // times as the clip is long.
 export function layGroove(clip, g, places) {
   const rest = clip.notes.filter(n => !places.includes(n.pad >> 4)), loop = g.bars * BAR;
-  const bars = rest.length ? Math.max(clip.bars, g.bars) : g.bars, end = clipTicks({ bars }), notes = [...rest];
+  const lanes = movedLanes(clip, pad => (places.includes(pad >> 4) ? -1 : pad));
+  const bars = rest.length || Object.keys(lanes).length ? Math.max(clip.bars, g.bars) : g.bars, end = clipTicks({ bars }), notes = [...rest];
   g.parts.forEach((q, i) => {
     if (places[i] < 0) return;
     for (let from = 0; from < end; from += loop) for (const n of q.notes) if (from + n.at < end) notes.push({ ...n, pad: places[i] * 16 + n.pad, at: from + n.at });
   });
-  return { bars, notes };
+  return { bars, notes, lanes };
 }
 
 // Your own, on this device.

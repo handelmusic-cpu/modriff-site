@@ -203,7 +203,7 @@ export class Roll {
     if (p.kind === 'pinch') { for (const q of this.pointers.values()) q.kind = 'done'; }
     if (p.kind === 'corner') this.api.nextBank();
     if (p.kind === 'note') {
-      if (p.moved) { this.api.edit(c => dedupe(c), p.tag); this.prune(); }
+      if (p.moved) { this.api.edit(c => { dedupe(c); this.api.settle(c); }, p.tag); this.prune(); }
       else if (this.tool === 'select') { this.sel.has(p.n) ? this.sel.delete(p.n) : this.sel.add(p.n); }
       else if (this.api.editing()) { this.sel = new Set([p.n]); this.api.preview(p.n.pad, p.n.note, p.n.vel); }
       else this.api.edit(c => { remove(c, [p.n]); this.sel.delete(p.n); });
@@ -237,6 +237,7 @@ export class Roll {
 
   addAt(x, y) {
     const t = this.target(this.rowAt(y));
+    if (this.api.laneOf(t.pad)) return this.api.toSteps(t.pad);   // such a row is drawn here and changed in Steps
     const at = clamp(Math.floor(this.tick(x) / this.grid) * this.grid, 0, this.end - 1);
     let made;
     this.api.edit(c => { made = add(c, { ...t, at, vel: 0.9, len: Math.max(this.grid, 6) }); });
@@ -244,6 +245,7 @@ export class Roll {
     this.api.preview(t.pad, t.note, 0.9);
   }
   drawTo(p) {
+    if (this.api.laneOf(p.t.pad)) return;
     const at = clamp(Math.floor(this.tick(p.x1) / this.grid) * this.grid, 0, this.end - 1);
     if (at === p.last) return;
     const from = p.last < 0 ? at : p.last;
@@ -392,6 +394,14 @@ export class Roll {
     g.save();
     g.beginPath(); g.rect(left, RULER, w - left, h - RULER); g.clip();
     const beat = this.api.beat(), playT = beat == null ? -1 : beat;
+    // Rows that run on their own steps, as they come round: outlines, since they are not changed here.
+    for (const n of this.api.ghosts()) {
+      const r = this.rowOf(n);
+      if (r < 0 || r >= this.nRows) continue;
+      const on = playT >= n.at && playT < n.at + T16;
+      g.beginPath(); g.roundRect(this.x(n.at) + 1, this.y(r) + 2, Math.max(4, Math.min(n.len, T16) * this.perTick - 3), rowH - 5, 4);
+      g.strokeStyle = g.fillStyle = on ? '#fff' : this.api.colorOf(n.pad); g.lineWidth = 1.5; g.globalAlpha = 0.3; g.fill(); g.globalAlpha = 0.85; g.stroke(); g.globalAlpha = 1;
+    }
     for (const n of clip.notes) {
       const r = this.rowOf(n);
       if (r < 0 || r >= this.nRows) continue;

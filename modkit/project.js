@@ -2,6 +2,7 @@
 import { ROLES, BANK_B, byFile } from './library.js';
 import { KITS, kitById, packById, packOf } from './packs.js';
 import { emptyClip, tidyTick, SPLITS, T16, BAR, MAX_BARS } from './notes.js';
+import { RATES, MAX_STEPS, movedLanes } from './lanes.js';
 
 // Up to six kits play at once, the way mõdSïnth plays six synths: each has sixteen pads, its own hits in every clip,
 // and its own level, pan, Mute and Solo. Pads are numbered straight through: kit 2 starts at pad 16.
@@ -52,6 +53,7 @@ export function removeKit(p, at) {
   for (const c of p.clips) {
     c.notes = c.notes.filter(n => n.pad >> 4 !== at);
     for (const n of c.notes) if (n.pad >> 4 > at) n.pad -= 16;
+    c.lanes = movedLanes(c, pad => (pad >> 4 === at ? -1 : pad >> 4 > at ? pad - 16 : pad));
   }
 }
 export const kitHeard = (kits, at) => !kits[at].mute && (kits[at].solo || !kits.some(k => k.solo));
@@ -69,9 +71,10 @@ export function kitBeat(kit, bank = 0) {
 // Puts a kit's beat in a clip in place of that bank's own notes, as many times round as the clip is long.
 export function layBeat(clip, kit, bank) {
   const beat = kitBeat(kit, bank), rest = clip.notes.filter(n => n.pad >> 4 !== bank), loop = beat.bars * BAR;
-  const bars = rest.length ? Math.max(clip.bars, beat.bars) : beat.bars, notes = [];
+  const others = Object.keys(clip.lanes || {}).some(pad => pad >> 4 !== bank);
+  const bars = rest.length || others ? Math.max(clip.bars, beat.bars) : beat.bars, notes = [];
   for (let from = 0; from < bars * BAR; from += loop) for (const n of beat.notes) if (from + n.at < bars * BAR) notes.push({ ...n, at: from + n.at });
-  return { bars, notes: [...rest, ...notes] };
+  return { bars, notes: [...rest, ...notes], lanes: movedLanes(clip, pad => (pad >> 4 === bank ? -1 : pad)) };
 }
 
 export function newProject(kitId = 'analog', { beat = true } = {}) {
@@ -98,6 +101,18 @@ function extras(n) {
 }
 export const tidyNotes = (notes, bars, pads) => notes.filter(n => n && n.pad >= 0 && n.pad < pads && n.at >= 0 && n.at < bars * BAR)
   .map(n => ({ pad: n.pad | 0, at: tidyTick(n.at), note: num(n.note, -48, 48, 0), vel: num(n.vel, 0.02, 1, 0.9), len: tidyTick(num(n.len, 1, MAX_BARS * BAR, T16)), ...extras(n) }));
+function tidyLanes(lanes, pads) {
+  const out = {};
+  for (const [key, l] of Object.entries(lanes && typeof lanes === 'object' ? lanes : {})) {
+    const pad = Number(key);
+    if (!Number.isInteger(pad) || pad < 0 || pad >= pads || !Array.isArray(l?.notes)) continue;
+    out[pad] = {
+      bars: Math.round(num(l.bars * 16, 1, MAX_STEPS, 16)) / 16, rate: RATES[l.rate] ? l.rate : '1/16', dir: num(l.dir, 0, 3, 0) | 0, swing: l.swing == null ? null : num(l.swing, 0, 0.6, 0),
+      notes: tidyNotes(l.notes.map(n => ({ ...n, pad })), MAX_STEPS / 16, pads),
+    };
+  }
+  return out;
+}
 // A stored or opened project, made safe to play: missing fields filled in, everything else held in range.
 export function upgrade(p) {
   const base = newProject();
@@ -125,7 +140,7 @@ export function upgrade(p) {
     const c = p.clips?.[i];
     if (!c || !Array.isArray(c.notes)) return emptyClip(1);
     const bars = Math.round(num(c.bars, 1, MAX_BARS, 1));
-    return { bars, notes: tidyNotes(c.notes, bars, kits.length * 16) };
+    return { bars, notes: tidyNotes(c.notes, bars, kits.length * 16), lanes: tidyLanes(c.lanes, kits.length * 16) };
   });
   const song = (Array.isArray(p.song) ? p.song : []).filter(i => Number.isInteger(i) && i >= 0 && i < CLIPS).slice(0, 64);
   const m = p.mix || {};

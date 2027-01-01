@@ -1,10 +1,11 @@
 // The page's state as arrays of doubles, the way the player reads them. The other half is
 // native/modsynth/kitapi.h in the modriff repo: a field's place here is its place there, so change both together.
 import { T16, BEAT, clipTicks } from './notes.js';
+import { playLane } from './lanes.js';
 
 export const OP = { PADS: 1, MIX: 2, SEQ: 3, EVENT: 4 };
 export const EV = { ON: 1, OFF: 2, ALL_OFF: 3, PLAY: 4, STOP: 5, SKIP: 6, REPEAT: 7 };
-export const PAD_FIELDS = 24, POS_FIELDS = 14, HIT_FIELDS = 8, POSITION_SIZE = POS_FIELDS + HIT_FIELDS * 64;
+export const PAD_FIELDS = 24, POS_FIELDS = 15, HIT_FIELDS = 9, POSITION_SIZE = POS_FIELDS + HIT_FIELDS * 64;
 export const DELAY_BEATS = { '1/16': 0.25, '1/8': 0.5, '1/8.': 0.75, '1/4': 1, '1/4.': 1.5 };
 const B = v => (v ? 1 : 0);
 
@@ -40,16 +41,28 @@ const GRACE = [[], [[30, 0.45]], [[60, 0.35], [40, 0.5], [20, 0.65]]];
 
 export function packSeq({ clips, song, songMode, clip, bpm, swing, click }) {
   const out = [T16 * FINE, 1, B(songMode), clip, bpm, swing, B(click), song.length, ...song];
-  for (const c of clips) {
-    const list = [], end = clipTicks(c) * FINE, ms = bpm / 60000 * BEAT * FINE;
-    c.notes.forEach((n, dice) => {
-      const at = stepOf(n.at), put = (step, vel, len) => list.push([n.pad, step, n.note, vel, Math.max(1, len), n.chance ?? 1, dice]);
+  const ms = bpm / 60000 * BEAT * FINE;
+  const hits = (notes, end, pad, first) => {
+    const list = [];
+    notes.forEach((n, i) => {
+      const at = Math.min(end - 1, stepOf(n.at)), put = (step, vel, len) => list.push(pad ?? n.pad, step, n.note, vel, Math.max(1, len), n.chance ?? 1, first + i);
       // Grace hits share the main hit's dice, so chance plays all of them or none.
-      for (const [before, soft] of GRACE[n.orn || 0]) put((at - Math.round(before * ms) + end) % end, n.vel * soft, Math.round(20 * ms));
+      for (const [before, soft] of GRACE[n.orn || 0]) put((((at - Math.round(before * ms)) % end) + end) % end, n.vel * soft, Math.round(20 * ms));
       put(at, n.vel, Math.round(n.len * FINE));
     });
-    out.push(c.bars, list.length);
-    for (const n of list) out.push(...n);
+    return list;
+  };
+  const add = list => { out.push(list.length / 7); for (const x of list) out.push(x); };
+  for (const c of clips) {
+    out.push(c.bars);
+    add(hits(c.notes, clipTicks(c) * FINE, null, 0));
+    const lanes = Object.entries(c.lanes || {});
+    out.push(lanes.length);
+    for (const [pad, l] of lanes) {
+      const { period, straight, notes } = playLane(l), end = Math.max(1, stepOf(period));
+      out.push(end, B(straight));
+      add(hits(notes, end, Number(pad), 1e6 + pad * 10000));
+    }
   }
   return Float64Array.from(out);
 }
@@ -58,7 +71,7 @@ export const packEvent = (kind, a = 0, b = 0, c = 0, d = 0) => Float64Array.of(k
 export function unpackPosition(d) {
   const hits = [];
   for (let k = 0, at = POS_FIELDS; k < d[13]; k++, at += HIT_FIELDS) {
-    hits.push({ on: !!d[at], playing: !!d[at + 1], pad: d[at + 2], clip: d[at + 3], note: d[at + 4], vel: d[at + 5], beat: d[at + 6], clock: d[at + 7] });
+    hits.push({ on: !!d[at], playing: !!d[at + 1], pad: d[at + 2], clip: d[at + 3], note: d[at + 4], vel: d[at + 5], beat: d[at + 6], clock: d[at + 7], lane: d[at + 8] });
   }
-  return { playing: !!d[0], clip: d[1], songPos: d[2], beat: d[3], tempo: d[4], linkEnabled: !!d[5], linkPeers: d[6], voices: d[7], peak: d[8], notes: d[9], lastPad: d[10], rate: d[11], latency: d[12], hits };
+  return { playing: !!d[0], clip: d[1], songPos: d[2], beat: d[3], tempo: d[4], linkEnabled: !!d[5], linkPeers: d[6], voices: d[7], peak: d[8], notes: d[9], lastPad: d[10], rate: d[11], latency: d[12], lane: d[14], hits };
 }
