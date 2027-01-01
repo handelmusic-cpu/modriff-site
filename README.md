@@ -68,6 +68,12 @@ modsampler/     mõdSämpler: a sampler. 32 pads and a keyboard, starting from s
                 the mic or the page, load files, chop, a pattern sequencer with songs, effects, WAV
                 and project files. Hand-written here. Tests: node --test modsampler/test/*.test.mjs,
                 and modsampler/test/browser.cjs (see its header). Design: docs/superpowers/specs/.
+modkit/         mõdKït: a drum machine and sampler. 16 pads in two banks, a sound editor, a full-screen roll,
+                eight clips and a song. Its player is C++ (modriff native/modsynth/kitapi.h) compiled to
+                kit.wasm by modriff's build/modkit-wasm.sh; wire.js and kitapi.h change together. Sounds are
+                copied by `build/modsampler/copy-sounds.py <modriff> modkit`. Unlisted (noindex) until it ships.
+                Built-in grooves (grooves-list.js) are written by modriff's build/grooves.mjs, which gives mõdRïff the same.
+                Tests: node --test modkit/test/modkit.test.mjs and modkit/test/browser.cjs (see its header).
 modvision/      mõdVision music video studio. Static files from audio-visualizer with
                 local lyric recognition. See modvision/README.md before syncing.
 modchords/      mõdChörds: a piano whose keys are chords. White keys are the chords of the key, black keys the

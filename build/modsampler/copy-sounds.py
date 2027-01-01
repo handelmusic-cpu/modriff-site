@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Copy mõdSämpler's starter sounds from a modriff checkout.
+"""Copy mõdSämpler's (or mõdKït's) starter sounds from a modriff checkout.
 
-    python3 build/modsampler/copy-sounds.py ../modriff
+    python3 build/modsampler/copy-sounds.py ../modriff [modkit]
 
-Reads the `file:` entries in modsampler/library.js, copies each from <modriff>/samples/ into
-modsampler/sounds/ byte for byte, and writes modsampler/sounds/SOURCES.csv with the rows from
+Reads the `file:` entries in <page>/library.js (modsampler unless named), copies each from <modriff>/samples/ into
+<page>/sounds/ byte for byte, and writes <page>/sounds/SOURCES.csv with the rows from
 <modriff>/samples/SOURCES.csv. It refuses a file whose row is missing, not VERIFIED, or under
 a licence that owes a credit line: the page has no credits screen, so it ships only CC0 sounds
 and the project owner's own.
@@ -13,12 +13,14 @@ import csv, hashlib, io, pathlib, re, shutil, sys
 
 site = pathlib.Path(__file__).resolve().parents[2]
 modriff = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else site.parent / 'modriff').resolve()
-files = re.findall(r"file: '([^']+)'", (site / 'modsampler/library.js').read_text())
+page = sys.argv[2] if len(sys.argv) > 2 else 'modsampler'
+files = re.findall(r"file: '([^']+)'", (site / page / 'library.js').read_text())
+files = [f for f in files if not f.startswith('machines/')]   # mõdKït's code-made drums live beside sounds/, not in it
 text = (modriff / 'samples/SOURCES.csv').read_text()
 reader = csv.DictReader(io.StringIO(text))
 rows = {r['path']: r for r in reader}
 allowed = {'CC0 1.0', 'original work of the project owner'}
-out = site / 'modsampler/sounds'
+out = site / page / 'sounds'
 if out.exists():
     shutil.rmtree(out)
 problems, kept = [], []

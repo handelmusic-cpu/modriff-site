@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+// No zoom on a tap. The page zoomed in by itself two ways on a phone: a double tap on anything
+// but a button (text, a panel, the page background), and iOS zooming in on any text field under
+// 16px the moment it takes focus. touch-action:manipulation on <html> switches double-tap zoom
+// off everywhere (it applies to every element under it) without taking away scrolling or pinch;
+// while a field has focus the scale is capped where it already is, then let go after blur.
+// Two fingers landing on a control (a chord with two thumbs) are not read as a pinch. Pinch on
+// text and pictures still zooms: on a phone that is the way to bigger type. mõdRïff does the same.
+(function () {
+  var html = document.documentElement;
+  html.style.touchAction = 'manipulation';
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  var base = meta.getAttribute('content') || '', timer = 0;
+  var FIELD = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])' +
+    ':not([type=submit]):not([type=reset]):not([type=color]):not([type=file]),select,textarea,[contenteditable]:not([contenteditable=false])';
+  function isField(t) { return !!(t && t.closest && t.closest(FIELD)); }
+  document.addEventListener('focusin', function (e) {
+    if (!isField(e.target)) return;
+    clearTimeout(timer);
+    var s = (window.visualViewport && window.visualViewport.scale) || 1;
+    meta.setAttribute('content', base + ', maximum-scale=' + Math.max(1, s).toFixed(3));
+  });
+  document.addEventListener('focusout', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!isField(document.activeElement)) meta.setAttribute('content', base); }, 250);
+  });
+  var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
+  ['gesturestart', 'gesturechange'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
+    }, { passive: false });
+  });
+})();
+</script>
+<meta name="theme-color" content="#101115">
+<title>mõdKït · Drum machine and sampler</title>
+<meta name="description" content="A drum machine and sampler: sixteen pads, a place to shape each sound, and a big piano roll. Thirty-four kits, up to six at once, or record your own.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="kit.css">
+<script type="module" src="app.js"></script>
+<script defer src="/assets/site.js"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></symbol>
+  <symbol id="i-pads" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M3 4h4v4H3zM10 4h4v4h-4zM17 4h4v4h-4zM3 16h4v4H3zM10 16h4v4h-4zM17 16h4v4h-4z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 5h3m3 0h3m3 0h3m-15 7h3m9 0h3M3 19h3m3 0h3m6 0h3"/></symbol>
+  <symbol id="i-mixer" viewBox="0 0 24 24"><path d="M5 3v5m0 5v8M12 3v10m0 5v3M19 3v3m0 5v10M3 10h4m3 6h4m3-8h4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3m13-3v2a4 4 0 0 1-4 4H4"/></symbol>
+  <symbol id="i-click" viewBox="0 0 24 24"><path d="M14 4l-1-2h-2L4 21h16l-3-9M9 17L20 4m-2 2 2 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-keep" viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M5 14v6h14v-6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.500a1.500 1.500 0 0 1 3 0V11m0-.5a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.500-4a1.500 1.500 0 0 1 2.500-1.700L9 14"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 1-5L16 4l4 4L9 19zM13 7l4 4"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path stroke-dasharray="3 3" d="M4 4h16v16H4z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3m4-6 3 3-3 3"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5m11-5v5h-5"/></symbol>
+</svg>
+
+<main data-view="pads">
+  <header>
+    <h1><img src="icon.svg" width="34" height="34" alt="">mõd<i>Kït</i></h1>
+    <button id="kitBtn" aria-haspopup="dialog"><small>Kit</small><b id="kitName"></b></button>
+    <button id="menuBtn" class="bare" aria-label="Project" title="Project"><svg><use href="#i-menu"/></svg></button>
+  </header>
+
+  <section id="clips" role="group" aria-label="Clips"></section>
+
+  <section id="view-pads" aria-label="Pads">
+    <canvas id="mini" aria-label="The clip that is playing. Tap to open it in the roll."></canvas>
+    <div id="kits" role="group" aria-label="Kits that play together"></div>
+    <div class="modes">
+      <div class="seg grow" role="group" aria-label="What the pads play">
+        <button data-padmode="pads" title="Sixteen sounds">Pads</button><button data-padmode="levels" title="One sound, sixteen levels">Levels</button><button data-padmode="notes" title="One sound, sixteen notes of a scale">Notes</button><button data-padmode="keys" title="One sound on a piano">Keys</button>
+      </div>
+      <button id="repeatBtn" aria-pressed="false" title="Hold a pad and it repeats">Repeat</button>
+    </div>
+    <div class="modes sub" id="rates" role="group" aria-label="Repeat rate" hidden></div>
+    <div class="modes sub" id="scaleRow" hidden>
+      <select id="scaleSel" aria-label="Scale"></select><output id="keysName"></output>
+      <button id="octDown" aria-label="Octave down">Oct −</button><button id="octUp" aria-label="Octave up">Oct +</button>
+    </div>
+    <div id="grid" class="face"></div>
+    <div id="piano" class="face" role="group" aria-label="Piano keys for the chosen pad" hidden></div>
+  </section>
+
+  <section id="view-sound" aria-label="Sound" hidden>
+    <div class="padhead">
+      <span id="padTag" class="tag"></span>
+      <input id="padName" maxlength="24" autocomplete="off" aria-label="Pad name">
+      <button id="muteBtn" aria-pressed="false">Mute</button><button id="soloBtn" aria-pressed="false">Solo</button>
+    </div>
+    <canvas id="wave" aria-label="Waveform. Drag the ends to trim, tap to hear it."></canvas>
+    <div class="four">
+      <button id="libBtn"><svg><use href="#i-list"/></svg>Sounds</button><button id="recordBtn"><svg><use href="#i-mic"/></svg>Record</button><button id="loadBtn" title="One file for this pad, or several to fill the pads"><svg><use href="#i-open"/></svg>Files</button><button id="chopBtn"><svg><use href="#i-cut"/></svg>Chop</button>
+      <input id="fileIn" type="file" multiple accept="audio/*,.wav,.mp3,.m4a,.aif,.aiff,.flac,.ogg" hidden>
+    </div>
+    <div id="knobs" class="knobs"></div>
+    <div class="four" id="switches">
+      <button id="holdBtn" aria-pressed="false" title="Sounds only while the pad is held">Hold</button>
+      <button id="revBtn" aria-pressed="false">Reverse</button>
+      <button id="chokeBtn" title="Pads with the same choke number cut each other off">Choke off</button>
+      <button id="moreBtn" aria-haspopup="dialog" title="Root note, Normalize, WAV, Clear">More</button>
+    </div>
+    <div id="strip" class="strip" role="group" aria-label="Pads"></div>
+  </section>
+
+  <section id="view-steps" aria-label="Steps" hidden>
+    <div class="tools">
+      <span class="pager"><button id="stepPrev" aria-label="Earlier steps">‹</button><output id="stepPage"></output><button id="stepNext" aria-label="Later steps">›</button></span>
+    </div>
+    <canvas id="steps" tabindex="0" aria-label="Step grid. Tap a box to add a hit, tap it again to take it away."></canvas>
+    <div id="laneBox" role="group" aria-label="How the chosen row runs">
+      <div>Steps<span class="count"><button id="laneLess" aria-label="One step fewer">−</button><input id="laneSteps" type="number" min="1" max="256" inputmode="numeric" aria-label="Steps in this row"><button id="laneMore" aria-label="One step more">+</button></span></div>
+      <label>Speed<select id="laneRate"></select></label>
+      <label>Direction<select id="laneDir"></select></label>
+      <label>Swing<select id="laneSwing"></select></label>
+    </div>
+    <div class="acts"><button id="stepSplit" title="Ratchets, tuplets, flams, chance. Or hold a hit.">Tuplets</button><button id="laneReset" title="Back to the clip's own length and speed">Follow clip</button><button id="laneClear">Clear row</button></div>
+  </section>
+
+  <section id="view-roll" aria-label="Roll" hidden>
+    <div class="tools">
+      <select id="clipSel" aria-label="Clip"></select>
+      <div class="seg" role="group" aria-label="Rows"><button data-rollmode="drums" title="Every pad is a row">Drums</button><button data-rollmode="notes" title="The chosen pad across its pitches">Notes</button></div>
+      <div class="seg icons3" role="group" aria-label="Tool">
+        <button data-tool="edit" aria-label="Edit" title="Tap to add or take away, drag to move"><svg><use href="#i-edit"/></svg></button><button data-tool="draw" aria-label="Draw" title="Drag to draw a run of hits"><svg><use href="#i-pen"/></svg></button><button data-tool="select" aria-label="Select" title="Drag a box around hits"><svg><use href="#i-box"/></svg></button>
+      </div>
+      <select id="gridSel" aria-label="Grid"></select>
+    </div>
+    <canvas id="roll" tabindex="0" aria-label="Piano roll. Tap to add a hit, tap it again to take it away."></canvas>
+    <div id="hitPanel" role="group" aria-label="The chosen hits" hidden>
+      <div id="splits" role="group" aria-label="Split into"></div>
+      <div class="step"><button id="hitDown" aria-label="Lower">−</button><span>Pitch<output id="hitPitch"></output></span><button id="hitUp" aria-label="Higher">+</button></div>
+      <div class="step"><button id="rarer" aria-label="Plays less often">−</button><span>Chance<output id="hitChance"></output></span><button id="oftener" aria-label="Plays more often">+</button></div>
+      <div class="extras"><button id="flamBtn" title="One soft hit just before">Flam</button><button id="ruffBtn" title="Three soft hits just before">Ruff</button><button id="shapeBtn" title="How loud the run goes: flat, rising, falling or accented">Shape</button><button id="hitDel">Delete</button><button id="hitDone" class="primary">Done</button></div>
+    </div>
+    <div class="acts">
+      <button id="fitBtn" class="bare" aria-label="Show the whole clip" title="Show the whole clip"><svg><use href="#i-fit"/></svg></button>
+      <button id="hitBtn" title="Ratchets, tuplets, flams, chance. Or hold a hit.">Split</button><button id="quantBtn" title="Pull hits onto the grid">Quantize</button><button id="dupBtn">Double</button><button id="nudgeL" aria-label="Nudge earlier" title="A little earlier">‹</button><button id="nudgeR" aria-label="Nudge later" title="A little later">›</button><button id="delBtn">Clear</button>
+      <span id="selInfo" class="info"></span>
+    </div>
+  </section>
+
+  <section id="view-mix" aria-label="Mix" hidden>
+    <div class="seg" role="group" aria-label="Mix"><button data-mix="kits">Kits</button><button data-mix="pads" id="mixPads">Pads</button></div>
+    <div id="kitFaders" class="faders kitfaders"></div>
+    <div id="faders" class="faders"></div>
+    <div id="master" class="knobs"></div>
+    <div class="song">
+      <div class="row"><h2>Song</h2><button id="addChain" class="small"></button><div class="seg" role="group" aria-label="Play the clip or the song"><button id="modeClip">Clip</button><button id="modeSong">Song</button></div></div>
+      <div id="chain"></div>
+    </div>
+  </section>
+
+  <section class="transport" aria-label="Transport">
+    <button id="play" aria-label="Play" title="Play or stop (Space)"><svg><use href="#i-play"/></svg></button>
+    <button id="recSeq" aria-pressed="false" aria-label="Record" title="Record what you play into the clip"><svg><use href="#i-rec"/></svg></button>
+    <button id="keep" disabled title="Keep what you just played, recorded or not"><svg><use href="#i-keep"/></svg><span>Keep</span></button>
+    <label class="tempo"><input id="bpm" type="number" min="40" max="240" step="0.1" inputmode="decimal" aria-label="Tempo in beats per minute"><small>BPM</small></label>
+    <button id="click" aria-pressed="false" aria-label="Metronome" title="Metronome"><svg><use href="#i-click"/></svg></button>
+    <button id="undo" aria-label="Undo" title="Undo"><svg><use href="#i-undo"/></svg></button><button id="redo" aria-label="Redo" title="Redo"><svg><use href="#i-redo"/></svg></button>
+  </section>
+
+  <nav aria-label="View">
+    <button data-view="pads"><svg><use href="#i-pads"/></svg><span>Pads</span></button><button data-view="steps"><svg><use href="#i-steps"/></svg><span>Steps</span></button><button data-view="roll"><svg><use href="#i-grid"/></svg><span>Roll</span></button><button data-view="sound"><svg><use href="#i-wave"/></svg><span>Sound</span></button><button data-view="mix"><svg><use href="#i-mixer"/></svg><span>Mix</span></button>
+  </nav>
+  <div id="status" role="status"></div>
+</main>
+
+<dialog id="kitDlg" aria-labelledby="kitTitle">
+  <div class="heading"><h2 id="kitTitle">Kits</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="seg" role="group" aria-label="What to list first"><button data-kitsort="drums">Drums</button><button data-kitsort="aux">Percussion</button></div>
+  <div id="kitList" class="list"></div>
+  <label class="check"><input id="kitBeat" type="checkbox"><span>Put the kit's own beat in this clip too</span></label>
+  <button id="kitGone" class="danger"></button>
+</dialog>
+
+<dialog id="packDlg" aria-labelledby="packTitle">
+  <div class="heading"><h2 id="packTitle"></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p id="packWhy"></p>
+  <p id="packKits"></p>
+  <p id="packWeb" class="note">Packs are sold in the mõdKït app. Here you can try them.</p>
+  <button id="packBuy" class="primary big"></button>
+  <button id="packTry" class="big">Try it first</button>
+  <button id="packRestore" class="bare">Restore purchases</button>
+</dialog>
+
+<dialog id="libDlg" aria-labelledby="libTitle">
+  <div class="heading"><h2 id="libTitle">Sounds</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="tabs" id="libTabs" role="group" aria-label="Kind of sound"></div>
+  <div id="libList" class="list"></div>
+  <button id="libFiles" hidden><svg><use href="#i-open"/></svg>Load files</button>
+</dialog>
+
+<dialog id="recDlg" aria-labelledby="recTitle">
+  <div class="heading"><h2 id="recTitle">Record onto <span id="recPad"></span></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <label class="check"><input id="recWait" type="checkbox" checked><span>Start when it hears something</span></label>
+  <meter id="recMeter" min="0" max="1" value="0" aria-label="Input level"></meter>
+  <p id="recState" class="note" role="status"></p>
+  <button id="recGo" class="big"><svg><use href="#i-rec"/></svg><span>Record</span></button>
+</dialog>
+
+<dialog id="moreDlg" aria-labelledby="moreTitle">
+  <div class="heading"><h2 id="moreTitle"></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="step" title="The note this sound is, so that keys play it in tune"><button id="rootDown" aria-label="Root note lower">−</button><span>Root note<output id="rootNote"></output></span><button id="rootUp" aria-label="Root note higher">+</button></div>
+  <label class="check"><input id="monoPad" type="checkbox"><span>One note at a time: a new one cuts off the last</span></label>
+  <label class="check"><input id="bandPad" type="checkbox"><span>Band filter: keeps one slice of the sound</span></label>
+  <div class="pairs"><button id="normPad" title="Brings the loudest moment up to full">Normalize</button><button id="wavPad">Save as WAV</button><button id="clearPad" class="danger both">Clear pad</button></div>
+</dialog>
+
+<dialog id="chopDlg" aria-labelledby="chopTitle">
+  <div class="heading"><h2 id="chopTitle">Chop</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <canvas id="chopWave" aria-hidden="true"></canvas>
+  <div class="row"><div class="seg" role="group" aria-label="Chop by"><button data-chop="hits">At hits</button><button data-chop="even">Evenly</button></div>
+    <label class="slide" id="chopSensWrap"><span>Fewer</span><input id="chopSens" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="How many hits to find"><span>More</span></label>
+    <select id="chopCount" aria-label="Slices" hidden><option>2</option><option>4</option><option selected>8</option><option>16</option></select></div>
+  <label class="check"><input id="chopTempo" type="checkbox" checked><span id="chopTempoLabel"></span></label>
+  <label class="check"><input id="chopClip" type="checkbox" checked><span id="chopClipLabel"></span></label>
+  <button id="chopGo" class="primary big"></button>
+</dialog>
+
+<dialog id="menuDlg" aria-labelledby="menuTitle">
+  <div class="heading"><h2 id="menuTitle">Project</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <input id="projName" maxlength="40" autocomplete="off" aria-label="Project name">
+  <div class="pairs">
+    <button id="wavClip"><svg><use href="#i-save"/></svg>Clip as WAV</button><button id="wavSong"><svg><use href="#i-save"/></svg>Song as WAV</button>
+    <button id="bounce"><svg><use href="#i-loop"/></svg>Clip onto a pad</button><button id="midiBtn"><svg><use href="#i-list"/></svg>Connect MIDI</button>
+    <button id="saveProj"><svg><use href="#i-file"/></svg>Save project</button><button id="openProj"><svg><use href="#i-open"/></svg>Open project</button>
+    <button id="grooveBtn"><svg><use href="#i-grid"/></svg>Grooves</button>
+    <button id="linkBtn" hidden>Ableton Link</button><button id="helpBtn">How it works</button>
+    <button id="newProj" class="danger">New project</button>
+    <input id="projIn" type="file" accept=".modkit,.modsampler" hidden>
+  </div>
+  <label class="check"><input id="snapRec" type="checkbox"><span>Put recorded hits on the grid</span></label>
+  <label class="check"><input id="touchVel" type="checkbox"><span>Lower on a pad is softer</span></label>
+  <p class="note" id="midiStatus"></p>
+</dialog>
+
+<dialog id="clipDlg" aria-labelledby="clipTitle">
+  <div class="heading"><h2 id="clipTitle"></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="row"><span>Bars</span><div class="seg grow" id="barsSeg" role="group" aria-label="Bars"><button>1</button><button>2</button><button>4</button><button>8</button><button>16</button></div></div>
+  <div class="pairs"><button id="copyClip"></button><button id="emptyClip" class="danger">Empty it</button><button id="clipGroove" class="both">Grooves</button></div>
+</dialog>
+
+<dialog id="grooveDlg" aria-labelledby="grooveTitle">
+  <div class="heading"><h2 id="grooveTitle">Grooves</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <form id="grooveForm">
+    <input id="grooveName" maxlength="28" autocomplete="off" placeholder="Name this clip's groove" aria-label="Name for this clip's groove">
+    <div class="row"><select id="grooveStyle" class="grow" aria-label="Style"></select><button id="grooveSave" class="primary">Save groove</button></div>
+  </form>
+  <p id="grooveNote" class="note"></p>
+  <div id="grooveList" class="list"></div>
+</dialog>
+
+<dialog id="askDlg" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2><p id="askText"></p>
+  <div class="row end"><button data-close>Cancel</button><button id="askYes" class="primary"></button></div>
+</dialog>
+
+<dialog id="helpDlg" aria-labelledby="helpTitle">
+  <div class="heading"><h2 id="helpTitle">How it works</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p><strong>Pads.</strong> Play them. Levels puts the chosen sound on every pad from soft to loud; Notes puts it on every pad at a different pitch of a scale; Keys turns the pads into a piano for it, and a finger that slides plays every key it crosses. With Repeat on, a held pad keeps hitting at the rate you pick, and sliding down softens it.</p>
+  <p><strong>Keep.</strong> Play first, decide after. Whatever you just played goes into the clip when you tap Keep, even if nothing was recording. Played with the beat stopped, it sets the tempo too.</p>
+  <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next kit.</p>
+  <p><strong>Steps.</strong> A row of boxes for each pad. Tap to add a hit, drag up or down on it for how hard, drag along a row to paint. Each row can have its own number of steps, speed, direction and swing: five steps against sixteen keep moving against each other. Hold a hit for tuplets; tap one of its numbers to rest it. Follow clip puts a row back with the others.</p>
+  <p><strong>Split.</strong> Hold a hit to open its panel. ×2 to ×4 are ratchets inside a sixteenth; 3:2 is three hits in the time of two sixteenths, and so on. Each hit is its own note, so any of them can be moved, tuned or taken out. Chance is how often a hit plays; Flam and Ruff add soft hits just before it.</p>
+  <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
+  <p><strong>Grooves.</strong> In the Project menu. Save groove keeps what this clip's kits play, under a name, for any other project. Tap one to put it in the clip you are on.</p>
+  <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record a sound or load files of your own: several at once fill the pads in order, and all of them stay in Sounds under My samples. Chop a loop across a kit of its own.</p>
+  <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. With Keys on, A to the quote mark is a piano, the row above it the black keys, and Z and X change octave. Space plays, Delete removes what is selected, arrows move it.</p>
+  <p class="note">The sounds are recordings released to the public domain (CC0) by the Versilian Community Sample Library, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you. Nothing leaves your device.</p>
+</dialog>
+<noscript>Turn on JavaScript to play mõdKït.</noscript>
+</body>
+</html>
