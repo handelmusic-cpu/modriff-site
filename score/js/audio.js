@@ -504,6 +504,7 @@ const SALAMANDER={
 // folder -> sampled pitches (Sampler pitch-shifts to fill the gaps; '#' -> 's' in filename)
 const SAMP={
   piano:SALAMANDER,
+  concert:{base:TI+'concert/', map:SALAMANDER.map},   // mõd's own, computed rather than recorded; the same thirty pitches
   violin:{base:TI+'violin/', pitches:['C4','A4','C5','C6']},
   cello:{base:TI+'cello/', pitches:['C2','C3','C4','C#4']},
   contrabass:{base:TI+'contrabass/', pitches:['C2','E2','G1']},
@@ -521,7 +522,7 @@ const SAMP={
 };
 // instrument id -> sample folder (missing => piano; unpitched => synth drum)
 const INST_SAMPLE={
-  piano:'piano', organ:'organ', harpsi:'guitar',
+  piano:'piano', grand:'concert', organ:'organ', harpsi:'guitar',
   violin:'violin', viola:'cello', cello:'cello', dbass:'contrabass',
   flute:'flute', oboe:'flute', clarinet:'clarinet', bassoon:'bassoon', sax:'saxophone',
   trumpet:'trumpet', horn:'frenchhorn', trombone:'trombone', tuba:'tuba', tsax:'saxophone',

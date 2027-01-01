@@ -112,7 +112,8 @@ let owned = NATIVE ? (globalThis.__modOwnedCached || []).includes('unlock') : tr
 let debugOwned = false;
 let price = '';
 const watchers = [];
-export const isUnlocked = () => !NATIVE || owned || debugOwned;
+// On the web, the site's assets/web-free.js sets ModFree where the page has the same limits as the app's free tier.
+export const isUnlocked = () => NATIVE ? owned || debugOwned : !globalThis.ModFree;
 export const unlockPrice = () => price;
 export const onUnlockChange = fn => watchers.push(fn);
 function take(s) {

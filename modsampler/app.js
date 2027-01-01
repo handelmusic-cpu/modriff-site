@@ -1310,8 +1310,10 @@ async function gc() {
 // ---------- the app: unlock, Ableton Link ----------
 // The app's free tier: bank A, every factory sound, the sequencer and effects, and recording to
 // try (a recording plays but is not kept). The unlock adds bank B (so chopping, whose slices land
-// there), keeping recordings, and saving projects and WAVs. On the web nothing is locked.
+// there), keeping recordings, and saving projects and WAVs. On modriff.com the page
+// has the same limits (assets/web-free.js), and the sheet offers the app.
 function offerUnlock(why) {
+  if (!NATIVE) return window.ModFree.offer(why.replace(/the unlock/, 'the app'));
   $('unlockWhy').textContent = why || '';
   paintUnlock();
   $('unlockDlg').showModal();
@@ -1455,7 +1457,7 @@ async function boot() {
   } catch {
     say('This browser cannot store work, so nothing will be kept after you leave.', true);
   }
-  if (NATIVE) await dropUnkept();
+  if (NATIVE || window.ModFree) await dropUnkept();
   audio();
   engine.setMix(P.mix, P.bpm);
   syncStrips();

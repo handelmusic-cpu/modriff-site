@@ -122,6 +122,7 @@ const INSTRUMENTS = [
   {id:'piano',   label:'Piano',       cat:'Keyboard',  clef:'treble',     osc:'triangle',  env:{a:.01,d:.3,s:.3,r:1},   vol:-6, gm:0,  defaultOct:4},
   {id:'organ',   label:'Organ',       cat:'Keyboard',  clef:'treble',     osc:'sine4',     env:{a:.02,d:0,s:1,r:.04},   vol:-8, gm:19, defaultOct:4},
   {id:'harpsi',  label:'Harpsichord', cat:'Keyboard',  clef:'treble',     osc:'sawtooth',  env:{a:.005,d:.4,s:0,r:.1},  vol:-8, gm:6,  defaultOct:4},
+  {id:'grand',   label:'Bright Piano', cat:'Keyboard', clef:'treble',     osc:'triangle',  env:{a:.01,d:.3,s:.3,r:1},   vol:-6, gm:0,  defaultOct:4},
   {id:'violin',  label:'Violin',      cat:'Strings',   clef:'treble',     osc:'sawtooth4', env:{a:.1,d:.05,s:1,r:.5},   vol:-8, gm:40, defaultOct:4},
   {id:'viola',   label:'Viola',       cat:'Strings',   clef:'alto',       osc:'sawtooth4', env:{a:.12,d:.05,s:1,r:.5},  vol:-8, gm:41, defaultOct:4},
   {id:'cello',   label:'Cello',       cat:'Strings',   clef:'bass',       osc:'sawtooth4', env:{a:.14,d:.05,s:1,r:.6},  vol:-8, gm:42, defaultOct:3},
