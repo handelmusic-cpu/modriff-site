@@ -48,7 +48,9 @@ function insertNoteAtCursor(noteObj){
   if(selectedNote && selectedNote.partIdx===apIdx){ pos=Math.min(selectedNote.noteIdx+1,notes.length); fromCursor=true; }
   else if(caretGap && caretGap.partIdx===apIdx){ pos=Math.min(caretGap.index,notes.length); fromCursor=true; }
   else { pos=notes.length; fromCursor=false; }
-  notes.splice(pos,0,noteObj);
+  const shift=pos<notes.length?{from:partTimeline(apIdx)[pos].start,by:noteBeats(noteObj,0)}:null;
+  spliceNotes(parts[apIdx],pos,0,[noteObj]);
+  if(shift) shiftClefs(parts[apIdx],shift.from,shift.from,shift.by);
   if(pos===notes.length-1){
     // At the end of the staff there is nothing to insert before: plain writing.
     selectedNote=null; caretGap=null;
@@ -287,7 +289,7 @@ function updateUndoRedoButtons(){
 async function clearAll(){
   if(!parts.some(p=>p.notes.length))return;
   if(!await sheetConfirm('Clear this song?','Every note in every part is removed. Undo will still bring it back.','Clear all',true))return;
-  parts.forEach(p=>{p.notes=[];p.hairpins=[];});
+  parts.forEach(p=>{p.notes=[];p.hairpins=[];p.slurs=[];p.clefs=[];});
   selectedNote=null; caretGap=null;
   render();
 }
@@ -396,6 +398,7 @@ function describeNote(n,part,mi){
   }
   if(n.dyn) bits.push(n.dyn);
   (n.arts||[]).forEach(a=>{ if(ART_WORDS[a]) bits.push(ART_WORDS[a]); });
+  if(n.tie) bits.push('tied');
   if(n.tempo) bits.push(n.tempo);
   if(n.lyric) bits.push('lyric '+n.lyric);
   if(n.sticking) bits.push('stick '+(n.sticking==='R'?'right':'left'));
@@ -638,6 +641,84 @@ function hairpinOnSelection(type){
   });
   render();
 }
+// S: a slur over the passage, or from the note to the next one; between notes of the same
+// pitch it is a tie. Again takes it off. While writing it is about the two notes just
+// written, and carries on a slur that reached the first of them.
+const isPitched=n=>!!(n&&!n.rest&&!n.repeatBars&&(n.midiVals||[]).length);
+const samePitch=(a,b)=>isPitched(a)&&isPitched(b)&&String(a.midiVals)===String(b.midiVals);
+function slurOnSelection(){
+  const r=getRange(), writing=!hasSelection();
+  let ms;
+  if(writing){
+    const at=caretGap?.partIdx===apIdx?caretGap.index:parts[apIdx].notes.length;
+    ms=[{partIdx:apIdx,i0:at-2,i1:at-1}];
+  } else ms=r?r.members.map(m=>({...m})):[{partIdx:selectedNote.partIdx,i0:selectedNote.noteIdx,i1:selectedNote.noteIdx+1}];
+  ms=ms.filter(m=>{
+    const notes=parts[m.partIdx].notes;
+    if(r){ while(m.i1>m.i0&&!isPitched(notes[m.i1])) m.i1--; while(m.i1>m.i0&&!isPitched(notes[m.i0])) m.i0++; }
+    return m.i1>m.i0&&isPitched(notes[m.i0])&&isPitched(notes[m.i1]);
+  });
+  if(!ms.length){ toast('A slur or tie needs two notes. Select the first one, or all of them.','warn'); return; }
+  ms.forEach(({partIdx,i0,i1})=>{
+    const p=parts[partIdx], run=p.notes.slice(i0,i1+1), firsts=run.slice(0,-1);
+    if(firsts.every((n,k)=>samePitch(n,run[k+1]))){
+      const off=firsts.every(n=>n.tie);
+      firsts.forEach(n=>{ if(off) delete n.tie; else n.tie=true; });
+      return;
+    }
+    p.slurs=p.slurs||[];
+    const same=p.slurs.findIndex(s=>s.start===i0&&s.end===i1);
+    if(same>=0){ p.slurs.splice(same,1); return; }
+    const last=writing&&p.slurs.find(s=>s.end===i1), before=writing&&p.slurs.find(s=>s.end===i0);
+    if(last) last.end=i0; else if(before) before.end=i1; else p.slurs.push({start:i0,end:i1});
+  });
+  render(); updateSelectionUI();
+}
+// X: turns the stem over, with every note on the same beam. Again turns it back.
+function flipStems(){
+  const ts=selTargets();
+  if(!ts.length){ toast('Select a note first, then flip its stem.','warn'); return; }
+  // Which notes share a beam is known once they are drawn, and a passage can run off screen.
+  if(getRange()){ _drawAll=true; try{ drawScore(); }finally{ _drawAll=false; } }
+  const done=new Set();
+  ts.forEach(t=>{
+    const notes=parts[t.partIdx].notes, beam=beamMates.get(t.partIdx+':'+t.noteIdx)||[t.noteIdx], id=t.partIdx+':'+beam[0];
+    if(done.has(id)) return; done.add(id);
+    const on=beam.some(i=>notes[i].flip);
+    beam.forEach(i=>{ if(on) delete notes[i].flip; else notes[i].flip=true; });
+  });
+  render(); updateSelectionUI();
+}
+// Where a clef chosen now would go: at the selected note, or before the next one written.
+function clefSpot(){
+  const r=getRange(), sel=r?{partIdx:r.members[0].partIdx,noteIdx:r.members[0].i0}:selectedNote;
+  const pi=sel?sel.partIdx:apIdx, tl=partTimeline(pi);
+  const i=sel?sel.noteIdx:caretGap?.partIdx===pi?caretGap.index:tl.length;
+  return {pi,i,beat:i<tl.length?tl[i].start:tl.length?tl[tl.length-1].end:0,end:i>=tl.length&&tl.length>0};
+}
+function openClefs(){
+  const s=clefSpot(), p=parts[s.pi];
+  if(partClefFor(p)==='percussion'){ toast('A drum staff keeps its own clef.'); return; }
+  const now=clefAt(p,s.beat), bar=measureIndexOfNote(s.pi,Math.min(s.i,p.notes.length-1))+1;
+  document.getElementById('clef-where').textContent=s.beat<1e-3?'For '+p.name+', from the start.'
+    :s.end?'For '+p.name+', from the next note you write.':'For '+p.name+', from the selected note in bar '+bar+' on.';
+  const host=document.getElementById('clef-list'); host.innerHTML='';
+  CLEFS.forEach(([id,label],k)=>{
+    const b=el('button','clef-btn'+(id===now?' on':'')); b.setAttribute('aria-pressed',String(id===now));
+    const pic=el('span','clef-pic'); pic.setAttribute('aria-hidden','true'); b.appendChild(pic);
+    b.appendChild(el('span',null,label)); b.appendChild(el('kbd',null,String(k+1)));
+    b.onclick=()=>{ closeSheet(); putClef(id); };
+    host.appendChild(b); drawClefPicture(pic,id);
+  });
+  openSheet('clef');
+}
+function putClef(id){
+  const s=clefSpot(), p=parts[s.pi];
+  p.clefs=(p.clefs||[]).filter(c=>Math.abs(c.beat-s.beat)>1e-3);
+  if(s.beat<1e-3) p.clef=id;
+  else if(clefAt(p,s.beat)!==id) p.clefs=p.clefs.concat({beat:s.beat,clef:id}).sort((a,b)=>a.beat-b.beat);
+  render(); updateSelectionUI();
+}
 // Ctrl+3 and friends: with a note selected, it becomes the first of a tuplet of its own
 // value and the others wait as rests to be typed into; otherwise the next N notes are one.
 function tupletKey(N){
@@ -758,11 +839,8 @@ function removeSelected(){
       const rests=durs.map((dur,j)=>({keys:[key],dur:dur.replace(/r$/,'')+'r',
         rest:true,vfAccs:[null],midiVals:[],lyric:null,arts:[],grace:[],rud:null,sticking:null,
         tempo:j?null:n.tempo,dyn:j?null:n.dyn}));
-      p.notes.splice(i,1,...rests);
-      if(rests.length>1) for(const hp of p.hairpins||[]){
-        if(hp.start>i)hp.start+=rests.length-1;
-        if(hp.end>i)hp.end+=rests.length-1;
-      }
+      p.notes[i]=rests[0];
+      spliceNotes(p,i+1,0,rests.slice(1));
     }
   }
   const first=targets[0];
@@ -795,10 +873,7 @@ function resizeNote(pi,i,dur){
   // Inside a tuplet the rest belongs to the tuplet; next to one, whatever writes it exactly.
   const last=p.notes[j-1], nearby=[tupN,tupletNumOf(last.dur||'q'),0];
   const pad=fill>1e-6?nearby.map(t=>beatsToTupletDurs(fill,t)).find(Boolean)||[]:[];
-  const cut=j-i-1, delta=pad.length-cut;
-  p.hairpins=(p.hairpins||[]).filter(h=>!(h.start>i&&h.start<j)&&!(h.end>i&&h.end<j))
-    .map(h=>({...h,start:h.start>=j?h.start+delta:h.start,end:h.end>=j?h.end+delta:h.end}));
-  p.notes.splice(i+1,cut,...pad.map(d=>silence(p,d)));
+  spliceNotes(p,i+1,j-i-1,pad.map(d=>silence(p,d)));
   if(replaced) toast('Longer now. It replaced '+replaced+(replaced===1?' note':' notes')+' that came after; Undo brings '+(replaced===1?'it':'them')+' back.');
 }
 // A span written in N-tuplet values (N=0: plain ones), or null if they can't spell it exactly.
@@ -807,13 +882,29 @@ function beatsToTupletDurs(beats,N){
   if(Math.abs(plain*8-Math.round(plain*8))>1e-4) return null;
   return beatsToDurs(plain).map(d=>d+(N?'t'+N:''));
 }
-// Removes notes [i0..i1] of a part and mends the hairpins that pointed into or past them.
+// notes.splice, for a part: hairpins and slurs point at notes by position, so the ones
+// further on move along, and one that began or ended on a note taken out goes with it.
+function spliceNotes(p,at,cut,items){
+  const to=at+cut, delta=items.length-cut;
+  p.notes.splice(at,cut,...items);
+  for(const k of ['hairpins','slurs']) p[k]=(p[k]||[])
+    .filter(s=>!(s.start>=at&&s.start<to)&&!(s.end>=at&&s.end<to))
+    .map(s=>({...s,start:s.start>=to?s.start+delta:s.start,end:s.end>=to?s.end+delta:s.end}));
+}
+// A clef change stands at a moment, not on a note, so writing over the music there leaves
+// it be. Only putting time in or taking it out (from..to) carries the later ones along.
+function shiftClefs(p,from,to,by){
+  if(!p.clefs?.length) return;
+  const at=new Map();
+  p.clefs.forEach(c=>{ const b=c.beat<from-1e-3?c.beat:c.beat<to-1e-3?from:Math.round((c.beat+by)*1e6)/1e6; at.set(b,{...c,beat:b}); });
+  p.clefs=[...at.values()];
+  if(at.has(0)){ p.clef=at.get(0).clef; p.clefs=p.clefs.filter(c=>c.beat>0); }
+}
+// Removes notes [i0..i1] of a part, and the time they took.
 function removeNotesFrom(p,i0,i1){
-  const cut=i1-i0+1;
-  p.notes.splice(i0,cut);
-  p.hairpins=(p.hairpins||[])
-    .filter(hp=>!(hp.start>=i0&&hp.start<=i1)&&!(hp.end>=i0&&hp.end<=i1))
-    .map(hp=>({...hp,start:hp.start>i1?hp.start-cut:hp.start,end:hp.end>i1?hp.end-cut:hp.end}));
+  const tl=partTimeline(parts.indexOf(p)), from=tl[i0].start, to=tl[i1].end;
+  spliceNotes(p,i0,i1-i0+1,[]);
+  shiftClefs(p,from,to,from-to);
 }
 // Close gap: remove the note entirely (everything after shifts left). Leaves
 // a gap caret at that spot so the next note you write lands in the vacated slot.
@@ -965,10 +1056,21 @@ function writeOver(pi,at,items,span){
   const lap=j>at&&j<p.notes.length ? tl[j-1].end-to : 0;
   const replaced=p.notes.slice(at,j).filter(n=>!n.rest).length;
   const pad=lap>1e-6 ? ([0,tupletNumOf(p.notes[j-1].dur||'q')].map(t=>beatsToTupletDurs(lap,t)).find(Boolean)||[]).map(d=>silence(p,d)) : [];
-  const delta=items.length+pad.length-(j-at);
-  p.hairpins=(p.hairpins||[]).filter(h=>!(h.start>=at&&h.start<j)&&!(h.end>=at&&h.end<j))
-    .map(h=>({...h,start:h.start>=j?h.start+delta:h.start,end:h.end>=j?h.end+delta:h.end}));
-  p.notes.splice(at,j-at,...items,...pad);
+  spliceNotes(p,at,j-at,[...items,...pad]);
+  return replaced;
+}
+// A copy of notes [i0..i1] with the hairpins and slurs that lie inside it, and putting one
+// down. A tie out of the last note stays behind: it led to a note that is not coming.
+function takePassage(p,i0,i1){
+  const notes=JSON.parse(JSON.stringify(p.notes.slice(i0,i1+1))), got={notes};
+  if(notes.length) delete notes[notes.length-1].tie;
+  for(const k of ['hairpins','slurs'])
+    got[k]=(p[k]||[]).filter(s=>s.start>=i0&&s.end<=i1).map(s=>({...s,start:s.start-i0,end:s.end-i0}));
+  return got;
+}
+function putPassage(pi,at,got,span){
+  const p=parts[pi], copy=JSON.parse(JSON.stringify(got)), replaced=writeOver(pi,at,copy.notes,span);
+  for(const k of ['hairpins','slurs']) p[k]=p[k].concat(copy[k].map(s=>({...s,start:s.start+at,end:s.end+at})));
   return replaced;
 }
 
@@ -988,11 +1090,8 @@ async function repeatSelection(){
   const done=[]; let replaced=0;
   members.forEach(m=>{
     const p=parts[m.partIdx], tl=partTimeline(m.partIdx), at=m.i1+1;
-    const copies=JSON.parse(JSON.stringify(p.notes.slice(m.i0,at)));
-    const inside=(p.hairpins||[]).filter(h=>h.start>=m.i0&&h.end<=m.i1).map(h=>({...h,start:h.start+(at-m.i0),end:h.end+(at-m.i0)}));
-    replaced+=writeOver(m.partIdx,at,copies,tl[m.i1].end-tl[m.i0].start);
-    p.hairpins=p.hairpins.concat(inside);
-    done.push({partIdx:m.partIdx,first:at,last:at+copies.length-1});
+    replaced+=putPassage(m.partIdx,at,takePassage(p,m.i0,m.i1),tl[m.i1].end-tl[m.i0].start);
+    done.push({partIdx:m.partIdx,first:at,last:at+m.i1-m.i0});
   });
   caretGap=null; selectedNote=null;
   const f=done[0], l=done[done.length-1];
@@ -1008,8 +1107,7 @@ async function repeatSelection(){
 // which takes in every staff between, for the time between the two. What you get is a
 // passage: raise or lower it, repeat it, delete it, or copy it (one staff at a time).
 // All the per-note fields (pitch, duration, dyn/arts/tempo/lyric/rud/grace/sticking)
-// travel with a copy via deep-clone; hairpins (a part-level index range, not a per-note
-// field) are not included — a documented gap, not a silent drop.
+// travel with a copy via deep-clone, and so do the hairpins and slurs wholly inside it.
 function toggleCopyMode(){
   copyMode=!copyMode;
   rangeSel=null;
@@ -1042,7 +1140,7 @@ function copySelectedRange(){
   const r=getRange(); if(!r) return;
   if(r.members.length>1){ toast('Copy takes one staff at a time. Repeat (R) works across staves.','warn'); return; }
   const m=r.members[0];
-  clipboard=JSON.parse(JSON.stringify(parts[m.partIdx].notes.slice(m.i0,m.i1+1)));
+  clipboard=takePassage(parts[m.partIdx],m.i0,m.i1);
   rangeSel=null; copyMode=false; setSelectModeUI();
   render(); updateSelectionUI(); updateCopyUI(); updatePasteUI();
 }
@@ -1054,20 +1152,19 @@ function updatePasteUI(){
   const sec=document.getElementById('paste-section');
   if(!clipboard){ sec.style.display='none'; return; }
   sec.style.display='block';
-  document.getElementById('paste-status').textContent='Clipboard: '+clipboard.length+(clipboard.length===1?' note':' notes')+' — select where to paste, or leave nothing selected to append.';
+  document.getElementById('paste-status').textContent='Clipboard: '+clipboard.notes.length+(clipboard.notes.length===1?' note':' notes')+' — select where to paste, or leave nothing selected to append.';
 }
 // Paste OVERWRITES: it replaces as many beats as it is long, starting at the paste
 // point (the selected note, the caret gap, or the end), rather than inserting.
 function pasteClipboard(){
-  if(!clipboard||!clipboard.length)return;
+  if(!clipboard?.notes.length)return;
   const part=parts[apIdx];
   const at=(selectedNote&&selectedNote.partIdx===apIdx)?selectedNote.noteIdx
           :(caretGap&&caretGap.partIdx===apIdx)?caretGap.index
           :part.notes.length;
-  const clones=JSON.parse(JSON.stringify(clipboard));
-  const replaced=writeOver(apIdx,at,clones,clones.reduce((t,n)=>t+noteBeats(n,0),0));
+  const replaced=putPassage(apIdx,at,clipboard,clipboard.notes.reduce((t,n)=>t+noteBeats(n,0),0));
   if(replaced) toast('Pasted over '+replaced+(replaced===1?' note':' notes')+'; Undo brings '+(replaced===1?'it':'them')+' back.');
-  selectedNote={partIdx:apIdx,noteIdx:at+clones.length-1}; caretGap=null;
+  selectedNote={partIdx:apIdx,noteIdx:at+clipboard.notes.length-1}; caretGap=null;
   render(); updateSelectionUI(); scrollAfterEntry();
 }
 // Copy from the keyboard: a note or a passage of one staff, left selected.
@@ -1076,7 +1173,7 @@ function copySelection(){
   if(r&&r.members.length>1){ toast('Copy takes one staff at a time. Repeat (R) works across staves.','warn'); return false; }
   const m=r?r.members[0]:selectedNote?{partIdx:selectedNote.partIdx,i0:selectedNote.noteIdx,i1:selectedNote.noteIdx}:null;
   if(!m) return false;
-  clipboard=JSON.parse(JSON.stringify(parts[m.partIdx].notes.slice(m.i0,m.i1+1)));
+  clipboard=takePassage(parts[m.partIdx],m.i0,m.i1);
   updatePasteUI();
   return true;
 }

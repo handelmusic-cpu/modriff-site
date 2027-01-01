@@ -31,6 +31,11 @@ function openMarks(sub){ switchTab('markings'); switchSubTab(sub); }
 // Each returns false when it has nothing to do with the key, which the browser then keeps.
 function commandKey(e,k){
   const low=k.toLowerCase(), digit=/^Digit([2-9])$/.exec(e.code||'');
+  // By the key as well as the character: a Mac app may hand Command+. over as Escape.
+  if(k==='.'||k==='>'||e.code==='Period'){
+    if(e.metaKey) dotThisNote(); else onNoteBeforeCursor(()=>toggleArt(k==='>'||e.shiftKey?'a>':'a.'));
+    return true;
+  }
   if(low==='z'){ e.shiftKey?redo():undo(); return true; }
   if(low==='y'){ redo(); return true; }
   if(k==='ArrowLeft'||k==='ArrowRight'){ if(e.altKey) return false; moveByBar(k==='ArrowRight'?1:-1,e.shiftKey); return true; }
@@ -87,6 +92,9 @@ function plainKey(e,k){
   switch(k.toLowerCase()){
     case 'r': onNoteBeforeCursor(repeatSelection); return true;
     case '.': toggleDot(); return true;
+    case 's': slurOnSelection(); return true;
+    case 'x': onNoteBeforeCursor(flipStems); return true;
+    case 'q': openClefs(); return true;
     case 'n': switchTab('notes'); return true;
     case 'i': case 'm': switchTab('parts'); return true;
     case 'k': case 't': switchTab('score'); return true;
@@ -113,7 +121,11 @@ document.addEventListener('keydown', e=>{
   if(!keyIsForStaff(e.target)) return;
   // Songs or the ··· menu is open: Escape closes it, and nothing else may
   // write onto the staff hidden behind it.
-  if(typeof sheetOpen==='function' && sheetOpen()){ if(e.key==='Escape'){ e.preventDefault(); closeSheet(); } return; }
+  if(typeof sheetOpen==='function' && sheetOpen()){
+    if(e.key==='Escape'){ e.preventDefault(); closeSheet(); }
+    else if(/^[1-4]$/.test(e.key)&&document.getElementById('sheet-clef').classList.contains('on')){ e.preventDefault(); closeSheet(); putClef(CLEFS[e.key-1][0]); }
+    return;
+  }
   if((e.ctrlKey||e.metaKey)?commandKey(e,e.key):plainKey(e,e.key)) e.preventDefault();
 });
 // The same three from a menu bar (the Mac app's Edit menu), which sends no key press.
@@ -127,15 +139,16 @@ document.addEventListener('keydown', e=>{
 const CMD=MAC?'⌘':'Ctrl+', ALT=MAC?'⌥':'Alt+', SHIFT=MAC?'⇧':'Shift+';
 const SHORTCUTS=[
   ['Write',[['A – G','Write that note'],[SHIFT+'A – G','Add it to the chord'],['2 – 9','Add an interval above'],[SHIFT+'2 – 9','Add an interval below'],
-    ['0','Rest'],['R','Repeat the note or passage'],[CMD+'2 – 9','Tuplet ('+CMD+'3 is a triplet)'],['Delete','Turn into a rest'],[CMD+'Delete','Delete and close the gap']]],
+    ['0','Rest'],['S','Slur, or tie if it is the same note'],['R','Repeat the note or passage'],[CMD+'2 – 9','Tuplet ('+CMD+'3 is a triplet)'],['Delete','Turn into a rest'],[CMD+'Delete','Delete and close the gap']]],
   ['Number keypad, or '+ALT+'number',[['1  2  3  4  5  6','32nd, 16th, 8th, quarter, half, whole'],['.','Dot'],['7  8  9','Natural, sharp, flat'],
+    ['Ctrl+.  Ctrl+>','Staccato, accent'],...(MAC?[['⌘.','Dot this note only, on or off']]:[]),
     [MAC?'=  /  *':'/  *  -','Accent, staccato, tenuto (keypad only)']]],
-  ['Move a note',[['↑  ↓','One step'],[CMD+'↑  ↓','An octave'],[SHIFT+ALT+'↑  ↓','A half step'],]],
+  ['Move a note',[['↑  ↓','One step'],[CMD+'↑  ↓','An octave'],[SHIFT+ALT+'↑  ↓','A half step'],['X','Flip the stem or beam']]],
   ['Get around',[['←  →','Previous or next note'],[CMD+'←  →','Previous or next bar'],[ALT+'↑  ↓','Pick a note in the chord'],[CMD+ALT+'↑  ↓','Staff above or below'],
     [SHIFT+'←  →','Extend the selection'],[CMD+SHIFT+'←  →','Extend it by a bar'],[SHIFT+'↑  ↓','Extend it to another staff'],[CMD+'A','Select all'],['Esc','Stop, or clear the selection'],['Home  End','Scroll the staff']]],
   ['Edit',[[CMD+'Z',  'Undo'],[MAC?'⇧⌘Z':'Ctrl+Y','Redo'],[CMD+'C  '+CMD+'X  '+CMD+'V','Copy, cut, paste']]],
   ['Play',[['Space','Play or stop'],['P','Play from the selection'],[CMD+'[','Back to the start']]],
-  ['Open',[['H  '+SHIFT+'H','Crescendo or diminuendo under the selection'],['I','Instruments'],['M','Volumes'],['K  T','Key, time signature'],[CMD+'E','Dynamics'],[CMD+'L','Lyrics'],[CMD+ALT+'T','Tempo words'],['?','This list']]]
+  ['Open',[['H  '+SHIFT+'H','Crescendo or diminuendo under the selection'],['I','Instruments'],['M','Volumes'],['K  T','Key, time signature'],[CMD+'E','Dynamics'],[CMD+'L','Lyrics'],[CMD+ALT+'T','Tempo words'],['Q','Clefs'],['?','This list']]]
 ];
 (()=>{
   const host=document.getElementById('keys-list'); if(!host) return;

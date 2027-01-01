@@ -453,11 +453,21 @@ function setDur(dNew){
   else refreshDurRow();
 }
 function toggleDot(){
-  dotted=!dotted;
-  document.getElementById('rest-btn').innerHTML=durIcon(selDur,true,dotted);
+  if(getRange()){ toast('Pick one note to dot it.','warn'); return; }
   const n=selectedNoteAny();
+  dotted=n?!decomposeDur(n.dur).dot:!dotted;
+  document.getElementById('rest-btn').innerHTML=durIcon(selDur,true,dotted);
   if(n){ const d=decomposeDur(n.dur); resizeNote(selectedNote.partIdx,selectedNote.noteIdx,composeDur(d.base,!d.dot,d.tupN,d.rest)); render(); updateSelectionUI(); }
   else refreshDurRow();
+}
+// Dots or undots one note, the selected one or the one just written, and leaves the length
+// of what you write next alone.
+function dotThisNote(){
+  onNoteBeforeCursor(()=>{
+    const was=dotted, one=!!selectedNote;
+    toggleDot();
+    if(one){ dotted=was; document.getElementById('rest-btn').innerHTML=durIcon(selDur,true,dotted); }
+  });
 }
 // Marks the next notes entered (or the selected note) as part of an N-tuplet —
 // drawVoice() groups consecutive runs of N same-N-flagged notes under a bracket.
@@ -551,6 +561,13 @@ function setSticking(v){
   pendingSticking=v; highlightSticking(v);
 }
 function toggleArt(a){
+  if(getRange()){
+    // On a passage: everywhere, unless every note already has it.
+    const ns=selTargets().map(t=>parts[t.partIdx].notes[t.noteIdx]), off=ns.every(n=>(n.arts||[]).includes(a));
+    ns.forEach(n=>{ n.arts=(n.arts||[]).filter(x=>x!==a); if(!off) n.arts.push(a); });
+    render(); updateSelectionUI();
+    return;
+  }
   const n=currentEditableNote();
   if(n){
     n.arts=n.arts||[];

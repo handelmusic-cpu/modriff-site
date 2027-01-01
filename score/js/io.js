@@ -185,7 +185,7 @@ function applyProject(d){
   // everything in them was entered at concert pitch — so a saved trumpet part
   // must keep sounding where it was written. Only parts created since then
   // inherit their instrument's default.
-  parts=(d.parts||[]).map(p=>({...p,hairpins:p.hairpins||[],transpose:p.transpose||0,
+  parts=(d.parts||[]).map(p=>({...p,hairpins:p.hairpins||[],slurs:p.slurs||[],clefs:p.clefs||[],transpose:p.transpose||0,
     volume:(p.volume==null?100:p.volume),muted:!!p.muted,notes:(p.notes||[]).map(normalizeNote)}));
   // Solo is a listening gesture, not part of the song — never carry one in
   // from a saved file, or a score reopens with most of it inexplicably silent.
@@ -461,17 +461,15 @@ function scoreMidiBytes(only){
     if(only && !only.includes(pi)) return;
     const inst=IMAP[part.instId]||IMAP['piano'];
     const vels=velocityMap(part);
-    const raw=[];
-    let bt=0;
+    const raw=[], strikes=strikesFor(part);
+    let bt=0, before=null;
     playOrder.forEach(mi=>{
       resolveMeasureNotes(allM[pi],mi).forEach(n=>{
         const beats=durBeats(n.dur);
-        const soundBeats=(n.soundBeats!=null)?n.soundBeats:beats;
         const tick=Math.round(bt*PPQ);
         if(!n.rest && !n.repeatBars && !n.tieFrom && (n.midiVals||[]).length){
           const vel=Math.max(1,Math.min(127,Math.round(((n.srcIdx!=null&&vels[n.srcIdx]!=null)?vels[n.srcIdx]:DEFAULT_VEL)*127)));
-          const hold=articulationHold(n);
-          const dt=Math.max(1,Math.round(soundBeats*PPQ*hold));
+          const {hold,groups}=strikes(n,before);
           // Grace notes sound just before the beat, as they do on playback.
           (n.grace||[]).forEach((g,gi,arr)=>{
             if(g.midi==null) return;
@@ -490,13 +488,16 @@ function scoreMidiBytes(only){
               });
             }
           } else {
-            n.midiVals.forEach(m=>{
-              raw.push({tick,on:1,midi:m,vel});
-              raw.push({tick:tick+dt,on:0,midi:m,vel:0});
+            groups.forEach(g=>{
+              const dt=Math.max(1,Math.round(g.beats*PPQ*hold));
+              g.midis.forEach(m=>{
+                raw.push({tick,on:1,midi:m,vel});
+                raw.push({tick:tick+dt,on:0,midi:m,vel:0});
+              });
             });
           }
         }
-        bt+=beats;
+        bt+=beats; before=n.srcIdx;
       });
     });
     // A drum set's notes are staff positions; a .mid wants the GM drum each one is.
@@ -551,6 +552,7 @@ function openPartInRiff(){
 // score puts them, ties where notes cross them.
 const XML_TYPE_OUT={w:'whole',h:'half',q:'quarter','8':'eighth','16':'16th','32':'32nd'};
 const ART_TO_XML={'a.':'staccato','a>':'accent','a-':'tenuto','a^':'strong-accent'};
+const CLEF_XML={treble:['G',2],bass:['F',4],alto:['C',3],tenor:['C',4],percussion:['percussion',2]};
 const XML_DIVISIONS=48;   // divisions per quarter note; 48 covers triplets and 32nds
 function keyFifthsOf(keyId){ return MAJOR_TO_FIFTHS[KMAP[keyId]?.vfSig]??0; }
 function buildMusicXML(){
@@ -577,7 +579,9 @@ function buildMusicXML(){
 
   parts.forEach((part,pi)=>{
     out.push('<part id="P'+(pi+1)+'">');
-    const semis=isTransposing(part);
+    const semis=isTransposing(part), clefs=clefLayout(part,allM[pi]), slurs=part.slurs||[];
+    const xmlClef=(c,attr='')=>{ const [sign,line]=CLEF_XML[c]||CLEF_XML.treble; return '<clef'+attr+'><sign>'+sign+'</sign><line>'+line+'</line></clef>'; };
+    let prevClef=null;
     let prevKey=null, prevSig=null;
     for(let mi=0;mi<numM;mi++){
       const ts=timeSigAt(mi), kid=keyAt(mi);
@@ -593,9 +597,12 @@ function buildMusicXML(){
       }
       if(mi===0){
         attrs.unshift('<divisions>'+XML_DIVISIONS+'</divisions>');
-        const cl=partClefFor(part);
-        const clef=cl==='bass'?['F',4]:cl==='alto'?['C',3]:cl==='percussion'?['percussion',2]:['G',2];
-        attrs.push('<clef>'+(clef[0]==='percussion'?'<sign>percussion</sign><line>2</line>':'<sign>'+clef[0]+'</sign><line>'+clef[1]+'</line>')+'</clef>');
+      }
+      const bar=clefs(mi);
+      if(bar.open!==prevClef) attrs.push(xmlClef(bar.open));
+      prevClef=bar.end||Object.values(bar.at).pop()||bar.open;
+      if(bar.end) prevClef=null;                     // written at the head of the next bar
+      if(mi===0){
         if(semis){
           // MusicXML's chromatic is what you add to the *written* pitch to get
           // the sounding one, so it is the opposite sign to our `transpose`.
@@ -613,7 +620,8 @@ function buildMusicXML(){
       if(mi===0&&pi===0) out.push('<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>'+bpm+'</per-minute></metronome></direction-type><sound tempo="'+bpm+'"/></direction>');
       prevKey=kid; prevSig=ts.sig;
 
-      (allM[pi][mi]||[]).forEach(n=>{
+      (allM[pi][mi]||[]).forEach((n,li)=>{
+        if(bar.at[li]) out.push('<attributes>'+xmlClef(bar.at[li])+'</attributes>');
         if(n.repeatBars){
           // No stored notes to write; emit a whole-measure rest so the bar
           // still holds its time in another program.
@@ -635,6 +643,8 @@ function buildMusicXML(){
         // Spelled exactly as it is drawn — including whatever enharmonic the
         // user chose — with alter derived from the pitch rather than re-guessed.
         const disp=displayKeys(n,part,mi);
+        const tiedOn=n.tieTo?[]:tiedHeads(part.notes,n.srcIdx).map(h=>h[0]);
+        const tiedIn=n.tieFrom?[]:tiedHeads(part.notes,n.srcIdx-1).map(h=>h[1]);
         n.midiVals.forEach((m,ci)=>{
           const written=m+semis;
           const kk=String((disp.keys||[])[ci]||'C/4').split('/');
@@ -645,8 +655,9 @@ function buildMusicXML(){
           if(ci>0) bits.push('<chord/>');
           bits.push('<pitch><step>'+step+'</step>'+(alter?'<alter>'+alter+'</alter>':'')+'<octave>'+oct+'</octave></pitch>');
           bits.push('<duration>'+dur+'</duration>');
-          if(n.tieFrom) bits.push('<tie type="stop"/>');
-          if(n.tieTo)   bits.push('<tie type="start"/>');
+          const stop=n.tieFrom||tiedIn.includes(ci), start=n.tieTo||tiedOn.includes(ci);
+          if(stop)  bits.push('<tie type="stop"/>');
+          if(start) bits.push('<tie type="start"/>');
           bits.push('<voice>1</voice><type>'+type+'</type>');
           if(d.dot) bits.push('<dot/>');
           const dispAcc=(disp.vfAccs||[])[ci];
@@ -657,8 +668,13 @@ function buildMusicXML(){
             bits.push('<time-modification><actual-notes>'+d.tupN+'</actual-notes><normal-notes>'+occ+'</normal-notes></time-modification>');
           }
           const notations=[];
-          if(n.tieFrom) notations.push('<tied type="stop"/>');
-          if(n.tieTo)   notations.push('<tied type="start"/>');
+          if(stop)  notations.push('<tied type="stop"/>');
+          if(start) notations.push('<tied type="start"/>');
+          if(ci===0) slurs.forEach((s,k)=>{
+            if(!isPitched(part.notes[s.start])||!isPitched(part.notes[s.end])) return;
+            if(s.end===n.srcIdx&&!n.tieTo)     notations.push('<slur type="stop" number="'+(k%6+1)+'"/>');
+            if(s.start===n.srcIdx&&!n.tieFrom) notations.push('<slur type="start" number="'+(k%6+1)+'"/>');
+          });
           const arts=(n.arts||[]).map(a=>ART_TO_XML[a]).filter(Boolean);
           if(arts.length) notations.push('<articulations>'+arts.map(a=>'<'+a+'/>').join('')+'</articulations>');
           if((n.arts||[]).includes('ao')) notations.push('<fermata/>');
@@ -698,12 +714,11 @@ const PRINT_SYS_W=720; // ~ usable Letter-page width in CSS px at 96dpi after 14
 function buildPrintSystems(partsSubset){
   const VF=Vex.Flow;
   const {Renderer,Stave,StaveConnector,StaveHairpin,Barline}=VF;
-  const kd=KMAP[currentKeyId];
   const allM=partsSubset.map(p=>toMeasures(p.notes));
   const numM=Math.max(...allM.map(m=>m.length),1);
   const numP=partsSubset.length;
-  const partClefs=partsSubset.map(partClefFor);
-  const mws=Array.from({length:numM},(_,mi)=>calcMW(allM,mi));
+  const clefs=partsSubset.map((p,pi)=>clefLayout(p,allM[pi]));
+  const mws=Array.from({length:numM},(_,mi)=>calcMW(allM,mi,clefs));
 
   const systems=[]; let cur=[], curW=0;
   for(let mi=0;mi<numM;mi++){
@@ -714,7 +729,6 @@ function buildPrintSystems(partsSubset){
   if(cur.length)systems.push(cur);
 
   const partOffsets=new Array(numP).fill(0);
-  const vfRefs=partsSubset.map(()=>({}));
   const svgBlocks=[];
 
   systems.forEach(measureIdxs=>{
@@ -724,7 +738,7 @@ function buildPrintSystems(partsSubset){
     const renderer=new Renderer(div,Renderer.Backends.SVG);
     renderer.resize(sysW,sysH);
     const ctx=renderer.getContext();
-    const rangeStart=partOffsets.slice();
+    const vfRefs=partsSubset.map(()=>({}));   // this line's notes only
 
     let x=10;
     measureIdxs.forEach((mi,localIdx)=>{
@@ -732,15 +746,16 @@ function buildPrintSystems(partsSubset){
       const mw=first?mws[mi]+FX:mws[mi];
       const staves=partsSubset.map((p,pi)=>{
         const inst=IMAP[p.instId]||IMAP['piano'];
-        const cl=partClefs[pi];
+        const cl=clefs[pi](mi);
         const sy=TP+pi*PG;
         const st=new Stave(x,sy,mw);
         if(inst.staffLines===1)st.setConfigForLines([{visible:false},{visible:false},{visible:true},{visible:false},{visible:false}]);
-        if(first){ st.addClef(cl).addKeySignature(partVfSig(p,mi)).addTimeSignature(timeSigAt(mi).sig); }
+        if(first){ st.addClef(cl.open).addKeySignature(partVfSig(p,mi)).addTimeSignature(timeSigAt(mi).sig); }
         else{
           if(keyChangeAt(mi)) st.addKeySignature(partVfSig(p,mi),partVfSig(p,mi-1));
           if(sigChangeAt(mi)) st.addTimeSignature(timeSigAt(mi).sig);
         }
+        if(cl.end) st.addEndClef(cl.end,'small');
         if(repeatStartMeasures.includes(mi))st.setBegBarType(Barline.type.REPEAT_BEGIN);
         if(repeatEndMeasures.includes(mi))st.setEndBarType(Barline.type.REPEAT_END);
         st.setContext(ctx).draw();
@@ -758,8 +773,8 @@ function buildPrintSystems(partsSubset){
       }
       staves.forEach((st,pi)=>{
         const noteData=allM[pi][mi]||[];
-        const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOffsets[pi],partClefs[pi],partsSubset[pi],timeSigAt(mi),mi);
-        noteData.forEach((_,li)=>{ if(vfNotes[li])vfRefs[pi][partOffsets[pi]+li]={vfNote:vfNotes[li],stave:st}; });
+        const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOffsets[pi],clefs[pi](mi),partsSubset[pi],timeSigAt(mi),mi);
+        noteRefs(vfRefs[pi],noteData,vfNotes,st);
         partOffsets[pi]+=noteData.length;
       });
       x+=mw;
@@ -769,7 +784,6 @@ function buildPrintSystems(partsSubset){
     // a line break is dropped for print (a real, if rare, engraving edge case).
     partsSubset.forEach((part,pi)=>{
       (part.hairpins||[]).forEach(hp=>{
-        if(hp.start<rangeStart[pi]||hp.end>=partOffsets[pi])return;
         const s=vfRefs[pi][hp.start],e=vfRefs[pi][hp.end];
         if(!s||!e)return;
         try{
@@ -778,6 +792,7 @@ function buildPrintSystems(partsSubset){
           h.setContext(ctx).setStave(s.stave).draw();
         }catch(err){}
       });
+      drawTiesAndSlurs(ctx,part,vfRefs[pi]);
     });
 
     const svg=div.querySelector('svg');
@@ -1047,8 +1062,8 @@ function parseMusicXML(text){
   const outParts=[];
   partEls.forEach(partEl=>{
     // key = "staff/voice"; each holds {notes, cursor} in divisions.
-    const lines=new Map();
-    const lineFor=k=>{ if(!lines.has(k)) lines.set(k,{notes:[],cursor:0,staff:k.split('/')[0],voice:k.split('/')[1]}); return lines.get(k); };
+    const lines=new Map(), staffClefs={};   // {staff: [{beat, clef}]}
+    const lineFor=k=>{ if(!lines.has(k)) lines.set(k,{notes:[],slurs:[],open:{},cursor:0,staff:k.split('/')[0],voice:k.split('/')[1]}); return lines.get(k); };
     let divisions=1, measureStart=0;
     [...partEl.querySelectorAll('measure')].forEach(m=>{
       const dv=m.querySelector('attributes > divisions');
@@ -1060,6 +1075,11 @@ function parseMusicXML(text){
         const tag=c.tagName;
         if(tag==='backup'){ cursor-=parseInt(c.querySelector('duration')?.textContent||'0')||0; return; }
         if(tag==='forward'){ cursor+=parseInt(c.querySelector('duration')?.textContent||'0')||0; return; }
+        if(tag==='attributes') c.querySelectorAll('clef').forEach(x=>{
+          const name=x.querySelector('sign')?.textContent.trim()+(x.querySelector('line')?.textContent.trim()||'');
+          const clef=({G:'treble',G2:'treble',F:'bass',F4:'bass',C3:'alto',C:'alto',C4:'tenor'})[name], staff=x.getAttribute('number')||'1';
+          if(clef) (staffClefs[staff]=staffClefs[staff]||[]).push({beat:cursor/divisions,clef});
+        });
         if(tag!=='note') return;
         const nEl=c;
         const staff=nEl.querySelector('staff')?.textContent.trim()||'1';
@@ -1087,6 +1107,7 @@ function parseMusicXML(text){
             const oct=parseInt(pit.querySelector('octave').textContent);
             const acc=alterToAcc(xmlAlter(pit));
             prev.keys.push(step+'/'+oct); prev.vfAccs.push(xmlAcc(nEl)); prev.midiVals.push(noteToMidi(step,acc,oct));
+            if(nEl.querySelector('tie[type="start"]')) prev.tie=true;
           }
           return;
         }
@@ -1108,6 +1129,14 @@ function parseMusicXML(text){
           const acc=alterToAcc(xmlAlter(pit));
           const lyr=nEl.querySelector('lyric text')?.textContent.trim()||null;
           line.notes.push({keys:[step+'/'+oct],dur,vfAccs:[xmlAcc(nEl)],midiVals:[noteToMidi(step,acc,oct)],rest:false,lyric:lyr,dyn:null,arts:[],tempo:null,grace:[],rud:null,sticking:null});
+          const at=line.notes.length-1;
+          if(nEl.querySelector('tie[type="start"]')) line.notes[at].tie=true;
+          nEl.querySelectorAll('notations > slur').forEach(s=>{
+            const no=s.getAttribute('number')||'1', type=s.getAttribute('type');
+            if(type==='stop'&&line.open[no]<at) line.slurs.push({start:line.open[no],end:at});
+            if(type==='stop') delete line.open[no];
+          });
+          nEl.querySelectorAll('notations > slur[type="start"]').forEach(s=>{ line.open[s.getAttribute('number')||'1']=at; });
         }
         lastKey=key;
         cursor+=xmlDur; line.cursor=cursor;
@@ -1122,7 +1151,8 @@ function parseMusicXML(text){
       if(!l.notes.length) return;
       // Only name the extra voices; the first one carries the part's own name.
       const multi=[...lines.keys()].filter(o=>o.split('/')[0]===l.staff).length>1;
-      outParts.push({notes:l.notes,staff:l.staff,name:pname&&!multi?pname:(pname?pname+' v'+l.voice:null)});
+      const cs=staffClefs[l.staff]||[], first=cs.filter(c=>c.beat<1e-3).pop();
+      outParts.push({notes:l.notes,slurs:l.slurs,clef:first?.clef,clefs:cs.filter(c=>c.beat>=1e-3),staff:l.staff,name:pname&&!multi?pname:(pname?pname+' v'+l.voice:null)});
     });
   });
   return {keyId,timeSig,bpm,parts:outParts};
@@ -1188,12 +1218,12 @@ function importToProject(name,data){
   if(!data.parts.length||!data.parts.some(p=>p.notes.length))throw new Error('No notes found in file');
   const newParts=data.parts.filter(p=>p.notes.length).map((pp,i)=>{
     if(pp.drums) return {id:i+1,name:pp.name||'Drums',instId:'drumset',clef:'percussion',notes:pp.notes,hairpins:[],transpose:0};
-    let clef=pp.staff==='2'?'bass':pp.staff==='1'?'treble':null;
+    let clef=pp.clef||(pp.staff==='2'?'bass':pp.staff==='1'?'treble':null);
     if(!clef){const mids=pp.notes.flatMap(n=>n.midiVals);const avg=mids.length?mids.reduce((a,b)=>a+b,0)/mids.length:64;clef=avg<57?'bass':'treble';}
     // Use the name the file gave the part where there is one, rather than
     // renaming everybody Treble/Bass/Part 3.
     const nm=pp.name||(clef==='bass'?'Bass':(i===0?'Treble':'Part '+(i+1)));
-    return {id:i+1,name:nm,instId:'piano',clef,notes:pp.notes,hairpins:[],transpose:0};
+    return {id:i+1,name:nm,instId:'piano',clef,notes:pp.notes,hairpins:[],slurs:pp.slurs||[],clefs:pp.clefs||[],transpose:0};
   });
   const proj={parts:newParts,pid:newParts.length+1,apIdx:0,keyId:data.keyId||'C',timeSig:data.timeSig||'4/4',bpm:data.bpm||80};
   const id='p'+Date.now();
