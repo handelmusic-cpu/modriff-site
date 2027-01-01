@@ -119,4 +119,6 @@ export const fileOf = e => (Array.isArray(e) ? e[0] : e);
 const owner = new Map();
 for (const e of BANK_B) owner.set(fileOf(e), 'free');
 for (const k of KITS) for (const e of k.pads) if (!owner.has(fileOf(e))) owner.set(fileOf(e), k.pack);
+// Single sounds outside any kit that belong with a pack's.
+for (const [id, files] of [['east', 'tabla/ge0a tabla/na0a tabla/te0a tabla/tin0a clay/udutap0a'], ['latin', 'latin/conga0a'], ['screen', 'bellsfx/sleigh0a']]) for (const f of files.split(' ')) owner.set(f + '.mp3', id);
 export const packOf = file => owner.get(file) || 'free';

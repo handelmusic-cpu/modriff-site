@@ -15,6 +15,9 @@ export function filterOf(x) {
   return x < 0 ? [1, 1 + x * 0.88] : [2, 0.12 + x * 0.72];
 }
 
+// With `band` on, the same knob slides a band from the bottom to the top.
+const padFilter = p => (p.band ? [3, (p.filter + 1) / 2] : filterOf(p.filter));
+
 // The decay knob, 1 (the whole sound) down to 0 (20 ms), in seconds; 0 seconds tells the player "whole".
 export const decaySeconds = x => (x >= 0.995 ? 0 : 0.02 * Math.pow(200, x));
 
@@ -24,9 +27,9 @@ export function packPads({ pads, kits }, idOf) {
   const solo = kits.some(k => k.solo);
   const out = new Float64Array(pads.length * PAD_FIELDS);
   pads.forEach((p, i) => {
-    const [type, cutoff] = filterOf(p.filter), k = kits[i >> 4] || { vol: 0.8, pan: 0 }, off = k.mute || (solo && !k.solo);
+    const [type, cutoff] = padFilter(p), k = kits[i >> 4] || { vol: 0.8, pan: 0 }, off = k.mute || (solo && !k.solo);
     out.set([idOf(p), p.start, p.end ?? -1, p.root, p.fine, p.pitch, B(p.reverse), p.gain * p.gain * 1.25 * k.vol * k.vol / 0.64, Math.max(-1, Math.min(1, p.pan + k.pan)), p.attack * p.attack,
-      p.release, type, cutoff, p.reso, B(p.hold), B(p.hold), p.delay, p.reverb, B(p.mute || off), B(p.solo && !off),
+      p.release, type, cutoff, p.reso, B(p.hold), B(p.hold || p.mono), p.delay, p.reverb, B(p.mute || off), B(p.solo && !off),
       decaySeconds(p.decay), p.punch, p.drive, p.choke ? (i >> 4) * 8 + p.choke : 0], i * PAD_FIELDS);
   });
   return out;

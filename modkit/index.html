@@ -94,16 +94,17 @@
     <div id="kits" role="group" aria-label="Kits that play together"></div>
     <div class="modes">
       <div class="seg grow" role="group" aria-label="What the pads play">
-        <button data-padmode="pads" title="Sixteen sounds">Pads</button><button data-padmode="levels" title="One sound, sixteen levels">Levels</button><button data-padmode="notes" title="One sound, sixteen notes">Notes</button>
+        <button data-padmode="pads" title="Sixteen sounds">Pads</button><button data-padmode="levels" title="One sound, sixteen levels">Levels</button><button data-padmode="notes" title="One sound, sixteen notes of a scale">Notes</button><button data-padmode="keys" title="One sound on a piano">Keys</button>
       </div>
       <button id="repeatBtn" aria-pressed="false" title="Hold a pad and it repeats">Repeat</button>
     </div>
     <div class="modes sub" id="rates" role="group" aria-label="Repeat rate" hidden></div>
     <div class="modes sub" id="scaleRow" hidden>
-      <select id="scaleSel" aria-label="Scale"></select>
+      <select id="scaleSel" aria-label="Scale"></select><output id="keysName"></output>
       <button id="octDown" aria-label="Octave down">Oct −</button><button id="octUp" aria-label="Octave up">Oct +</button>
     </div>
-    <div id="grid"></div>
+    <div id="grid" class="face"></div>
+    <div id="piano" class="face" role="group" aria-label="Piano keys for the chosen pad" hidden></div>
   </section>
 
   <section id="view-sound" aria-label="Sound" hidden>
@@ -122,7 +123,7 @@
       <button id="holdBtn" aria-pressed="false" title="Sounds only while the pad is held">Hold</button>
       <button id="revBtn" aria-pressed="false">Reverse</button>
       <button id="chokeBtn" title="Pads with the same choke number cut each other off">Choke off</button>
-      <button id="clearPad">Clear</button>
+      <button id="moreBtn" aria-haspopup="dialog" title="Root note, Normalize, WAV, Clear">More</button>
     </div>
     <div id="strip" class="strip" role="group" aria-label="Pads"></div>
   </section>
@@ -223,6 +224,14 @@
   <button id="recGo" class="big"><svg><use href="#i-rec"/></svg><span>Record</span></button>
 </dialog>
 
+<dialog id="moreDlg" aria-labelledby="moreTitle">
+  <div class="heading"><h2 id="moreTitle"></h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="step" title="The note this sound is, so that keys play it in tune"><button id="rootDown" aria-label="Root note lower">−</button><span>Root note<output id="rootNote"></output></span><button id="rootUp" aria-label="Root note higher">+</button></div>
+  <label class="check"><input id="monoPad" type="checkbox"><span>One note at a time: a new one cuts off the last</span></label>
+  <label class="check"><input id="bandPad" type="checkbox"><span>Band filter: keeps one slice of the sound</span></label>
+  <div class="pairs"><button id="normPad" title="Brings the loudest moment up to full">Normalize</button><button id="wavPad">Save as WAV</button><button id="clearPad" class="danger both">Clear pad</button></div>
+</dialog>
+
 <dialog id="chopDlg" aria-labelledby="chopTitle">
   <div class="heading"><h2 id="chopTitle">Chop</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <canvas id="chopWave" aria-hidden="true"></canvas>
@@ -244,7 +253,7 @@
     <button id="grooveBtn"><svg><use href="#i-grid"/></svg>Grooves</button>
     <button id="linkBtn" hidden>Ableton Link</button><button id="helpBtn">How it works</button>
     <button id="newProj" class="danger">New project</button>
-    <input id="projIn" type="file" accept=".modkit" hidden>
+    <input id="projIn" type="file" accept=".modkit,.modsampler" hidden>
   </div>
   <label class="check"><input id="snapRec" type="checkbox"><span>Put recorded hits on the grid</span></label>
   <label class="check"><input id="touchVel" type="checkbox"><span>Lower on a pad is softer</span></label>
@@ -274,7 +283,7 @@
 
 <dialog id="helpDlg" aria-labelledby="helpTitle">
   <div class="heading"><h2 id="helpTitle">How it works</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-  <p><strong>Pads.</strong> Play them. Levels puts the chosen sound on every pad from soft to loud; Notes puts it on every pad at a different pitch. With Repeat on, a held pad keeps hitting at the rate you pick, and sliding down softens it.</p>
+  <p><strong>Pads.</strong> Play them. Levels puts the chosen sound on every pad from soft to loud; Notes puts it on every pad at a different pitch of a scale; Keys turns the pads into a piano for it, and a finger that slides plays every key it crosses. With Repeat on, a held pad keeps hitting at the rate you pick, and sliding down softens it.</p>
   <p><strong>Keep.</strong> Play first, decide after. Whatever you just played goes into the clip when you tap Keep, even if nothing was recording. Played with the beat stopped, it sets the tempo too.</p>
   <p><strong>Roll.</strong> Tap to add a hit, tap it to take it away, drag it to move it. Drag a note's right end to make it longer, or up and down there to change how hard it is; the strip at the bottom does that for a whole run. Two fingers zoom. Hold, then drag, to select. Pull the orange flag to change how long the clip is. The names on the left play; the corner above them goes to the next kit.</p>
   <p><strong>Steps.</strong> A row of boxes for each pad. Tap to add a hit, drag up or down on it for how hard, drag along a row to paint. Each row can have its own number of steps, speed, direction and swing: five steps against sixteen keep moving against each other. Hold a hit for tuplets; tap one of its numbers to rest it. Follow clip puts a row back with the others.</p>
@@ -282,7 +291,7 @@
   <p><strong>Kits.</strong> Up to six play at once. The numbered row picks the one on the pads, + adds another, and a tap on the lit one changes it or takes it out. Every kit has its own hits in each clip, and its own level, pan, Mute and Solo in Mix. Any pack can be tried before it is bought.</p>
   <p><strong>Grooves.</strong> In the Project menu. Save groove keeps what this clip's kits play, under a name, for any other project. Tap one to put it in the clip you are on.</p>
   <p><strong>Sound.</strong> Trim with the white handles. Punch fills in the body of a drum without making its peak louder; Drive dirties it; Filter goes low to the left and high to the right. Drag a knob up or down, double-tap to put it back. Record a sound or load files of your own: several at once fill the pads in order, and all of them stay in Sounds under My samples. Chop a loop across a kit of its own.</p>
-  <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. Space plays, Delete removes what is selected, arrows move it.</p>
+  <p><strong>Computer keys.</strong> 1 to 4, Q to R, A to F and Z to V are the pads. With Keys on, A to the quote mark is a piano, the row above it the black keys, and Z and X change octave. Space plays, Delete removes what is selected, arrows move it.</p>
   <p class="note">The sounds are recordings released to the public domain (CC0) by the Versilian Community Sample Library, the FreePats project, plotzki on Freesound and others, plus a few made for mõdRïff. Thank you. Nothing leaves your device.</p>
 </dialog>
 <noscript>Turn on JavaScript to play mõdKït.</noscript>

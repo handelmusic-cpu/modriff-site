@@ -5,6 +5,7 @@ import { Steps } from './steps.js';
 import { RATES, DIRS, MAX_STEPS, laneOf, stepsOf, isPlain, makeLane, dropLane, settle, flat, hasHits, placeIn, timeOf } from './lanes.js';
 import { Wave } from './wave.js';
 import { setupMidi } from './midi.js';
+import { Keys, SPAN, typedKey, lowest } from './keys.js';
 import * as store from './store.js';
 import * as N from './notes.js';
 import { T16, BEAT, BAR, GRIDS, clipTicks } from './notes.js';
@@ -18,7 +19,7 @@ import { STYLES, grooveFrom, seats, layGroove, shelf } from './grooves.js';
 import { OP, EV, DELAY_BEATS, stepOf, packPads, packMix, packSeq } from './wire.js';
 import { makePlayer, renderWav } from './engine.js';
 import { NATIVE, call, kit as native, listen, bytesToB64, b64ToBytes } from './native.js';
-import { noteName, levelGain, tidy, detectPitch, onsets, evenCuts, regions, fitTempo, encodeWav, slice } from './dsp.js';
+import { noteName, levelGain, tidy, detectPitch, onsets, evenCuts, regions, fitTempo, encodeWav, slice, reverse, normalize } from './dsp.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -287,6 +288,7 @@ function glow(i, note) {
   roll.flash(i, note);
   steps.flash(i);
   stage().draw();
+  if (padMode === 'keys' && i === P.selected) keys.flash(P.pads[i].root + note);
   const els = [];
   if (i >> 4 !== P.bank && $('kits').children[i >> 4]) els.push($('kits').children[i >> 4]);   // a kit that plays off the screen
   for (const el of $('grid').children) { const [p, n, v] = plays(Number(el.dataset.k)); if (p === i && n === note && (!v || el.classList.contains('down'))) els.push(el); }
@@ -335,6 +337,16 @@ function buildPads() {
     $('strip').append(el);
   }
 }
+let keys;
+const keyNote = n => clamp(n - P.pads[P.selected].root, -SPAN, SPAN);
+function buildKeys() {
+  const on = new Map();   // the pad and pitch a key started, should another pad be chosen while it is down
+  keys = new Keys($('piano'), {
+    down: (n, vel) => { const t = [P.selected, keyNote(n)]; on.set(n, t); hit(t[0], t[1], vel); },
+    up: n => { const t = on.get(n); on.delete(n); if (t) lift(...t); },
+    soft: () => prefs.touchVel,
+  });
+}
 const stripPad = k => $('strip').children[k];
 function select(i) {
   if (P.selected === i) return;
@@ -363,7 +375,14 @@ function paintPads() {
   $('repeatBtn').setAttribute('aria-pressed', repeating);
   $('rates').hidden = !repeating;
   for (const b of $('rates').children) b.setAttribute('aria-pressed', b.dataset.rate === rate);
-  $('scaleRow').hidden = padMode !== 'notes';
+  const piano = padMode === 'keys', pad = P.pads[P.selected];
+  $('grid').hidden = piano;
+  $('piano').hidden = !piano;
+  if (piano) keys.paint({ root: pad.root, octave, color: colorOf(P.selected), empty: !pad.src });
+  $('scaleRow').hidden = padMode !== 'notes' && !piano;
+  $('scaleSel').hidden = piano;
+  $('keysName').hidden = !piano;
+  $('keysName').textContent = pad.src ? pad.name : 'This pad is empty';
   $('scaleSel').value = prefs.scale;
 }
 
@@ -656,7 +675,7 @@ const KNOBS = [
   padKnob('gain', 'Level', 0, 1, 0.8, pct), padKnob('pan', 'Pan', -1, 1, 0, v => (Math.abs(v) < 0.01 ? 'Middle' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100)), { two: true }),
   padKnob('punch', 'Punch', 0, 1, 0, pct), padKnob('drive', 'Drive', 0, 1, 0, pct),
   padKnob('attack', 'Attack', 0, 1, 0, v => (v ? Math.round(v * v * 1000) + ' ms' : 'Off')), padKnob('decay', 'Decay', 0, 1, 1, v => (v >= 0.995 ? 'Whole' : (t => (t < 1 ? Math.round(t * 1000) + ' ms' : t.toFixed(1) + ' s'))(0.02 * 200 ** v))),
-  padKnob('filter', 'Filter', -1, 1, 0, v => (Math.abs(v) < 0.03 ? 'Open' : (v < 0 ? 'Low ' : 'High ') + Math.round(Math.abs(v) * 100)), { two: true }), padKnob('reso', 'Edge', 0, 1, 0.1, pct),
+  padKnob('filter', 'Filter', -1, 1, 0, v => (P.pads[P.selected].band ? 'Band ' + Math.round((v + 1) * 50) : Math.abs(v) < 0.03 ? 'Open' : (v < 0 ? 'Low ' : 'High ') + Math.round(Math.abs(v) * 100)), { two: true }), padKnob('reso', 'Edge', 0, 1, 0.1, pct),
   padKnob('delay', 'Delay', 0, 1, 0, pct), padKnob('reverb', 'Reverb', 0, 1, 0, pct),
 ];
 const mixKnob = (field, label, min, max, def, show, more = {}) => ({ label, min, max, def, show, ...more, get: () => P.mix[field], set: (v, tag) => { before(tag); P.mix[field] = v; after('mix'); } });
@@ -760,7 +779,8 @@ function setupSound() {
   $('holdBtn').onclick = () => editPad({ hold: !P.pads[P.selected].hold });
   $('revBtn').onclick = () => { editPad({ reverse: !P.pads[P.selected].reverse }); hearSoon(); };
   $('chokeBtn').onclick = () => editPad({ choke: (P.pads[P.selected].choke + 1) % 5 });
-  $('clearPad').onclick = () => { before(); P.pads[P.selected] = blankPad(); after('pads'); say('Pad ' + tagOf(P.selected) + ' is empty. Undo brings it back.'); };
+  setupMore();
+  $('clearPad').onclick = () => { $('moreDlg').close(); before(); P.pads[P.selected] = blankPad(); after('pads'); say('Pad ' + tagOf(P.selected) + ' is empty. Undo brings it back.'); };
   $('loadBtn').onclick = () => pickFiles();
   // Read before the field is emptied: emptying it empties the list as well.
   $('fileIn').onchange = () => { const list = [...$('fileIn').files]; $('fileIn').value = ''; loadFiles(list, picking); };
@@ -768,6 +788,43 @@ function setupSound() {
   $('libBtn').onclick = openLibrary;
   $('recordBtn').onclick = () => { $('recPad').textContent = 'pad ' + tagOf(P.selected); paintRecorder(); $('recState').textContent = ''; $('recDlg').showModal(); };
   $('chopBtn').onclick = openChop;
+}
+// A pack's sound leaves the app as a file, or becomes a sample of yours, only once the pack is bought.
+function owned(pad, why) { if (shop.owns(pad.pack)) return true; $('moreDlg').close(); offerPack(pad.pack, why); return false; }
+const trimmed = pad => { const s = soundOf(pad); return slice(s, pad.start, endOf(pad)); };
+function paintMore() {
+  const pad = P.pads[P.selected], s = soundOf(pad);
+  $('moreTitle').textContent = tagOf(P.selected) + ' ' + (pad.name || 'Empty');
+  $('rootNote').textContent = noteName(pad.root);
+  $('monoPad').checked = pad.mono;
+  $('bandPad').checked = pad.band;
+  for (const id of ['normPad', 'wavPad', 'rootDown', 'rootUp']) $(id).disabled = !s;
+}
+function setupMore() {
+  $('moreBtn').onclick = () => { paintMore(); $('moreDlg').showModal(); };
+  const edit = (change, tag) => { editPad(change, tag); paintMore(); hearSoon(); };
+  for (const [id, d] of [['rootDown', -1], ['rootUp', 1]]) $(id).onclick = () => edit({ root: clamp(P.pads[P.selected].root + d, 12, 108) }, 'root');
+  $('monoPad').onchange = () => edit({ mono: $('monoPad').checked });
+  $('bandPad').onchange = () => edit({ band: $('bandPad').checked });
+  $('normPad').onclick = async () => {
+    const i = P.selected, pad = P.pads[i];
+    if (!owned(pad, 'Normalize makes a new sample out of this sound.')) return;
+    const m = await addSample(normalize(trimmed(pad)), { name: pad.name || 'Sample', root: pad.root, fine: pad.fine, c: pad.c });
+    before();
+    Object.assign(P.pads[i], { src: { user: m.id }, pack: '', start: 0, end: null });
+    after('pads');
+    $('moreDlg').close();
+    say(m.name + ' is as loud as it goes.');
+    hearSoon();
+  };
+  $('wavPad').onclick = () => {
+    const pad = P.pads[P.selected];
+    if (!owned(pad, 'Trying a pack does not cover saving a WAV.')) return;
+    const part = pad.reverse ? reverse(trimmed(pad)) : trimmed(pad), ch = part.channels;
+    $('moreDlg').close();
+    download(encodeWav(ch.length === 1 ? [ch[0], ch[0]] : ch, part.rate), safeName(pad.name) + '.wav', 'audio/wav');
+    say('Saved.');
+  };
 }
 function paintSound() {
   const i = P.selected, pad = P.pads[i], s = soundOf(pad);
@@ -1362,12 +1419,12 @@ async function saveProjectFile() {
 }
 async function openBytes(buf, name = '') {
   try {
-    const { project, audio } = unpack(buf);
+    const { project, audio, sampler } = unpack(buf, name.replace(/\.modsampler$/i, '') || undefined);
     for (const [id, s] of Object.entries(audio)) { putSound('user:' + id, s); await store.saveAudio(id, s).catch(() => {}); }
     before();
     P = project;
     kitsMoved();
-    fileName = name.replace(/\.modkit$/i, '');
+    fileName = sampler ? '' : name.replace(/\.modkit$/i, '');
     roll.sel.clear();
     roll.fit();
     $('menuDlg').close();
@@ -1414,9 +1471,10 @@ function setupMenu() {
   $('grooveForm').onsubmit = saveGroove;
   $('helpBtn').onclick = () => $('helpDlg').showModal();
   if (NATIVE) { $('linkBtn').hidden = false; paintLink(); $('linkBtn').onclick = () => native('linkSettings').catch(() => {}); }
+  const lifts = new Map();   // a key let go of stops the pad it started, whichever is chosen by then
   const connect = setupMidi({
     pad: (k, vel) => { hit(P.bank * 16 + k, 0, vel); setTimeout(() => lift(P.bank * 16 + k), 60); },
-    noteOn: (n, vel) => hit(P.selected, clamp(n - 60, -48, 48), vel), noteOff: n => lift(P.selected, clamp(n - 60, -48, 48)),
+    noteOn: (n, vel) => { lifts.get(n)?.(); const i = P.selected, note = keyNote(n); lifts.set(n, () => lift(i, note)); hit(i, note, vel); }, noteOff: n => { lifts.get(n)?.(); lifts.delete(n); },
     status: (text, ok) => { $('midiStatus').textContent = text; if (ok) $('midiBtn').hidden = true; },
   });
   if (connect) $('midiBtn').onclick = connect; else { $('midiBtn').hidden = true; $('midiStatus').textContent = ''; }
@@ -1479,6 +1537,7 @@ function paint() {
 }
 const KEYS = { Digit1: 12, Digit2: 13, Digit3: 14, Digit4: 15, KeyQ: 8, KeyW: 9, KeyE: 10, KeyR: 11, KeyA: 4, KeyS: 5, KeyD: 6, KeyF: 7, KeyZ: 0, KeyX: 1, KeyC: 2, KeyV: 3 };
 const typed = new Map();
+function moveOctave(d) { octave = clamp(octave + d, -3, 2); paint(); }
 function setupKeys() {
   addEventListener('keydown', e => {
     if (e.target.matches('input:not([type=checkbox]),select') || document.querySelector('dialog[open]')) return;
@@ -1498,6 +1557,16 @@ function setupKeys() {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); return editClip(c => N.moveBy(c, list, (e.key === 'ArrowLeft' ? -1 : 1) * roll.grid), 'arrow'); }
       if (roll.mode === 'notes' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1); return editClip(() => { for (const n of list) n.note = clamp(n.note + d, -24, 47); }, 'arrow'); }
     }
+    if (padMode === 'keys') {
+      if ((e.code === 'KeyZ' || e.code === 'KeyX') && !e.repeat) return moveOctave(e.code === 'KeyZ' ? -1 : 1);
+      const at = typedKey(e.code), i = P.selected;
+      if (at < 0 || e.repeat || typed.has(e.code) || !P.pads[i].src) return;
+      const n = lowest(P.pads[i].root, octave) + at, note = keyNote(n), el = keys.at(n);
+      if (Math.abs(n - P.pads[i].root) > SPAN) return;
+      typed.set(e.code, [i, note, el]);
+      el.classList.add('down');
+      return hit(i, note, 0.85);
+    }
     const k = KEYS[e.code];
     if (k === undefined || e.repeat || typed.has(e.code)) return;
     const [i, note, fixed] = plays(k), el = [...$('grid').children].find(x => Number(x.dataset.k) === k);
@@ -1513,6 +1582,7 @@ function setupKeys() {
 
 function setup() {
   buildPads();
+  buildKeys();
   buildKitRow();
   buildClips();
   document.querySelectorAll('[data-view]:not(main)').forEach(b => { b.onclick = () => setView(b.dataset.view); });
@@ -1521,8 +1591,8 @@ function setup() {
   for (const r of Object.keys(GRIDS).filter(r => r !== '1/4T' && GRIDS[r] % 1 === 0)) { const b = document.createElement('button'); b.textContent = r; b.dataset.rate = r; b.onclick = () => { rate = r; paint(); }; $('rates').append(b); }
   for (const s of Object.keys(SCALES)) $('scaleSel').append(new Option(s, s));
   $('scaleSel').onchange = () => { prefs.scale = $('scaleSel').value; savePrefs(); paint(); };
-  $('octDown').onclick = () => { octave = Math.max(-3, octave - 1); paint(); };
-  $('octUp').onclick = () => { octave = Math.min(2, octave + 1); paint(); };
+  $('octDown').onclick = () => moveOctave(-1);
+  $('octUp').onclick = () => moveOctave(1);
   $('mini').onclick = () => setView('roll');
   $('kitBtn').onclick = () => openKits();
   document.querySelectorAll('[data-kitsort]').forEach(b => { b.onclick = () => { kitSort = b.dataset.kitsort; paintKits(); $('kitList').scrollTop = 0; }; });
@@ -1546,7 +1616,7 @@ function setup() {
   });
   // Files dropped on the page go to the chosen pad and the ones after it.
   addEventListener('dragover', e => e.preventDefault());
-  addEventListener('drop', async e => { e.preventDefault(); const list = [...e.dataTransfer.files], f = list.find(x => /\.modkit$/i.test(x.name)); if (f) openBytes(await f.arrayBuffer(), f.name); else loadFiles(list); });
+  addEventListener('drop', async e => { e.preventDefault(); const list = [...e.dataTransfer.files], f = list.find(x => /\.(modkit|modsampler)$/i.test(x.name)); if (f) openBytes(await f.arrayBuffer(), f.name); else loadFiles(list); });
 }
 
 async function boot() {

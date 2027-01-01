@@ -180,3 +180,22 @@ test('a played hit finds its step in any lane', () => {
     if (!p.straight || t > 0) assert.equal(L.placeIn(l, beat, 0.3, true).k, k, [dir, swing, rate, k].join(' '));
   }
 });
+test('a mõdSämpler project opens as two kits with its patterns as clips', async () => {
+  const S = await import('../../modsampler/project.js'), theirs = S.defaultProject();
+  Object.assign(theirs.pads[20], { src: { user: 'u1' }, name: 'Mine', filter: 'bandpass', cutoff: 0.25, mono: true, gain: 1.25, attack: 0.25, mode: 'hold' });
+  theirs.pads[1].filter = 'lowpass'; theirs.pads[1].cutoff = 0.5; theirs.pads[20].root = 48;
+  theirs.patterns[2] = { bars: 4, notes: [{ pad: 20, step: 63, note: -5, vel: 0.5, len: 2 }] };
+  const sound = { rate: 44100, channels: [Float32Array.of(0.1, -0.2, 0.3)] }, { project: p, audio, sampler } = unpack(S.pack(theirs, { u1: sound }), 'Tune');
+  assert.ok(sampler && p.name === 'Tune' && p.kits.length === 2);
+  assert.deepEqual([...audio.u1.channels[0]], [...sound.channels[0]]);
+  // Every sound it came with is in this library too, and none of it asks to be bought.
+  theirs.pads.forEach((q, i) => { assert.equal(p.pads[i].src?.lib, q.src?.lib); assert.equal(p.pads[i].pack, ''); assert.equal(p.pads[i].root, q.root); });
+  for (const s of (await import('../../modsampler/library.js')).LIBRARY) assert.ok(byFile(s.file), s.file);
+  assert.equal(p.clips[0].notes.length, theirs.patterns[0].notes.length);
+  assert.deepEqual(p.clips[2], { bars: 4, notes: [{ pad: 20, at: 1512, note: -5, vel: 0.5, len: 48 }], lanes: {} });
+  // What the player is told is what mõdSämpler's would have been.
+  const d = packPads(p, () => 1), at = (i, k) => d[i * PAD_FIELDS + k], near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' ' + b);
+  near(at(20, 7), 1.25); near(at(20, 9), 0.25); assert.equal(at(20, 11), 3); near(at(20, 12), 0.25); assert.equal(at(20, 14) + at(20, 15), 2);
+  assert.equal(at(1, 11), 1); near(at(1, 12), 0.5); near(at(0, 7), theirs.pads[0].gain);
+  assert.equal(p.mix.delayTime, '1/8.');
+});

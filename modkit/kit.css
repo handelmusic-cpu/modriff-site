@@ -76,7 +76,18 @@ h2 {font-size:1.05rem; font-weight:700}
 #mini {width:100%; flex:1; min-height:60px; border-radius:10px; cursor:pointer}
 
 /* The pads: rubber over a light. The colour is always there, and a hit turns it all the way up. */
-#grid {display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(4,1fr); gap:8px; width:100%; aspect-ratio:1/1; max-height:62%; flex:none}
+.face {width:100%; aspect-ratio:1/1; max-height:62%; flex:none}
+#grid {display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(4,1fr); gap:8px}
+/* Two octaves, the higher one on top. The sound's own pitch wears the pad's colour. */
+#piano {--c:#ffb03a; display:grid; grid-template-rows:1fr 1fr; gap:8px; touch-action:none; user-select:none; -webkit-user-select:none}
+#piano > div {position:relative; display:grid; grid-template-columns:repeat(7,1fr); gap:3px; min-height:0}
+.key {min-height:0; padding:0 0 8px; align-items:flex-end; border-radius:4px 4px 10px 10px; border:0; background:linear-gradient(#dfe2e8,#f7f8fa); color:#4a4e59; font-size:.78rem; box-shadow:inset 0 -5px 0 #b9bdc8; touch-action:none}
+.key.black {position:absolute; top:0; height:60%; width:9.6%; transform:translateX(-50%); z-index:1; background:linear-gradient(#3a3e49,#16181d); box-shadow:inset 0 -5px 0 #0a0b0e,0 2px 4px #0008; border-radius:3px 3px 8px 8px}
+.key.root {box-shadow:inset 0 -9px 0 var(--c)}
+.key.down,.key.hit {background:var(--c); color:#0b0d18}
+.key:disabled {opacity:.25}
+.key:not(.hit,.down) {transition:background .18s}
+#keysName {grid-column:span 1; align-self:center; text-align:center; font-weight:600; font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .pad {
   --c:#ffb03a; min-height:0; padding:7px 8px; border-radius:12px; border:1px solid #0009; flex-direction:column; align-items:flex-start; justify-content:space-between;
   touch-action:none; white-space:normal; text-align:left; line-height:1.05; color:#fff;
@@ -226,7 +237,7 @@ meter {width:100%; height:16px}
   .tempo {margin:0 12px}
   #undo {margin-left:auto}
   #mini,#strip,#clipSel {display:none}
-  #grid {max-height:none; margin-top:auto; margin-bottom:auto}
+  .face {max-height:none; margin-top:auto; margin-bottom:auto}
   .pad b {font-size:.98rem}
   .tools .seg {flex:none} .tools .seg button {padding:0 12px; font-size:.92rem}
   .acts button {flex:none; padding:0 16px; font-size:.92rem}
@@ -244,7 +255,7 @@ meter {width:100%; height:16px}
   main,main:is([data-view=roll],[data-view=steps]) {display:grid; grid-template-columns:auto 1fr; grid-template-rows:1fr auto; column-gap:12px}
   main header,main:is([data-view=roll],[data-view=steps]) header,main #clips,main:is([data-view=roll],[data-view=steps],[data-view=sound]) #clips,#mini {display:none}
   #view-pads {grid-column:1; grid-row:1; width:calc(100dvh - 152px); justify-content:flex-end}
-  #grid {width:100%; max-height:none}
+  .face {width:100%; max-height:none}
   #view-sound,#view-roll,#view-steps,#view-mix {grid-column:2; grid-row:1}
   .transport {grid-column:1/3; grid-row:2; padding-right:260px} .transport button {min-height:40px}
   nav {grid-column:2; grid-row:2; justify-self:end; display:flex} nav button {min-height:40px; flex-direction:row} nav button span {display:none}
@@ -263,5 +274,5 @@ meter {width:100%; height:16px}
 }
 @media (max-width:380px) {#keep span {display:none} .modes .seg button {padding:0 8px}}
 /* Short phones: the knobs give a little so nothing has to scroll. */
-@media (max-height:740px) and (max-width:859px) {.dial {width:38px; height:38px} nav button {min-height:40px} .transport button {min-height:44px} :root {--gap:6px} #grid {max-height:58%}}
+@media (max-height:740px) and (max-width:859px) {.dial {width:38px; height:38px} nav button {min-height:40px} .transport button {min-height:44px} :root {--gap:6px} .face {max-height:58%}}
 @media (prefers-reduced-motion:reduce) {* {transition:none!important; animation:none!important}}

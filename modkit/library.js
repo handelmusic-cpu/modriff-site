@@ -3,7 +3,7 @@
 // that repo's build/machine-kits.cjs. packs.js says which kits are sold together. build/modsampler/copy-sounds.py reads the `file:`
 // entries below, so keep one entry a line. `root` is the MIDI note a pitched file sounds at.
 
-export const CATEGORIES = ['Kicks', 'Snares', 'Hats', 'Toms', 'Hands', 'Bells', 'Shakers', 'Notes', 'Extras'];
+export const CATEGORIES = ['Kicks', 'Snares', 'Hats', 'Toms', 'Hands', 'Bells', 'Shakers', 'Notes', 'Loops', 'Extras'];
 
 export const LIBRARY = [
   { file: 'analog1/kick.mp3', name: 'Analog kick', cat: 'Kicks' },
@@ -105,8 +105,8 @@ export const LIBRARY = [
   { file: 'bellsfx/ratchet0a.mp3', name: 'Ratchet', cat: 'Shakers' },
   { file: 'bellsfx/anvil0a.mp3', name: 'Anvil', cat: 'Bells' },
   { file: 'bellsfx/belltree0a.mp3', name: 'Bell tree', cat: 'Bells' },
-  { file: 'loops/samba/pandeiro.mp3', name: 'Pandeiro loop', cat: 'Extras' },
-  { file: 'loops/samba/shaker.mp3', name: 'Shaker loop', cat: 'Extras' },
+  { file: 'loops/samba/pandeiro.mp3', name: 'Pandeiro loop', cat: 'Loops' },
+  { file: 'loops/samba/shaker.mp3', name: 'Shaker loop', cat: 'Loops' },
   { file: 'latin/agogolo1a.mp3', name: 'Agogo low', cat: 'Bells' },
   { file: 'latin/shaker0a.mp3', name: 'Latin shaker', cat: 'Shakers' },
   { file: 'hand/doum1a.mp3', name: 'Doum', cat: 'Hands' },
@@ -290,6 +290,32 @@ export const LIBRARY = [
   { file: 'machines/perc/tamb.mp3', name: 'Perc tambourine', cat: 'Shakers' },
   { file: 'machines/perc/triangle.mp3', name: 'Perc triangle', cat: 'Bells' },
   { file: 'machines/perc/woodblk.mp3', name: 'Perc wood block', cat: 'Bells' },
+  // What mõdSämpler came with and no kit uses, so that its projects open whole.
+  { file: 'bellsfx/sleigh0a.mp3', name: 'Sleigh bells, soft', cat: 'Shakers' },
+  { file: 'clay/udutap0a.mp3', name: 'Udu tap, soft', cat: 'Hands' },
+  { file: 'hand/doum0a.mp3', name: 'Doum, soft', cat: 'Hands' },
+  { file: 'hand/frame0a.mp3', name: 'Frame drum, soft', cat: 'Hands' },
+  { file: 'latin/conga0a.mp3', name: 'Conga, soft', cat: 'Hands' },
+  { file: 'tabla/ge0a.mp3', name: 'Tabla ge, soft', cat: 'Hands' },
+  { file: 'tabla/na0a.mp3', name: 'Tabla na, soft', cat: 'Hands' },
+  { file: 'tabla/te0a.mp3', name: 'Tabla te, soft', cat: 'Hands' },
+  { file: 'tabla/tin0a.mp3', name: 'Tabla tin, soft', cat: 'Hands' },
+  { file: 'studio/tomhi0a.mp3', name: 'Studio high tom, soft', cat: 'Toms' },
+  { file: 'studio/tomlo0a.mp3', name: 'Studio low tom, soft', cat: 'Toms' },
+  { file: 'studio/hat0a.mp3', name: 'Studio hat, soft', cat: 'Hats' },
+  { file: 'studio/crash0a.mp3', name: 'Studio crash, soft', cat: 'Hats' },
+  { file: 'studio/ride0a.mp3', name: 'Studio ride, soft', cat: 'Hats' },
+  { file: 'studio/rimshot0a.mp3', name: 'Studio rimshot, soft', cat: 'Snares' },
+  { file: 'ep-fm-vcsl/C4.mp3', name: 'FM piano', cat: 'Notes', root: 60 },
+  { file: 'ukulele-freepats/C4.mp3', name: 'Ukulele', cat: 'Notes', root: 60 },
+  { file: 'xylo/C6.mp3', name: 'Xylophone', cat: 'Notes', root: 84 },
+  { file: 'loops/samba/caixeta-f.mp3', name: 'Caixeta loop', cat: 'Loops' },
+  { file: 'loops/samba/repinique.mp3', name: 'Repinique loop', cat: 'Loops' },
+  { file: 'loops/samba/surdo.mp3', name: 'Surdo loop', cat: 'Loops' },
+  { file: 'loops/samba/tamborim.mp3', name: 'Tamborim loop', cat: 'Loops' },
+  { file: 'sfx/achieve.mp3', name: 'Chime', cat: 'Extras' },
+  { file: 'sfx/levelup.mp3', name: 'Rise', cat: 'Extras' },
+  { file: 'sfx/scan.mp3', name: 'Scan', cat: 'Extras' },
 ];
 export const byFile = file => LIBRARY.find(s => s.file === file);
 

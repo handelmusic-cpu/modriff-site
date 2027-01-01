@@ -1,9 +1,11 @@
 // Drives mõdKït in Chromium: one pass through everything a person does first. From the site root:
 //   python3 -m http.server 8791 --bind 127.0.0.1 &
-//   node modkit/test/browser.cjs [http://127.0.0.1:8791/modkit/] [screenshot folder]
+//   node modkit/test/browser.cjs [http://127.0.0.1:8791/modkit/] [screenshot folder] [main|steps|keys|sizes]
+// The parts do not depend on each other: name one to run it alone, or start all four side by side.
 // A fake microphone stands in for a real one.
 const { chromium, devices } = require(process.env.PLAYWRIGHT || 'playwright');
-const url = process.argv[2] || 'http://127.0.0.1:8791/modkit/', shots = process.argv[3];
+const url = process.argv[2] || 'http://127.0.0.1:8791/modkit/', shots = process.argv[3], part = process.argv[4];
+const want = name => !part || part === name;
 let failures = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failures++; };
 
@@ -31,6 +33,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   }).then(bad => check(!bad.length, what + ' fits the screen' + (bad.length ? ': ' + bad.slice(0, 4).join(' | ') : '')));
 
   // ---- a phone ----
+  if (want('main')) {
   const page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const get = fn => page.evaluate(fn);
   await fits(page, 'Pads');
@@ -210,8 +213,10 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   // A project file holds everything, the recording too.
   check(await get(async () => { const buf = await modkit.packed(), flat = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x)), was = flat(modkit.project); await modkit.openBytes(buf, 'x.modkit'); return flat(modkit.project) === was; }), 'a saved project opens the same');
 
+  }
+
   // Steps: on a page of its own, with a row that runs by itself.
-  {
+  if (want('steps')) {
     const s = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await s.evaluate(() => modkit.setView('steps')); await s.waitForTimeout(200);
     const at = (row, col) => s.evaluate(([r, c]) => { const g = modkit.steps, b = g.cv.getBoundingClientRect(); return [b.x + g.left + (c + 0.5) * g.colW, b.y + g.h - (r + 0.5) * g.rowH]; }, [row, col]);
@@ -242,12 +247,43 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
     await s.tap('#undo'); await s.waitForTimeout(80); check(await s.evaluate(() => !!modkit.project.clips[0].lanes[13]), 'and Undo brings the row back');
     await s.context().close();
   }
+  // Keys, More and a mõdSämpler project, on a page of its own.
+  if (want('keys')) {
+    const s = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const put = fn => s.evaluate(fn), notes = () => put(() => modkit.pos.notes);
+    await s.tap('.kit:nth-child(2)'); await s.tap('.pad[data-k="5"]'); await s.tap('[data-padmode=keys]'); await s.waitForTimeout(150);
+    await fits(s, 'Keys'); await shot(s, 'phone-keys');
+    check(await put(() => document.querySelector('.key.root').textContent === 'C5' && document.querySelectorAll('.key').length === 24), 'the keys start in the sound\'s own octave');
+    await s.tap('#recSeq'); await s.waitForTimeout(200); await put(() => { modkit.project.clips[0].notes = []; });
+    await s.tap('.key[data-at="4"]'); await s.tap('.key[data-at="15"]'); await s.waitForTimeout(300); await s.tap('#play');
+    check(await put(() => modkit.project.clips[0].notes.filter(n => n.pad === 21).map(n => n.note).sort((a, b) => a - b).join()) === '4,15', 'keys record at their pitch');
+    const n0 = await notes(), w = await s.locator('.key[data-at="0"]').boundingBox(), cdp = await s.context().newCDPSession(s), touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: w.y + w.height * 0.85 }] });
+    await touch('touchStart', w.x + w.width / 2); for (let k = 1; k < 7; k++) { await touch('touchMove', w.x + w.width * (k + 0.5) + 3 * k); await s.waitForTimeout(40); } await touch('touchEnd'); await s.waitForTimeout(200);
+    check(await notes() - n0 === 7 && !await put(() => document.querySelector('.key.down')), 'a finger that slides plays seven keys and leaves none down: ' + (await notes() - n0));
+    await s.tap('#octUp'); await s.waitForTimeout(80); check(await put(() => document.querySelector('.key[data-at="0"]').textContent) === 'C6', 'Oct + moves up');
+    await s.keyboard.press('KeyX'); await s.waitForTimeout(80); check(await put(() => document.querySelector('.key[data-at="0"]').textContent) === 'C7', 'and so does X');
+    await s.keyboard.press('KeyZ'); await s.keyboard.press('KeyZ'); await s.waitForTimeout(80);
+    const n1 = await notes(); await s.keyboard.press('KeyW'); await s.waitForTimeout(150); check(await notes() === n1 + 1, 'letters play the keys');
+    await put(() => modkit.setView('sound')); await s.waitForTimeout(100); await fits(s, 'Sound with More'); await s.tap('#moreBtn'); await s.waitForTimeout(150); await shot(s, 'phone-more');
+    await s.tap('#rootUp'); check(await put(() => modkit.project.pads[21].root) === 73, 'More sets the root note');
+    const [d] = await Promise.all([s.waitForEvent('download'), s.tap('#wavPad')]); check(/Kalimba.*\.wav$/.test(d.suggestedFilename()), 'and saves the sound: ' + d.suggestedFilename());
+    await s.tap('#moreBtn'); await s.tap('#normPad'); await s.waitForFunction(() => modkit.project.pads[21].src.user, null, { timeout: 3000 }).catch(() => {});
+    check(await put(() => { const x = modkit.sounds.get('user:' + modkit.project.pads[21].src.user); return x && Math.max(...x.channels[0].map(Math.abs)) > 0.88; }), 'Normalize brings it up');
+    await put(async () => { const S = await import('../modsampler/project.js'); await modkit.openBytes(S.pack(S.defaultProject(), {}), 'Old one.modsampler'); });
+    check(await put(() => modkit.project.name === 'Old one' && modkit.project.kits.length === 1 && modkit.project.pads.slice(0, 32).every(p => !p.src || modkit.sounds.has('lib:' + p.src.lib))), 'a mõdSämpler project opens with all its sounds');
+    await put(() => modkit.setView('pads')); await s.tap('#play'); await s.waitForTimeout(900); await shot(s, 'phone-from-sampler'); check(await put(() => modkit.pos.notes) > 8, 'and plays'); await s.tap('#play');
+    await s.context().close();
+  }
+  if (want('sizes')) {
   const small = await open({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
   for (const v of ['pads', 'steps', 'roll', 'sound', 'mix']) { await small.evaluate(x => modkit.setView(x), v); await small.waitForTimeout(120); await fits(small, 'Small phone, ' + v); await shot(small, 'small-' + v); }
   await small.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await small.waitForTimeout(120); await fits(small, 'Small phone, hit panel'); await shot(small, 'small-split');
+  await small.evaluate(() => modkit.setView('pads')); await small.tap('[data-padmode=keys]'); await small.waitForTimeout(120); await fits(small, 'Small phone, keys'); await shot(small, 'small-keys');
   const side = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   for (const v of ['steps', 'roll', 'sound', 'mix']) { await side.evaluate(x => modkit.setView(x), v); await side.waitForTimeout(120); await fits(side, 'Phone on its side, ' + v); await shot(side, 'side-' + v); }
   await side.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[0]); }); await side.waitForTimeout(120); await fits(side, 'Phone on its side, hit panel'); await shot(side, 'side-split');
+
+  await side.tap('[data-padmode=keys]'); await side.waitForTimeout(120); await fits(side, 'Phone on its side, keys'); await shot(side, 'side-keys');
 
   // ---- a desktop ----
   const big = await open({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -259,6 +295,10 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await big.evaluate(() => { modkit.setView('roll'); modkit.panel.open(modkit.project.clips[0].notes[2]); });
   await big.click('#splits button:text-is("6:4")'); await big.waitForTimeout(150); await fits(big, 'Desktop, hit panel'); await shot(big, 'desktop-split'); await big.click('#hitDone');
   for (const v of ['steps', 'sound', 'mix']) { await big.evaluate(x => modkit.setView(x), v); await big.waitForTimeout(120); await fits(big, 'Desktop, ' + v); await shot(big, 'desktop-' + v); }
+
+  await big.click('[data-padmode=keys]'); await big.waitForTimeout(120); await fits(big, 'Desktop, keys'); await shot(big, 'desktop-keys');
+
+  }
 
   check(!errors.length, 'no errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));
   await browser.close();

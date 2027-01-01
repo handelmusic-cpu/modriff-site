@@ -16,7 +16,7 @@ export function blankPad() {
   return {
     name: '', src: null, pack: '', c: 5, start: 0, end: null, root: 60, fine: 0, pitch: 0, reverse: false,
     gain: 0.8, pan: 0, attack: 0, release: 0.08, decay: 1, punch: 0, drive: 0,
-    filter: 0, reso: 0.1, hold: false, choke: 0, delay: 0, reverb: 0, mute: false, solo: false,
+    filter: 0, band: false, reso: 0.1, hold: false, mono: false, choke: 0, delay: 0, reverb: 0, mute: false, solo: false,
   };
 }
 // `pack` is the paid pack a pad's sound came with; empty for a free sound or your own.
@@ -132,8 +132,8 @@ export function upgrade(p) {
       name: String(q.name ?? '').slice(0, 24), src, pack: src?.lib && packById(q.pack) ? q.pack : '', c: num(q.c, 0, 6, d.c) | 0, start: num(q.start, 0, 1e9, 0), end: q.end == null ? null : num(q.end, 1, 1e9, null),
       root: num(q.root, 0, 127, 60), fine: num(q.fine, -100, 100, 0), pitch: num(q.pitch, -24, 24, 0), reverse: !!q.reverse,
       gain: num(q.gain, 0, 1, d.gain), pan: num(q.pan, -1, 1, 0), attack: num(q.attack, 0, 1, 0), release: num(q.release, 0.005, 2, d.release),
-      decay: num(q.decay, 0, 1, 1), punch: num(q.punch, 0, 1, 0), drive: num(q.drive, 0, 1, 0), filter: num(q.filter, -1, 1, 0), reso: num(q.reso, 0, 1, d.reso),
-      hold: !!q.hold, choke: num(q.choke, 0, 4, 0) | 0, delay: num(q.delay, 0, 1, 0), reverb: num(q.reverb, 0, 1, 0), mute: !!q.mute, solo: !!q.solo,
+      decay: num(q.decay, 0, 1, 1), punch: num(q.punch, 0, 1, 0), drive: num(q.drive, 0, 1, 0), filter: num(q.filter, -1, 1, 0), band: !!q.band, reso: num(q.reso, 0, 1, d.reso),
+      hold: !!q.hold, mono: !!q.mono, choke: num(q.choke, 0, 4, 0) | 0, delay: num(q.delay, 0, 1, 0), reverb: num(q.reverb, 0, 1, 0), mute: !!q.mute, solo: !!q.solo,
     };
   });
   const clips = Array.from({ length: CLIPS }, (_, i) => {
@@ -154,9 +154,29 @@ export function upgrade(p) {
 
 export const userAudio = p => [...new Set(p.pads.map(pad => pad.src?.user).filter(Boolean))];
 
+// A project made in mõdSämpler: two banks of sixteen pads, and eight patterns on sixteenth-note steps. Its banks become
+// two kits and its patterns the clips. The two players share their DSP, so only the knobs' scales differ.
+const SAMPLER_TIMES = { '16': '1/16', '8': '1/8', '8d': '1/8.', '4': '1/4', '4d': '1/4.' };
+export function fromSampler(s, name = 'mõdSämpler project') {
+  const pads = (Array.isArray(s?.pads) ? s.pads : []).slice(0, 32).map(q => {
+    const cut = num(q.cutoff, 0, 1, 0.7), lib = q.src?.lib && byFile(q.src.lib);
+    return {
+      ...q, pack: '', c: lib && lib.cat !== 'Notes' ? 0 : 6, gain: Math.min(1, Math.sqrt(num(q.gain, 0, 1.5, 0.8) / 1.25)), attack: Math.sqrt(num(q.attack, 0, 1, 0)),
+      filter: { lowpass: Math.min(-0.03, (cut - 1) / 0.88), highpass: Math.max(0.03, (cut - 0.12) / 0.72), bandpass: cut * 2 - 1 }[q.filter] ?? 0, band: q.filter === 'bandpass',
+      hold: q.mode === 'hold', mono: !!q.mono,
+    };
+  });
+  const m = s?.mix || {}, used = pads.some((q, i) => i > 15 && q.src) ? 2 : 1;
+  return upgrade({
+    ...s, pads, name, kits: Array.from({ length: used }, () => kitSlot('empty')), clip: s?.pattern, bank: Math.min(num(s?.bank, 0, 1, 0), used - 1),
+    clips: (Array.isArray(s?.patterns) ? s.patterns : []).map(c => ({ bars: c?.bars, notes: (Array.isArray(c?.notes) ? c.notes : []).map(n => ({ ...n, at: n.step * T16, len: num(n.len, 1, 64, 1) * T16 })) })),
+    mix: { ...m, delayTime: SAMPLER_TIMES[m.delayTime] || '1/8.', glue: m.comp },
+  });
+}
+
 // .modkit file: "MODKIT01", a u32 length, the JSON (the project and its list of audio), then each recording's
 // channels as little-endian Float32, in list order. The same shape as mõdSämpler's.
-const MAGIC = 'MODKIT01';
+const MAGIC = 'MODKIT01', SAMPLER = 'MODSMPL1';
 export function pack(project, audio) {
   const list = userAudio(project).filter(id => audio[id]).map(id => ({ id, rate: audio[id].rate, frames: audio[id].channels[0].length, channels: audio[id].channels.length }));
   const json = new TextEncoder().encode(JSON.stringify({ project, audio: list }));
@@ -169,9 +189,9 @@ export function pack(project, audio) {
   for (const a of list) for (const ch of audio[a.id].channels) for (let i = 0; i < a.frames; i++, at += 4) view.setFloat32(at, ch[i], true);
   return buf;
 }
-export function unpack(buf) {
+export function unpack(buf, name) {
   const bytes = new Uint8Array(buf), view = new DataView(buf), bad = () => new Error('This is not a mõdKït project file.');
-  if (bytes.length < 12 || String.fromCharCode(...bytes.slice(0, 8)) !== MAGIC) throw bad();
+  if (bytes.length < 12 || ![MAGIC, SAMPLER].includes(String.fromCharCode(...bytes.slice(0, 8)))) throw bad();
   const length = view.getUint32(8, true);
   if (12 + length > bytes.length) throw bad();
   const head = JSON.parse(new TextDecoder().decode(bytes.slice(12, 12 + length)));
@@ -185,5 +205,6 @@ export function unpack(buf) {
       return ch;
     }) };
   }
-  return { project: upgrade(head.project), audio };
+  const sampler = bytes[3] === SAMPLER.charCodeAt(3);
+  return { project: sampler ? fromSampler(head.project, name) : upgrade(head.project), audio, sampler };
 }
