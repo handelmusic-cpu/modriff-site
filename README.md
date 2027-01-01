@@ -102,6 +102,14 @@ The app itself lives in the `modriff` repo; the App Store listing text and
 screenshots are in its `docs/app-store.md`. The iOS App Store page is
 https://apps.apple.com/app/id6828620379, on the button with `id="get-app"` in `index.html`.
 
+## What the free pages leave out
+
+The paid mõd apps are copies of these pages, so what the free page holds back is decided in one file,
+`assets/web-free.js`, which runs on modriff.com only and never in an app. Its `APPS` table has a line per app:
+`on` switches that page's limits off, and `store` is the App Store link to fill in when the app is out. The
+sampler, looper, piano and video pages ask `window.ModFree` where their apps ask for the unlock.
+Test: `node assets/test/web-free.test.cjs`.
+
 ## The mõd suite
 
 modriff.com is the home of the mõd web apps (`play/`, `score/`, `playground/`, `piano/`,

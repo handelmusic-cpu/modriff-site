@@ -19,7 +19,8 @@ export const FREE_PADS = 2, FREE_BARS = 2;
 let owned = Array.isArray(window.__modOwnedCached) && window.__modOwnedCached.includes('unlock');
 let price = '';
 const listeners = new Set();
-export const unlocked = () => !isApp || owned;
+// On the web, the site's assets/web-free.js sets ModFree where the page has the same limits as the app's free tier.
+export const unlocked = () => isApp ? owned : !window.ModFree;
 export const onUnlock = fn => listeners.add(fn);
 function setOwned(list, products) {
   const was = owned;

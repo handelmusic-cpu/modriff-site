@@ -102,3 +102,6 @@ dialog[open]{display:grid} dialog::backdrop{background:rgba(6,8,22,.66)}
   #play-label{display:none} #play{padding:0 10px}
 }
 @media (prefers-reduced-motion:no-preference){ .ck,.chip{transition:background .12s} .ck.down,.chip.on{transition:none} }
+/* The header on a narrow iPhone: the default sound's name used to end in dots. */
+@media (max-width:429px){ header{gap:6px} header .btn{padding-left:10px} header .pick{flex-basis:160px} header select.btn{padding-right:22px; background-position:right 13px center,right 7px center} h1{font-size:18px} }
+@media (max-width:389px){ header .btn{padding-left:8px} header #key{padding-right:8px} h1{font-size:16px} }

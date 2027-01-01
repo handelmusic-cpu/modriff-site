@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="mõdChörds">
 <meta name="theme-color" content="#161b34">
 <title>mõdChörds</title>
+<script src="/assets/web-free.js"></script>
 <meta name="description" content="A piano whose keys are chords. Pick a key, play the chords that belong to it and the borrowed ones between them, keep the ones you like and hear them as a song. Free, no account.">
 <link rel="canonical" href="https://modriff.com/modchords/">
 <link rel="icon" type="image/png" href="../assets/favicon-32.png">
@@ -40,7 +41,7 @@
       <button class="btn small" id="export" type="button" aria-haspopup="dialog">Export</button></div>
     <div id="strip"></div>
     <div id="transport" class="line">
-      <button class="btn main" id="play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-shape" d="M8 5v14l11-7z"/></svg><span id="play-label">Play</span></button>
+      <button class="btn main" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-shape" d="M8 5v14l11-7z"/></svg><span id="play-label">Play</span></button>
       <label class="pick"><span class="sr">Rhythm</span><select class="btn" id="rhythm"></select></label>
       <div class="tempo"><button class="btn icon" id="slower" type="button" aria-label="Slower">&minus;</button><output id="bpm" aria-label="Tempo"></output><button class="btn icon" id="faster" type="button" aria-label="Faster">+</button></div>
     </div>
