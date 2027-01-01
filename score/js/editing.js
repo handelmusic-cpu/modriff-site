@@ -209,7 +209,8 @@ function eraseBack(){
 function moveSelection(dir){
   const arr=parts[apIdx].notes;
   if(!arr.length) return;
-  let idx=(selectedNote && selectedNote.partIdx===apIdx) ? selectedNote.noteIdx+dir : (dir>0?0:arr.length-1);
+  let idx=(selectedNote && selectedNote.partIdx===apIdx) ? selectedNote.noteIdx+dir
+    : caretGap?.partIdx===apIdx ? caretGap.index-(dir<0?1:0) : (dir>0?0:arr.length-1);
   idx=Math.max(0,Math.min(arr.length-1,idx));
   selectedNote={partIdx:apIdx,noteIdx:idx}; caretGap=null;
   render(); updateSelectionUI(); scrollAfterEntry();
@@ -297,11 +298,24 @@ async function clearAll(){
 // Everything for editing the selected note lives in the one bar above the
 // staff. It used to be duplicated into a panel in the side rail as well,
 // which meant two places to look and two to keep in sync.
+// Whatever becomes highlighted is heard, however it got there: a tap, the arrow keys, a
+// passage growing, one note picked out of a chord. Every path ends in updateSelectionUI.
+let _heardSel='';
+function hearSelection(){
+  const s=selectedNote||(rangeSel&&!rangeSel.all&&!caretGap?rangeSel.head:null);
+  const key=s?[s.partIdx,s.noteIdx,s.pitchIdx??''].join(':'):'';
+  if(key===_heardSel) return;
+  _heardSel=key;
+  const n=s&&parts[s.partIdx]?.notes[s.noteIdx];
+  if(!n||n.rest||!(n.midiVals||[]).length||_justHeard||playing||historyLocked) return;
+  auditionPreview(s.pitchIdx!=null&&n.midiVals[s.pitchIdx]!=null?[n.midiVals[s.pitchIdx]]:n.midiVals, parts[s.partIdx].instId, s.partIdx);
+}
 function updateSelectionUI(){
   const qe=document.getElementById('quick-edit-bar');
   // A single note or a caret replaces a passage; clearing it here (not just
   // ignoring it) means it cannot wake up again after the note is deleted.
   if(selectedNote||caretGap) rangeSel=null;
+  hearSelection();
   const heads=document.getElementById('qe-heads'); if(heads) heads.innerHTML='';
   const r=getRange();
   qe.classList.toggle('range',!!r);
@@ -526,6 +540,121 @@ function moveSelNote(semitones){
   render(); updateSelectionUI();
 }
 
+// Up or down by steps of the scale (7 is an octave), as the arrow keys do in Sibelius. An
+// octave keeps the note exactly as it is; a step takes the key's own accidental.
+function stepSelNote(steps){
+  if(steps%7===0){ moveSelNote(steps/7*12); return; }
+  const ts=selTargets().filter(t=>{ const inst=IMAP[parts[t.partIdx].instId]||IMAP.piano; return inst.staffLines!==1&&!inst.unpitched; });
+  if(!ts.length) return;
+  ts.forEach(t=>{
+    const p=parts[t.partIdx], n=p.notes[t.noteIdx], mi=measureIndexOfNote(t.partIdx,t.noteIdx), drums=!!IMAP[p.instId]?.drumset;
+    const keys=displayKeys(n,p,mi).keys, scale=drums?[]:partScale(p,mi);
+    (t.pitchIdx!=null?[t.pitchIdx]:keys.map((_,i)=>i)).forEach(i=>{
+      const [ln,lo]=String(keys[i]).split('/');
+      const abs=parseInt(lo)*7+LETTERS.indexOf(ln[0].toUpperCase())+steps;
+      const letter=LETTERS[((abs%7)+7)%7];
+      const acc=(scale.find(sc=>sc[0]===letter)||[letter,null])[1];
+      const midi=noteToMidi(letter,acc,Math.floor(abs/7))-writtenSemis(p);
+      if(drums){ n.midiVals[i]=midi; n.keys[i]=letter+'/'+Math.floor(abs/7); (n.vfAccs=n.vfAccs||[])[i]=null; }
+      else setPitchAt(n,i,midi,mi);
+    });
+    const at=sortChord(n,t.pitchIdx);
+    if(t.pitchIdx!=null){ t.pitchIdx=at; if(!getRange()) selectedNote.pitchIdx=at; }
+  });
+  auditionTargets(ts);
+  render(); updateSelectionUI();
+}
+// While you are writing nothing is highlighted, but what you do next with the keyboard
+// (add a third, move it, repeat it) is meant for the note you just wrote. Runs `act` on
+// that note, then goes back to writing after it.
+function onNoteBeforeCursor(act){
+  if(hasSelection()){ act(); return; }
+  const arr=parts[apIdx].notes, at=caretGap?.partIdx===apIdx?caretGap.index:arr.length, n=arr[at-1];
+  if(!n||n.rest){ act(); return; }
+  selectedNote={partIdx:apIdx,noteIdx:at-1}; caretGap=null;
+  act();
+  const end=(selectedNote?.noteIdx??at-1)+1;      // Repeat leaves its copy selected
+  selectedNote=null; rangeSel=null;
+  caretGap=end>=arr.length?null:{partIdx:apIdx,index:end};
+  render(); updateSelectionUI(); scrollAfterEntry();
+}
+// The first note of the bar before or after the one you are in.
+function barStart(partIdx,mi){
+  const it=(toMeasures(parts[partIdx].notes)[mi]||[]).find(x=>!x.tieFrom);
+  return it?it.srcIdx:-1;
+}
+function moveByBar(dir,extend){
+  const r=extend?getRange():null, from=r?rangeSel.head:selectedNote;
+  const pi=from?from.partIdx:apIdx, arr=parts[pi].notes; if(!arr.length) return;
+  const here=from?measureIndexOfNote(pi,from.noteIdx):editMeasureIndex();
+  let i;
+  if(extend){
+    if(!from) return;
+    // To this bar's edge first, and on to the next bar's once there.
+    const edge=mi=>{ const s=barStart(pi,mi); if(dir<0||s<0) return s; const nx=barStart(pi,mi+1); return nx<0?arr.length-1:nx-1; };
+    i=edge(here); if(i===from.noteIdx||i<0) i=edge(here+dir);
+    if(i<0) i=dir<0?0:arr.length-1;
+    setRange(r?rangeSel.anchor:{partIdx:pi,noteIdx:from.noteIdx},{partIdx:pi,noteIdx:i});
+    return;
+  }
+  i=barStart(pi,here+dir); if(i<0) i=dir<0?0:arr.length-1;
+  apIdx=pi; rangeSel=null; caretGap=null; selectedNote={partIdx:pi,noteIdx:i};
+  render(); updateSelectionUI(); scrollToNote(pi,i);
+}
+// The note sounding at the same moment on the next staff up or down that has any.
+function moveByStaff(dir){
+  const from=getRange()?rangeSel.head:selectedNote; if(!from) return;
+  let q=from.partIdx+dir; while(parts[q]&&!parts[q].notes.length) q+=dir;
+  if(!parts[q]) return;
+  const t=partTimeline(from.partIdx)[from.noteIdx].start, tl=partTimeline(q);
+  let k=tl.findIndex(x=>x.end>t+1e-6); if(k<0) k=tl.length-1;
+  apIdx=q; rangeSel=null; caretGap=null; selectedNote={partIdx:q,noteIdx:k};
+  render(); updateSelectionUI(); relabelNoteButtons(); scrollToNote(q,k);
+}
+function selectAll(){
+  if(!parts.some(p=>p.notes.length)) return;
+  const first=parts.findIndex(p=>p.notes.length), at={partIdx:first,noteIdx:0};
+  selectedNote=null; caretGap=null; copyMode=false; setSelectModeUI();
+  rangeSel={anchor:at,head:at,all:true};
+  render(); updateSelectionUI(); updateCopyUI();
+}
+// Adds the letter to the note as a chord: the nearest one above its top note.
+function addLetterAbove(letter){
+  const t=selTargets()[0]; if(!t) return;
+  const p=parts[t.partIdx], n=p.notes[t.noteIdx];
+  const top=displayKeys(n,p,measureIndexOfNote(t.partIdx,t.noteIdx)).keys[n.midiVals.length-1];
+  if(selectedNote) delete selectedNote.pitchIdx;
+  addInterval((LETTERS.indexOf(letter)-LETTERS.indexOf(top[0].toUpperCase())+6)%7+2);
+}
+// A hairpin under the passage, or from the note to the next one.
+function hairpinOnSelection(type){
+  const r=getRange(), ms=r?r.members:selectedNote?[{partIdx:selectedNote.partIdx,i0:selectedNote.noteIdx,i1:selectedNote.noteIdx+1}]:[];
+  const ok=ms.filter(m=>m.i1>m.i0&&m.i1<parts[m.partIdx].notes.length);
+  if(!ok.length){ toast('Select the notes the hairpin goes under first.','warn'); return; }
+  ok.forEach(m=>{
+    const p=parts[m.partIdx]; p.hairpins=p.hairpins||[];
+    const same=p.hairpins.findIndex(h=>h.start===m.i0&&h.end===m.i1), was=same>=0?p.hairpins.splice(same,1)[0].type:null;
+    if(was!==type) p.hairpins.push({type,start:m.i0,end:m.i1});   // the same key again takes it off
+  });
+  render();
+}
+// Ctrl+3 and friends: with a note selected, it becomes the first of a tuplet of its own
+// value and the others wait as rests to be typed into; otherwise the next N notes are one.
+function tupletKey(N){
+  const n=selectedNoteAny(), on=n?tupletNumOf(n.dur||'q'):tupletMode?tupletN:0;
+  tupletN=N;
+  if(!n||on){
+    if(!n){ tupletMode=on!==N; tupletCount=0; refreshDurRow(); return; }
+    toast('Already in a tuplet.'); return;
+  }
+  const d=decomposeDur(n.dur), {partIdx,noteIdx}=selectedNote, dur=composeDur(d.base,d.dot,N,false);
+  const group=[{...n,dur:dur+(n.rest?'r':'')},...Array.from({length:N-1},()=>silence(parts[partIdx],dur))];
+  const replaced=writeOver(partIdx,noteIdx,group,durBeats(dur)*N);
+  selectedNote={partIdx,noteIdx,filled:true};
+  if(replaced>1) toast('The tuplet replaced '+(replaced-1)+(replaced===2?' note':' notes')+' that came after; Undo brings '+(replaced===2?'it':'them')+' back.');
+  render(); updateSelectionUI();
+}
+
 // Forces an accidental on the letter the note is written on (♯ on a D gives D♯). One note
 // of a chord when one is picked out, otherwise every note selected.
 function setSelAcc(acc){
@@ -730,6 +859,12 @@ function partTimeline(pi){
 // Null while only the first corner is down, or if the notes it named are gone.
 function getRange(){
   if(!rangeSel||rangeSel.picking||selectedNote||caretGap) return null;
+  if(rangeSel.all){                       // Select all: every staff, end to end
+    const members=[]; let count=0, t1=0;
+    parts.forEach((p,partIdx)=>{ const k=p.notes.length; if(!k) return;
+      members.push({partIdx,i0:0,i1:k-1}); count+=k; t1=Math.max(t1,partTimeline(partIdx)[k-1].end); });
+    return members.length?{t0:0,t1,p0:members[0].partIdx,p1:members[members.length-1].partIdx,members,count}:null;
+  }
   const a=rangeSel.anchor, h=rangeSel.head;
   const ta=partTimeline(a.partIdx), th=a.partIdx===h.partIdx?ta:partTimeline(h.partIdx);
   const sa=ta[a.noteIdx], sh=th[h.noteIdx];
@@ -820,6 +955,23 @@ function collapseRangeToCursor(){
   apIdx=m.partIdx; selectedNote={partIdx:m.partIdx,noteIdx:m.i1}; rangeSel=null;
 }
 
+// Puts `items`, `span` beats long, where notes[at] is, over whatever begins in that stretch.
+// A long note running past the end of it leaves a rest, so the rest of the staff keeps its
+// beat. Returns how many notes it replaced.
+function writeOver(pi,at,items,span){
+  const p=parts[pi], tl=partTimeline(pi);
+  const to=(at<tl.length?tl[at].start:tl.length?tl[tl.length-1].end:0)+span;
+  let j=at; while(j<p.notes.length&&tl[j].start<to-1e-6) j++;
+  const lap=j>at&&j<p.notes.length ? tl[j-1].end-to : 0;
+  const replaced=p.notes.slice(at,j).filter(n=>!n.rest).length;
+  const pad=lap>1e-6 ? ([0,tupletNumOf(p.notes[j-1].dur||'q')].map(t=>beatsToTupletDurs(lap,t)).find(Boolean)||[]).map(d=>silence(p,d)) : [];
+  const delta=items.length+pad.length-(j-at);
+  p.hairpins=(p.hairpins||[]).filter(h=>!(h.start>=at&&h.start<j)&&!(h.end>=at&&h.end<j))
+    .map(h=>({...h,start:h.start>=j?h.start+delta:h.start,end:h.end>=j?h.end+delta:h.end}));
+  p.notes.splice(at,j-at,...items,...pad);
+  return replaced;
+}
+
 // ── Repeat ──────────────────────────────────────────────
 // R repeats what is selected, right after it, on every staff it covers. Like repeating
 // bars in Sibelius it writes over what is already there rather than pushing it along: the
@@ -835,21 +987,11 @@ async function repeatSelection(){
   } else { toast('Select a note or a passage first, then repeat it.','warn'); return; }
   const done=[]; let replaced=0;
   members.forEach(m=>{
-    const p=parts[m.partIdx], tl=partTimeline(m.partIdx);
-    const span=tl[m.i1].end-tl[m.i0].start, from=tl[m.i1].end, to=from+span;
-    const at=m.i1+1;
-    // Whatever begins inside the stretch the copy will fill is overwritten.
-    let j=at; while(j<p.notes.length&&tl[j].start<to-1e-6) j++;
-    const lap=j>at&&tl[j-1].end>to+1e-6 ? tl[j-1].end-to : 0;   // a long note running past the end
-    replaced+=p.notes.slice(at,j).filter(n=>!n.rest).length;
-    const copies=JSON.parse(JSON.stringify(p.notes.slice(m.i0,m.i1+1)));
-    const pad=lap?beatsToDurs(lap).map(d=>({keys:[(p.clef||IMAP[p.instId]?.clef)==='bass'?'d/3':'b/4'],dur:d+'r',vfAccs:[null],midiVals:[],rest:true,lyric:null,dyn:null,arts:[],tempo:null,rud:null,grace:[],sticking:null})):[];
-    const hp=p.hairpins||[];
-    const inside=hp.filter(h=>h.start>=m.i0&&h.end<=m.i1).map(h=>({...h,start:h.start+(at-m.i0),end:h.end+(at-m.i0)}));
-    const delta=copies.length+pad.length-(j-at);
-    p.hairpins=hp.filter(h=>!(h.start>=at&&h.start<j)&&!(h.end>=at&&h.end<j))
-      .map(h=>({...h,start:h.start>=j?h.start+delta:h.start,end:h.end>=j?h.end+delta:h.end})).concat(inside);
-    p.notes.splice(at,j-at,...copies,...pad);
+    const p=parts[m.partIdx], tl=partTimeline(m.partIdx), at=m.i1+1;
+    const copies=JSON.parse(JSON.stringify(p.notes.slice(m.i0,at)));
+    const inside=(p.hairpins||[]).filter(h=>h.start>=m.i0&&h.end<=m.i1).map(h=>({...h,start:h.start+(at-m.i0),end:h.end+(at-m.i0)}));
+    replaced+=writeOver(m.partIdx,at,copies,tl[m.i1].end-tl[m.i0].start);
+    p.hairpins=p.hairpins.concat(inside);
     done.push({partIdx:m.partIdx,first:at,last:at+copies.length-1});
   });
   caretGap=null; selectedNote=null;
@@ -882,7 +1024,7 @@ function pickCopyRangeNote(partIdx,noteIdx){
   const pt={partIdx,noteIdx};
   if(!rangeSel||!rangeSel.picking){
     rangeSel={anchor:pt,head:pt,picking:true};
-    render(); updateCopyUI();
+    render(); updateCopyUI(); hearSelection();
     return;
   }
   const anchor=rangeSel.anchor;
@@ -914,7 +1056,7 @@ function updatePasteUI(){
   sec.style.display='block';
   document.getElementById('paste-status').textContent='Clipboard: '+clipboard.length+(clipboard.length===1?' note':' notes')+' — select where to paste, or leave nothing selected to append.';
 }
-// Paste OVERWRITES: it replaces clipboard.length notes starting at the paste
+// Paste OVERWRITES: it replaces as many beats as it is long, starting at the paste
 // point (the selected note, the caret gap, or the end), rather than inserting.
 function pasteClipboard(){
   if(!clipboard||!clipboard.length)return;
@@ -923,10 +1065,22 @@ function pasteClipboard(){
           :(caretGap&&caretGap.partIdx===apIdx)?caretGap.index
           :part.notes.length;
   const clones=JSON.parse(JSON.stringify(clipboard));
-  part.notes.splice(at, clones.length, ...clones);
+  const replaced=writeOver(apIdx,at,clones,clones.reduce((t,n)=>t+noteBeats(n,0),0));
+  if(replaced) toast('Pasted over '+replaced+(replaced===1?' note':' notes')+'; Undo brings '+(replaced===1?'it':'them')+' back.');
   selectedNote={partIdx:apIdx,noteIdx:at+clones.length-1}; caretGap=null;
   render(); updateSelectionUI(); scrollAfterEntry();
 }
+// Copy from the keyboard: a note or a passage of one staff, left selected.
+function copySelection(){
+  const r=getRange();
+  if(r&&r.members.length>1){ toast('Copy takes one staff at a time. Repeat (R) works across staves.','warn'); return false; }
+  const m=r?r.members[0]:selectedNote?{partIdx:selectedNote.partIdx,i0:selectedNote.noteIdx,i1:selectedNote.noteIdx}:null;
+  if(!m) return false;
+  clipboard=JSON.parse(JSON.stringify(parts[m.partIdx].notes.slice(m.i0,m.i1+1)));
+  updatePasteUI();
+  return true;
+}
+function cutSelection(){ if(selectedNote) delete selectedNote.pitchIdx; if(copySelection()) removeSelected(); }
 function clearClipboard(){ clipboard=null; updatePasteUI(); }
 
 document.getElementById('score-wrap').addEventListener('click', e=>{

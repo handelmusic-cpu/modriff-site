@@ -689,7 +689,12 @@ function toggleAudition(){
   auditionEnabled=!auditionEnabled;
   document.getElementById('audition-pill')?.classList.toggle('on',auditionEnabled);
 }
+// True from a preview until the task that asked for it ends: what sounds as you enter or
+// change a note must not sound twice because that also selected it (see hearSelection).
+let _justHeard=false;
 async function auditionPreview(midiVals,instId,partIdx){
+  // A microtask, not a timer: fast key repeats can beat a timer and would go unheard.
+  _justHeard=true; queueMicrotask(()=>{ _justHeard=false; });
   if(!auditionEnabled||!midiVals||!midiVals.length)return;
   // Auditioning through the same mix as playback, so a part turned down stays
   // turned down while you write into it.

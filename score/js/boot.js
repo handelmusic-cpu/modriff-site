@@ -8,62 +8,144 @@
 // why it is not ES modules.
 
 // ═══════════════════════════════════════════════════════
-// Computer-keyboard entry (Sibelius-style, for laptop/desktop use)
+// Computer-keyboard entry, with Sibelius's keys
 // ═══════════════════════════════════════════════════════
-// A–G enter pitches, number keys pick note lengths, and the usual editing keys
-// (arrows, backspace, dot, rest, undo/redo, space=play) all work — while never
-// hijacking real text fields (lyrics, BPM, song name) or the guided tour.
-const KEY_DUR={'1':'w','2':'h','3':'q','4':'8','5':'16','6':'32'};
-document.addEventListener('keydown', e=>{
-  const t=e.target;
-  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return;
-  if(typeof tourActive!=='undefined' && tourActive) return;
+// The keys do what they do in Sibelius wherever mõdStäff has the thing they do. Two
+// additions: Alt+number stands in for the numeric keypad, which a laptop does not have,
+// and 0 and . work from the main keyboard. Never while typing in a real text field
+// (lyrics, BPM, song name), in a dialog, or during the tour.
+const MAC=/Mac|iP(hone|ad|od)/.test(navigator.platform||navigator.userAgent||'');
+const PAD_DUR={1:'32',2:'16',3:'8',4:'q',5:'h',6:'w'}, PAD_ACC={7:'n',8:'#',9:'b'};
+// The keypad's top row, left to right, is accent, staccato, tenuto; a Mac keypad has
+// different characters on those keys.
+const PAD_ART=MAC?{NumpadEqual:'a>',NumpadDivide:'a.',NumpadMultiply:'a-'}:{NumpadDivide:'a>',NumpadMultiply:'a.',NumpadSubtract:'a-'};
+// An accidental from the keypad is for the next note only; the on-screen buttons stay put.
+let _accOnce=false;
+function padKey(d){
+  if(PAD_DUR[d]) setDur(PAD_DUR[d]);
+  else if(PAD_ACC[d]){ if(hasSelection()) setSelAcc(PAD_ACC[d]); else { _accOnce=selAcc!==PAD_ACC[d]; setAcc(_accOnce?PAD_ACC[d]:'key'); } }
+  else if(d===0) restKey();
+}
+function restKey(){ if(hasSelection()) removeSelected(); else addRest(); }
+function openMarks(sub){ switchTab('markings'); switchSubTab(sub); }
+// Each returns false when it has nothing to do with the key, which the browser then keeps.
+function commandKey(e,k){
+  const low=k.toLowerCase(), digit=/^Digit([2-9])$/.exec(e.code||'');
+  if(low==='z'){ e.shiftKey?redo():undo(); return true; }
+  if(low==='y'){ redo(); return true; }
+  if(k==='ArrowLeft'||k==='ArrowRight'){ if(e.altKey) return false; moveByBar(k==='ArrowRight'?1:-1,e.shiftKey); return true; }
+  if(k==='ArrowUp'||k==='ArrowDown'){
+    const up=k==='ArrowUp'?1:-1;
+    if(e.altKey) moveByStaff(-up); else onNoteBeforeCursor(()=>stepSelNote(7*up));
+    return true;
+  }
+  if(e.altKey) { if(e.code==='KeyT'){ openMarks('tempo'); return true; } return false; }
+  if(digit){ tupletKey(+digit[1]); return true; }
+  if(e.shiftKey) return false;
+  if(low==='a'){ selectAll(); return true; }
+  if(low==='c') return copySelection();
+  if(low==='x'){ if(!hasSelection()) return false; cutSelection(); return true; }
+  if(low==='v'){ if(!clipboard) return false; pasteClipboard(); return true; }
+  if(low==='l'){ openMarks('lyrics'); document.getElementById('lyric-inp').focus(); return true; }
+  if(low==='e'){ openMarks('dyn'); return true; }
+  if(k==='Backspace'||k==='Delete'){ if(!hasSelection()) return false; closeSelectionGap(); return true; }
+  if(k==='['){ if(playing) stopScore(); rewindToStart(); return true; }
+  if(k==='Home'||k==='End'){ scrollStaff(k==='Home'?-1:1,true); return true; }
+  return false;
+}
+function scrollStaff(dir,all){
+  const w=document.getElementById('score-wrap');
+  w.scrollTo({left:all?(dir<0?0:w.scrollWidth):w.scrollLeft+dir*w.clientWidth*.9,top:w.scrollTop,behavior:SCROLL_BEHAVIOR});
+}
+function plainKey(e,k){
+  const code=e.code||'', shift=e.shiftKey, alt=e.altKey;
+  const pad=/^Numpad([0-9])$/.exec(code), num=/^Digit([0-9])$/.exec(code);
+  if(pad||(num&&alt)){ padKey(+(pad||num)[1]); return true; }
+  if(PAD_ART[code]){ toggleArt(PAD_ART[code]); return true; }
+  const arrow={ArrowUp:1,ArrowDown:-1,ArrowRight:1,ArrowLeft:-1}[k];
+  if(arrow){
+    const upDown=k==='ArrowUp'||k==='ArrowDown';
+    if(upDown){
+      if(alt&&shift) onNoteBeforeCursor(()=>moveSelNote(arrow));
+      else if(alt) cycleChordPitch(arrow);
+      else if(shift) extendSelection(0,-arrow);
+      else onNoteBeforeCursor(()=>stepSelNote(arrow));
+    }
+    else if(alt) return false;
+    else if(shift&&hasSelection()) extendSelection(arrow,0);
+    else { if(getRange()) collapseRangeToHead(); moveSelection(arrow); }
+    return true;
+  }
+  if(k==='PageUp'||k==='PageDown'){ if(!shift) return false; onNoteBeforeCursor(()=>moveSelNote(k==='PageUp'?1:-1)); return true; }
+  if(alt) return false;
+  if(num){ const d=+num[1]; if(d===0) restKey(); else if(d>1) onNoteBeforeCursor(()=>addInterval(d,shift)); return true; }
+  if(/^[a-g]$/i.test(k)){
+    // Caps Lock types capitals too, so it is the Shift key itself that means "into the chord".
+    if(shift) onNoteBeforeCursor(()=>addLetterAbove(k.toUpperCase())); else { enterLetterKey(k.toUpperCase()); if(_accOnce){ _accOnce=false; setAcc('key'); } }
+    return true;
+  }
+  switch(k.toLowerCase()){
+    case 'r': onNoteBeforeCursor(repeatSelection); return true;
+    case '.': toggleDot(); return true;
+    case 'n': switchTab('notes'); return true;
+    case 'i': case 'm': switchTab('parts'); return true;
+    case 'k': case 't': switchTab('score'); return true;
+    case 'l': openMarks('dyn'); return true;
+    case 'h': hairpinOnSelection(shift?'decresc':'cresc'); return true;
+    case 'p': if(playing) stopScore(true); playScore(); return true;
+    case ' ': playing?stopScore():playScore(); return true;
+    case '?': openSheet('keys'); return true;
+    case 'escape': if(playing) stopScore(); else if(hasSelection()||caretGap||copyMode) clearSelection(); return true;
+    case 'backspace': hasSelection()?eraseBack():deleteLastNote(); return true;
+    case 'delete': hasSelection()?removeSelected():deleteLastNote(); return true;
+    case 'home': case 'end': scrollStaff(k==='Home'?-1:1); return true;
+  }
+  return false;
+}
+function keyIsForStaff(t){
+  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return false;
+  if(typeof tourActive!=='undefined' && tourActive) return false;
   // A dialog is in front; its own handler owns Enter and Escape, and a letter
   // key must not quietly write a note onto the staff behind it.
-  if(document.getElementById('app-sheet')?.classList.contains('on')) return;
+  return !document.getElementById('app-sheet')?.classList.contains('on');
+}
+document.addEventListener('keydown', e=>{
+  if(!keyIsForStaff(e.target)) return;
   // Songs or the ··· menu is open: Escape closes it, and nothing else may
   // write onto the staff hidden behind it.
   if(typeof sheetOpen==='function' && sheetOpen()){ if(e.key==='Escape'){ e.preventDefault(); closeSheet(); } return; }
-
-  const k=e.key, mod=e.ctrlKey||e.metaKey;
-
-  if(mod && (k==='z'||k==='Z')){ e.preventDefault(); e.shiftKey?redo():undo(); return; }
-  if(mod && (k==='y'||k==='Y')){ e.preventDefault(); redo(); return; }
-  if(mod) return; // leave native Ctrl/Cmd shortcuts (copy, save, reload…) alone
-
-  const sel=hasSelection();
-  if(/^[a-gA-G]$/.test(k)){ e.preventDefault(); enterLetterKey(k.toUpperCase()); return; }
-  // Top-row digits: with a note or passage selected they add an interval (2-9, Shift for
-  // below, as in Sibelius); with nothing selected they set the note length as before.
-  // The numpad always sets the length.
-  const dm=/^Digit([0-9])$/.exec(e.code||'');
-  if(dm && sel){
-    e.preventDefault();
-    const num=+dm[1];
-    if(num>=2) addInterval(num,e.shiftKey);
-    return;
-  }
-  const kd=/^Numpad([1-6])$/.exec(e.code||'');
-  if(kd){ e.preventDefault(); setDur(KEY_DUR[kd[1]]); return; }
-  if(KEY_DUR[k]){ e.preventDefault(); setDur(KEY_DUR[k]); return; }
-  if(k==='0'){ e.preventDefault(); addRest(); return; }
-  if(k==='r'||k==='R'){ e.preventDefault(); if(sel) repeatSelection(); else addRest(); return; }
-  if(k==='Escape'){ if(sel||copyMode){ e.preventDefault(); clearSelection(); } return; }
-  if(k==='.'){ e.preventDefault(); toggleDot(); return; }
-  if(k==='t'||k==='T'){ e.preventDefault(); toggleTuplet(); return; }
-  if(k==='Backspace'||k==='Delete'){ e.preventDefault(); !sel?deleteLastNote():k==='Backspace'?eraseBack():removeSelected(); return; }
-  if(k===' '){ e.preventDefault(); playing?stopScore():playScore(); return; }
-  if(e.altKey&&e.shiftKey&&(k==='ArrowUp'||k==='ArrowDown')){ e.preventDefault(); extendSelection(0,k==='ArrowUp'?-1:1); return; }
-  if(e.altKey&&(k==='ArrowUp'||k==='ArrowDown')){ e.preventDefault(); cycleChordPitch(k==='ArrowUp'?1:-1); return; }
-  if(e.shiftKey&&(k==='ArrowRight'||k==='ArrowLeft')&&sel){ e.preventDefault(); extendSelection(k==='ArrowRight'?1:-1,0); return; }
-  if(k==='ArrowUp'){ e.preventDefault(); if(sel) moveSelNote(e.shiftKey?12:1); return; }
-  if(k==='ArrowDown'){ e.preventDefault(); if(sel) moveSelNote(e.shiftKey?-12:-1); return; }
-  if(k==='ArrowRight'||k==='ArrowLeft'){
-    e.preventDefault();
-    if(getRange()) collapseRangeToHead();
-    moveSelection(k==='ArrowRight'?1:-1); return;
-  }
+  if((e.ctrlKey||e.metaKey)?commandKey(e,e.key):plainKey(e,e.key)) e.preventDefault();
 });
+// The same three from a menu bar (the Mac app's Edit menu), which sends no key press.
+[['copy',copySelection],['cut',()=>hasSelection()&&(cutSelection(),true)],['paste',()=>clipboard&&(pasteClipboard(),true)]].forEach(([type,act])=>
+  document.addEventListener(type,e=>{
+    if(!keyIsForStaff(e.target)||sheetOpen()||String(window.getSelection?.()||'')) return;
+    if(act()) e.preventDefault();
+  }));
+
+// The list behind ··· > Keyboard shortcuts, and the ? key.
+const CMD=MAC?'⌘':'Ctrl+', ALT=MAC?'⌥':'Alt+', SHIFT=MAC?'⇧':'Shift+';
+const SHORTCUTS=[
+  ['Write',[['A – G','Write that note'],[SHIFT+'A – G','Add it to the chord'],['2 – 9','Add an interval above'],[SHIFT+'2 – 9','Add an interval below'],
+    ['0','Rest'],['R','Repeat the note or passage'],[CMD+'2 – 9','Tuplet ('+CMD+'3 is a triplet)'],['Delete','Turn into a rest'],[CMD+'Delete','Delete and close the gap']]],
+  ['Number keypad, or '+ALT+'number',[['1  2  3  4  5  6','32nd, 16th, 8th, quarter, half, whole'],['.','Dot'],['7  8  9','Natural, sharp, flat'],
+    [MAC?'=  /  *':'/  *  -','Accent, staccato, tenuto (keypad only)']]],
+  ['Move a note',[['↑  ↓','One step'],[CMD+'↑  ↓','An octave'],[SHIFT+ALT+'↑  ↓','A half step'],]],
+  ['Get around',[['←  →','Previous or next note'],[CMD+'←  →','Previous or next bar'],[ALT+'↑  ↓','Pick a note in the chord'],[CMD+ALT+'↑  ↓','Staff above or below'],
+    [SHIFT+'←  →','Extend the selection'],[CMD+SHIFT+'←  →','Extend it by a bar'],[SHIFT+'↑  ↓','Extend it to another staff'],[CMD+'A','Select all'],['Esc','Stop, or clear the selection'],['Home  End','Scroll the staff']]],
+  ['Edit',[[CMD+'Z',  'Undo'],[MAC?'⇧⌘Z':'Ctrl+Y','Redo'],[CMD+'C  '+CMD+'X  '+CMD+'V','Copy, cut, paste']]],
+  ['Play',[['Space','Play or stop'],['P','Play from the selection'],[CMD+'[','Back to the start']]],
+  ['Open',[['H  '+SHIFT+'H','Crescendo or diminuendo under the selection'],['I','Instruments'],['M','Volumes'],['K  T','Key, time signature'],[CMD+'E','Dynamics'],[CMD+'L','Lyrics'],[CMD+ALT+'T','Tempo words'],['?','This list']]]
+];
+(()=>{
+  const host=document.getElementById('keys-list'); if(!host) return;
+  SHORTCUTS.forEach(([title,rows])=>{
+    host.appendChild(el('h3','sec',title));
+    const list=el('dl','keys');
+    rows.forEach(([keys,does])=>{ list.appendChild(el('dt',null,keys)); list.appendChild(el('dd',null,does)); });
+    host.appendChild(list);
+  });
+})();
 
 // ═══════════════════════════════════════════════════════
 // Guided tour (hybrid walkthrough + spotlight on the real controls)

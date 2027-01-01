@@ -572,6 +572,9 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 .mrow{display:flex;align-items:center;gap:12px;min-height:50px;padding:6px 14px;border:none;background:transparent;
   color:var(--text);font:500 15px/1.25 -apple-system,BlinkMacSystemFont,sans-serif;text-align:left;cursor:pointer;
   touch-action:manipulation;width:100%;}
+.keys{display:grid;grid-template-columns:minmax(96px,auto) 1fr;gap:7px 14px;margin:0 0 6px;font-size:13px;line-height:1.35;}
+.keys dt{font-weight:600;white-space:nowrap;}
+.keys dd{margin:0;color:var(--muted3);}
 .mrow + .mrow{border-top:1px solid var(--border);}
 .mrow:active:not(.static){background:var(--surf);}
 @media (hover:hover){ .mrow:not(.static):hover{background:var(--surf);} }
@@ -987,6 +990,11 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 </section>
 
 <!-- ··· — the rest of the app, one tap behind the deck. -->
+<section id="sheet-keys" class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="sheet-head"><b>Keyboard shortcuts</b><span class="grow"></span><button class="sheet-done" onclick="closeSheet()">Done</button></div>
+  <div class="sheet-body" id="keys-list"></div>
+</section>
+
 <section id="sheet-menu" class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="mõdStäff menu">
   <div class="sheet-head">
     <div id="brand-mark" aria-label="mõdStäff">mõd<i>Stäff</i></div>
@@ -1002,7 +1010,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
     <h3 class="sec">Listen</h3>
     <div class="mlist">
       <button class="mrow" id="loop-btn" onclick="toggleLoop()" aria-label="Loop playback"><span class="mico">⟳</span><span class="mtxt">Loop playback</span><span class="sw"></span></button>
-      <button class="mrow on" id="audition-pill" onclick="toggleAudition()" aria-label="Hear notes as you write them"><span class="mico">♪</span><span class="mtxt">Hear notes as you write</span><span class="sw"></span></button>
+      <button class="mrow on" id="audition-pill" onclick="toggleAudition()" aria-label="Hear notes as you write and select them"><span class="mico">♪</span><span class="mtxt">Hear notes as you write and select</span><span class="sw"></span></button>
       <button class="mrow" onclick="closeSheet();openRecSheet()"><span class="mico">●</span><span class="mtxt">Record from a MIDI keyboard</span><span class="mval" id="midi-pill">Not connected</span></button>
     </div>
     <h3 class="sec">View</h3>
@@ -1021,6 +1029,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
     <h3 class="sec">Help</h3>
     <div class="mlist">
       <button class="mrow" id="help-btn" onclick="closeSheet();startTour()"><span class="mico">?</span><span class="mtxt">Take the tour</span></button>
+      <button class="mrow" onclick="openSheet('keys')"><span class="mico">⌘&#xFE0E;</span><span class="mtxt">Keyboard shortcuts<small>The same keys as Sibelius. Press ? to see them.</small></span></button>
     </div>
     <h3 class="sec">More mõd apps</h3>
     <div class="hint suite-links"><a href="https://modriff.com/play/" target="_blank" rel="noopener">mõd<i>Rïff</i></a>, a groovebox where every part stays in key, and <a href="https://modriff.com/playground/" target="_blank" rel="noopener">Music Playground</a>, games and tools for music class.</div>
