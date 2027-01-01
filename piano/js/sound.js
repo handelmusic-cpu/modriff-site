@@ -1,5 +1,5 @@
 /* mõdKeys sound: the two pianos mõdStäff ships, the Salamander grand (CC-BY 3.0) and
-   mõd's own concert grand (computed, not recorded), with plain Web Audio. No Tone.js: four
+   mõd's own bright piano (computed, not recorded), with plain Web Audio. No Tone.js: four
    samples an octave (C, D#, F#, A), each note pitched from the nearest one, and
    only the octaves a song uses are fetched, to go easy on an old iPad. */
 (function (root) {
