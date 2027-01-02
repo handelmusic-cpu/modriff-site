@@ -14,7 +14,7 @@ function buildDur(rest=false){return composeDur(selDur,dotted,tupletMode?tupletN
 function grabPending(){
   return{
     lyric:document.getElementById('lyric-inp').value.trim()||null,
-    dyn:pendingDyn,arts:pendingArts.slice(),tempo:pendingTempo,rud:pendingRud,sticking:pendingSticking,
+    dyn:pendingDyn,arts:pendingArts.slice(),tempo:null,rud:pendingRud,sticking:pendingSticking,
     grace:pendingGraceNotes.map(g=>({keys:[g.name+'/'+g.oct],dur:g.dur,vfAcc:g.vfAcc??g.acc}))
   };
 }
@@ -399,7 +399,6 @@ function describeNote(n,part,mi){
   if(n.dyn) bits.push(n.dyn);
   (n.arts||[]).forEach(a=>{ if(ART_WORDS[a]) bits.push(ART_WORDS[a]); });
   if(n.tie) bits.push('tied');
-  if(n.tempo) bits.push(n.tempo);
   if(n.lyric) bits.push('lyric '+n.lyric);
   if(n.sticking) bits.push('stick '+(n.sticking==='R'?'right':'left'));
   return bits.join(', ');
@@ -838,7 +837,7 @@ function removeSelected(){
       const durs=n.repeatBars ? beatsToDurs(beatsAt(measureIndexOfNote(partIdx,i))) : [n.dur];
       const rests=durs.map((dur,j)=>({keys:[key],dur:dur.replace(/r$/,'')+'r',
         rest:true,vfAccs:[null],midiVals:[],lyric:null,arts:[],grace:[],rud:null,sticking:null,
-        tempo:j?null:n.tempo,dyn:j?null:n.dyn}));
+        dyn:j?null:n.dyn}));
       p.notes[i]=rests[0];
       spliceNotes(p,i+1,0,rests.slice(1));
     }
@@ -1182,6 +1181,8 @@ function clearClipboard(){ clipboard=null; updatePasteUI(); }
 
 document.getElementById('score-wrap').addEventListener('click', e=>{
   if(selectedNoteSuppressed) return;   // tail end of a pinch, not a tap
+  const mark=!copyMode&&e.target.closest?.('[data-mark]');
+  if(mark){ openMark(mark); return; }
   const scoreDiv=document.getElementById('score-div');
   const rect=scoreDiv.getBoundingClientRect();
   const cx=e.clientX-rect.left, cy=e.clientY-rect.top;

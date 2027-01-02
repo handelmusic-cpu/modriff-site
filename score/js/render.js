@@ -185,7 +185,10 @@ function drawClefPicture(host,clef){
   }catch(e){}
 }
 
-const BASE_MW=190, PX_PER_NOTE=46, FX=115, PG=90, TP=22;
+const BASE_MW=190, PX_PER_NOTE=46, FX=115, PG=90;
+// Room above the top staff. It grows when notes high above the staff push a tempo or
+// rehearsal mark up (see drawMarks), so everything that reads it must read it live.
+let TP=22;
 // Where every system starts. It was 10, but VexFlow draws a piano brace
 // ~14px left of its stave, so the brace was cut off at the edge of the page.
 const SYS_X=18;
@@ -311,6 +314,7 @@ if(window.ResizeObserver){
   }).observe(document.getElementById('score-wrap'));
 }
 function render(){
+  TP=22;
   drawScore();
   renderCaret();
   renderClefGutter();
@@ -319,7 +323,13 @@ function render(){
   maybeRecordHistory();
   scheduleAutosave();
 }
+// Redraws once with more room on top if a mark needs it. Room is given back by render(),
+// not while scrolling, or the staff would jump about.
 function drawScore(){
+  const need=paintScore();
+  if(need>TP+STAVE_LINE){ TP=Math.ceil(need-STAVE_LINE); paintScore(); }
+}
+function paintScore(){
   const VF=Vex.Flow;
   const{Renderer,Stave,StaveNote,Voice,Formatter,Accidental,StaveConnector,Beam,Annotation,Articulation,StaveHairpin,Barline}=VF;
   const div=document.getElementById('score-div');
@@ -352,7 +362,7 @@ function drawScore(){
   const ctx=renderer.getContext();
   if(scoreZoom!==1) ctx.scale(scoreZoom,scoreZoom);
 
-  const vfRefs=parts.map(()=>({}));
+  const vfRefs=parts.map(()=>({})), markBars=[];
   const partOff=new Array(numP).fill(0);
 
   // Full layout first — every measure's x and width. This is pure arithmetic
@@ -417,6 +427,7 @@ function drawScore(){
       const noteData=allM[pi][mi]||[];
       const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOff[pi],clefs[pi](mi),parts[pi],timeSigAt(mi),mi);
       noteRefs(vfRefs[pi],noteData,vfNotes,st);
+      if(!pi) markBars.push({bar:mi,stave:st,notes:markNotes(noteData,vfNotes,mi)});
       partOff[pi]+=noteData.length;
     });
     x+=mw;
@@ -436,6 +447,8 @@ function drawScore(){
 
   // After the whole loop, because a tie or slur can have its ends in different bars.
   parts.forEach((part,pi)=>drawTiesAndSlurs(ctx,part,vfRefs[pi]));
+
+  const markRoom=drawMarks(ctx,markBars,VF);
 
   // A label may run as far as the first notehead of bar 1 on its own staff
   // or the one above (whose low notes and down-stems share the gap it sits
@@ -458,6 +471,7 @@ function drawScore(){
   updatePartPill();
   maybeRecordHistory();
   scheduleAutosave();
+  return markRoom;
 }
 
 // Draws the frozen clef+key overlay: one stave per part at the same vertical
@@ -917,7 +931,6 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clefs,part,ts,mi)
       if(n.lyric)try{const a=new Annotation(n.lyric);a.setVerticalJustification(Annotation.VerticalJustify.BOTTOM);a.setFont({family:'Arial',size:9});sn.addModifier(a,0);}catch(e){}
       if(n.sticking)try{const a=new Annotation(n.sticking);a.setVerticalJustification(Annotation.VerticalJustify.BOTTOM);a.setFont({family:'Arial',size:9,weight:'bold'});sn.addModifier(a,0);}catch(e){}
       if(n.dyn)try{const a=new Annotation(n.dyn);a.setVerticalJustification(Annotation.VerticalJustify.BOTTOM);a.setFont({family:'serif',size:10,style:'italic bold'});sn.addModifier(a,0);}catch(e){}
-      if(n.tempo)try{const a=new Annotation(n.tempo);a.setVerticalJustification(Annotation.VerticalJustify.TOP);a.setFont({family:'serif',size:10,style:'italic'});sn.addModifier(a,0);}catch(e){}
       (n.arts||[]).forEach(a=>{
         if(a==='tr')try{const ann=new Annotation('tr');ann.setFont({family:'serif',size:10,style:'italic'});sn.addModifier(ann,0);}catch(e){}
         else try{sn.addModifier(new Articulation(a),0);}catch(e){}

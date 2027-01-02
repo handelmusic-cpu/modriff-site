@@ -358,15 +358,11 @@ const ART_EFFECT={
   'tr':[1,1],       // trill is drawn, not simulated
 };
 // Tempo words as a multiplier on the BPM box, so the box stays the reference.
-const TEMPO_MULT={
-  Grave:.55,Largo:.62,Adagio:.72,Andante:.88,Moderato:1,Allegretto:1.12,
-  Allegro:1.3,Vivace:1.45,Presto:1.65,Prestissimo:1.85,'a tempo':1,
-};
 // Gradual changes, as the proportion of tempo gained or lost across the ramp,
-// and how many quarter-notes the ramp takes.
+// unless the mark that follows says where it is going (buildTempoMap in marks.js).
 const TEMPO_RAMP={
-  'accel.':[1.3,8],'poco accel.':[1.12,8],
-  'rit.':[.75,8],'ritard.':[.75,8],'rall.':[.7,8],
+  'accel.':[1.3],'poco accel.':[1.12],
+  'rit.':[.75],'ritard.':[.75],'rall.':[.7],
 };
 
 // The standing dynamic and per-note accent for every note of a part, with
@@ -432,8 +428,6 @@ function strikesFor(part){
     return {hold:articulationHold(n,slurred.has(i)),groups:[...by].map(([beats,midis])=>({beats,midis}))};
   };
 }
-// Tempo across the piece, as {beat, bpm} points in playback order. Marks are
-// read from every part, since a tempo word belongs to the music, not a staff.
 // How many beats a measure actually holds, taken from its content across all
 // parts and falling back to the metre. Same rule drawScore uses, but callable
 // without having rendered first — MIDI export runs before any draw.
@@ -441,43 +435,6 @@ function measureBeatsOf(allM,mi){
   let mx=0;
   allM.forEach(pm=>{ const arr=pm[mi]||[]; const b=arr.reduce((s,n)=>s+noteBeats(n,mi),0); if(b>mx)mx=b; });
   return mx||beatsAt(mi);
-}
-function buildTempoMap(playOrder,allM,baseBpm){
-  const pts=[{beat:0,bpm:baseBpm}];
-  const seen=new Set();
-  parts.forEach((part,pi)=>{
-    let beat=0;
-    playOrder.forEach(mi=>{
-      resolveMeasureNotes(allM[pi],mi).forEach(n=>{
-        if(n.tempo&&!n.tieFrom){
-          const key=beat.toFixed(4)+':'+n.tempo;
-          if(!seen.has(key)){
-            seen.add(key);
-            if(TEMPO_MULT[n.tempo]!=null) pts.push({beat,bpm:baseBpm*TEMPO_MULT[n.tempo]});
-            else if(TEMPO_RAMP[n.tempo]){
-              const [factor,span]=TEMPO_RAMP[n.tempo];
-              pts.push({beat,ramp:true,factor,span});
-            }
-          }
-        }
-        beat+=noteBeats(n,mi);
-      });
-    });
-  });
-  pts.sort((a,b)=>a.beat-b.beat);
-  // Resolve ramps against whatever tempo is running when they start.
-  const out=[]; let cur=baseBpm;
-  pts.forEach(p=>{
-    if(p.ramp){
-      out.push({beat:p.beat,bpm:cur});
-      cur=cur*p.factor;
-      out.push({beat:p.beat+p.span,bpm:cur,linearFrom:p.beat});
-    } else {
-      cur=p.bpm;
-      out.push({beat:p.beat,bpm:cur});
-    }
-  });
-  return out.length?out:[{beat:0,bpm:baseBpm}];
 }
 // Seconds from the start of playback to a given beat, integrating the map.
 // Constant segments are beats/bpm*60; a ramp is integrated as a linear change
@@ -493,8 +450,9 @@ function beatToSec(map,beat){
       // Tempo moves linearly from seg.bpm to next.bpm across the ramp.
       const full=next.beat-seg.beat;
       const bEnd=seg.bpm+(next.bpm-seg.bpm)*(span/full);
-      const avg=(seg.bpm+bEnd)/2;
-      sec+=span*60/Math.max(1,avg);
+      // Averaging the two ends instead made a steep rit. arrive early.
+      const k=bEnd/seg.bpm;
+      sec+=span*60/seg.bpm*(Math.abs(k-1)<1e-6?1:Math.log(k)/(k-1));
     } else {
       sec+=span*60/Math.max(1,seg.bpm);
     }

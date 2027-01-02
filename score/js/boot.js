@@ -47,6 +47,7 @@ function commandKey(e,k){
   if(e.altKey) { if(e.code==='KeyT'){ openMarks('tempo'); return true; } return false; }
   if(digit){ tupletKey(+digit[1]); return true; }
   if(e.shiftKey) return false;
+  if(low==='r'){ toggleRehearsal(); return true; }   // Shift with it still reloads the page
   if(low==='a'){ selectAll(); return true; }
   if(low==='c') return copySelection();
   if(low==='x'){ if(!hasSelection()) return false; cutSelection(); return true; }
@@ -148,7 +149,7 @@ const SHORTCUTS=[
     [SHIFT+'←  →','Extend the selection'],[CMD+SHIFT+'←  →','Extend it by a bar'],[SHIFT+'↑  ↓','Extend it to another staff'],[CMD+'A','Select all'],['Esc','Stop, or clear the selection'],['Home  End','Scroll the staff']]],
   ['Edit',[[CMD+'Z',  'Undo'],[MAC?'⇧⌘Z':'Ctrl+Y','Redo'],[CMD+'C  '+CMD+'X  '+CMD+'V','Copy, cut, paste']]],
   ['Play',[['Space','Play or stop'],['P','Play from the selection'],[CMD+'[','Back to the start']]],
-  ['Open',[['H  '+SHIFT+'H','Crescendo or diminuendo under the selection'],['I','Instruments'],['M','Volumes'],['K  T','Key, time signature'],[CMD+'E','Dynamics'],[CMD+'L','Lyrics'],[CMD+ALT+'T','Tempo words'],['Q','Clefs'],['?','This list']]]
+  ['Open',[['H  '+SHIFT+'H','Crescendo or diminuendo under the selection'],['I','Instruments'],['M','Volumes'],['K  T','Key, time signature'],[CMD+'E','Dynamics'],[CMD+'L','Lyrics'],[CMD+ALT+'T','Tempo'],['Q','Clefs'],[CMD+'R','Add or remove a rehearsal mark'],['?','This list']]]
 ];
 (()=>{
   const host=document.getElementById('keys-list'); if(!host) return;
@@ -172,9 +173,9 @@ const TOUR=[
   {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note; later notes stay on their beats. “Octave” shifts notes up or down.'},
   {tab:'notes', sel:'#acc-row', title:'Sharps & flats', text:'“Key” follows the key signature automatically; ♯ ♭ ♮ force an accidental on the notes you enter.'},
   {tab:'chords', sel:'#panel-chords', title:'Chords', text:'Tap a chord to drop the whole thing in at once. “7th” adds the seventh; “Build” lets you stack a custom chord note by note.'},
-  {tab:'markings', sel:'#panel-markings', title:'Markings', text:'Dynamics (p, f, cresc.), articulations (accent, staccato), tempo words, lyrics, and drumline rudiments (rolls, flams, stickings). They apply to a selected note, or attach to your next note.'},
+  {tab:'markings', sel:'#panel-markings', title:'Markings', text:'Dynamics (p, f, cresc.), articulations (accent, staccato), lyrics, and drumline rudiments (rolls, flams, stickings). They apply to a selected note, or attach to your next note. Tempo marks sit above the whole score.'},
   {tab:'parts', sel:'#panel-parts', title:'Instruments & parts', text:'Each staff is a part — tap one to make it active for writing. Add instruments: strings, brass, voices, and percussion including single-line snare/bass drum, 5-line marching tenors & basses, and a 5-line drum set.'},
-  {tab:'score', sel:'#panel-score', title:'Key, time & tempo', text:'Set the tempo, key and time signature, and add repeats — repeat barlines and “repeat previous measure” (%) symbols that actually play back.'},
+  {tab:'score', sel:'#panel-score', title:'Key, time & tempo', text:'Set the tempo, key and time signature, add rehearsal marks, and add repeats — repeat barlines and “repeat previous measure” (%) symbols that actually play back.'},
   {sel:'.tb.play', title:'Play it back', text:'Play and stop your song here. The staff scrolls to follow along as it plays.'},
   {tab:'proj', sel:'#panel-proj', title:'Your songs', text:'Tap the song’s name to get here. Songs auto-save; you can also save a file, import MIDI or MusicXML, export, and print the full score or one part.'},
   {sel:'#menu-btn', title:'Everything else', text:'Select a passage, clear, loop, light mode, staff size and this tour again all live under ···. Now go make some music.'}
@@ -310,7 +311,7 @@ function applyAriaLabels(){
 initTheme();
 pitchView=safeStore.get('mn_pitchview')==='concert'?'concert':'written';
 { const z=parseFloat(safeStore.get('mn_zoom')); if(z && z>=MIN_ZOOM && z<=MAX_ZOOM) scoreZoom=z; }
-setAcc('key');clearArts();setDyn(null);setTempo(null);
+setAcc('key');clearArts();setDyn(null);syncTempoUI();
 refreshDurIcons();
 relabelNoteButtons();
 renderDiatonicChords();
@@ -321,7 +322,8 @@ applyAriaLabels();
 applyPitchView(pitchView);
 render();
 initMidi();
-document.getElementById('bpm-inp').addEventListener('change',scheduleAutosave);
+document.getElementById('bpm-inp').addEventListener('change',()=>{ setSongBpm(songBpm()); marksChanged(); });
+document.getElementById('tempo-num').addEventListener('change',function(){ setTempoNumber(this.value); });
 // A song handed over by another mõd app arrives in the link (#mod=…, see js/suite.js) and
 // opens as a new song. The tour waits for another visit rather than covering it.
 let _handoff=null;
