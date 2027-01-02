@@ -25,12 +25,11 @@
   /* Three ways in, tried in order, because no single one covers every way this
      app gets opened:
 
-       blob:   works when the page has a real origin (http, https). Preferred —
-               errors report readable line numbers against the blob.
+       blob:   works when the page has a real origin (http, https).
        data:   the only one that works from file://, where the page origin is
                opaque and a blob: fetch is refused outright.
-       direct: the plain URL, for the case where the source couldn't be read
-               but the browser can fetch it itself. */
+       direct: the plain URL. Tried first on http(s) and in the app; also the
+               last resort when the source couldn't be read. */
   async function loadWorkletModule(ctx, url) {
     // Once per context: mõdRïff runs one engine per part in one context, and
     // registering the same processor name twice throws.
@@ -41,6 +40,11 @@
   }
   async function loadWorkletModuleOnce(ctx, url) {
     let src = root.MS_DSP_SOURCE || null;      // set by the single-file build
+    // The real address first wherever the page has one. In WebKit a worklet module
+    // loaded from a blob: address while the audio is starting can lock the page for good.
+    if (!src && root.location && root.location.protocol !== 'file:') {
+      try { await ctx.audioWorklet.addModule(url); return 'direct'; } catch (e) { /* the ways below */ }
+    }
     if (!src) {
       try {
         const res = await fetch(url, { cache: 'no-cache' });

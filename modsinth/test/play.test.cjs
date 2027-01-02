@@ -14,6 +14,12 @@ const ok = (c, m) => { if (!c) fail(m); };
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // Every worklet module's address: a blob: one can lock the page in WebKit while the audio starts.
+  await page.addInitScript(() => {
+    window.__worklets = [];
+    const add = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = function (url, o) { window.__worklets.push(String(url)); return add.call(this, url, o); };
+  });
   await page.goto(URL);
   const cdp = await ctxB.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
@@ -51,6 +57,10 @@ const ok = (c, m) => { if (!c) fail(m); };
   console.log('synth 1 first touch: peak', m.peak.toFixed(3));
   ok(m.peak > 0.01, 'no sound from the first touch');
   await lift(60);
+
+  const mods = await page.evaluate(() => window.__worklets);
+  console.log('worklet modules:', mods.join(', '));
+  ok(mods.length && mods.every(u => !/^(blob|data):/.test(u)), 'a worklet module did not load from its own address');
 
   // ── Six synths: add five, every one plays its own sound, on its own bus.
   for (let i = 0; i < 5; i++) await page.click('.trk.add');
