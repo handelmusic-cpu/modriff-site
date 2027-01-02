@@ -17,6 +17,7 @@ const viewCameras = {
   traces: { yaw: -0.12, pitch: 0.10 },
   wave: { yaw: -0.57, pitch: 0.4 },
   rings: { yaw: -0.12, pitch: 0.09 },
+  wheel: { yaw: 0, pitch: 0 },
   rain: { yaw: -0.25, pitch: 0.22 },
 };
 const savedCameras = new Map();
@@ -80,6 +81,13 @@ const sceneGuides = {
     explanation: "Each ring is a lane with a dot that moves at its own rate. The lane strikes when its dot crosses the line that runs out from the center.",
     watch: "Two rings lighting up at that line together are playing at the same instant.",
     fast: "Fast trails wrap around the rings",
+  },
+  wheel: {
+    title: "Pulse wheel",
+    caption: "Every pulse is a point. One line sweeps them all.",
+    explanation: "Each ring is a lane, with its pulses spaced evenly around it. The line turns at a steady speed, and a lane strikes each time the line reaches one of its points.",
+    watch: "Points that line up along the line play at the same instant. In pure tuning or your own pulse counts, one lap is one full cycle and every lane lines up at the top. In equal tuning the pattern never quite closes, so the points drift from lap to lap.",
+    fast: "At speed the line blurs into a disc",
   },
   rain: {
     title: "Pulse rain",
@@ -1569,6 +1577,7 @@ function drawCurrentScene(cycle, project, rates, rate, now) {
   else if (state.view === "traces") drawTraces(cycle, project, rates, rate);
   else if (state.view === "wave") drawWave(cycle, project, rates, rate);
   else if (state.view === "rings") drawPulseRings(cycle, project, rates, state.playing ? rate : 0, now);
+  else if (state.view === "wheel") drawPulseWheel(cycle, project, rates, state.playing ? rate : 0);
   else if (state.view === "rain") drawRain(cycle, project, rates, rate, now);
   else drawCradle(cycle, project, rate);
 }
@@ -1604,7 +1613,8 @@ function renderFrame(now = clock()) {
   if (!width || !height) return;
   const { cycle, rate } = playbackPhase(now);
   const rates = pulseRates();
-  const visibleRates = state.view === "traces" ? traceAxes.map((select) => rates[Number(select.value)] ?? 0) : rates;
+  const visibleRates = state.view === "traces" ? traceAxes.map((select) => rates[Number(select.value)] ?? 0)
+    : state.view === "wheel" ? [1] : rates; // the wheel's only moving part turns once a cycle
   const vibrating = state.playing && visibleRates.some((count) => count * rate > fullMotionHz);
   $("#visual-vibration").hidden = !vibrating;
   renderStrikeRow(cycle, rate, rates);
@@ -1728,7 +1738,7 @@ const findable = [
   ["Sound on or off", "sound mute volume audio speaker on off", "#sound"],
   ["Play or stop", "play stop pause start", "#play"],
   ["Restart", "restart rewind beginning zero reset time", "#restart"],
-  ["View", "view rings traces pendulum wave rain interference cradle orbit picture scene", "#scene-view"],
+  ["View", "view rings wheel circle clock traces pendulum wave rain interference cradle orbit picture scene", "#scene-view"],
   ["Mirror room", "mirror room reflections infinity box", "#room-toggle"],
   ["Kaleidoscope", "kaleidoscope lens folds symmetry", "#kaleido-toggle"],
   ["Reset view", "reset camera view rotate back", "#camera-reset"],

@@ -314,6 +314,19 @@ function magnitude(samples, rate, hz) {
     await page.click('.quick-mode [data-mode="frequency"]');
     await page.click('#tab-speed');
 
+    // Pulse wheel: a point for every pulse, and one line turning once a cycle.
+    const wheel = await page.evaluate(() => {
+      const at = (cycle, rate) => wheelPulses(cycle, rate).map((pulse) => +mod(pulse / rate, 1).toFixed(6)).sort((a, b) => a - b);
+      const flat = ([x, y]) => ({ x, y, scale: 1, depth: 0 });
+      const hand = (cycle) => wheelGeometry(flat, 2).hand(cycle);
+      const turn = (cycle) => { const p = hand(cycle); return +mod(Math.atan2(p.x, p.y) / TAU, 1).toFixed(6); };
+      return { three: at(0.4, 3), four: at(7.9, 4), equal: wheelPulses(5.2, 1.4983).length,
+        turns: [0, 0.1, 0.35, 0.6, 1.1].map(turn) };
+    });
+    check(JSON.stringify(wheel.three) === '[0,0.333333,0.666667]' && JSON.stringify(wheel.four) === '[0,0.25,0.5,0.75]',
+      'Pulse wheel: every pulse has its own evenly spaced point, the same on every lap', wheel);
+    check(JSON.stringify(wheel.turns) === '[0,0.1,0.35,0.6,0.1]', 'its line turns clockwise at the cycle rate', wheel.turns);
+
     // 64 lanes reaching 1,000 pulses.
     await page.click('#tab-pattern');
     await page.click('[data-mode="rhythm"]');
@@ -324,7 +337,7 @@ function magnitude(samples, rate, hz) {
       togglePlay();
       await new Promise((r) => setTimeout(r, 300));
       const times = [];
-      for (const view of ['rings', 'traces', 'wave', 'rain', 'interference', 'parallel']) {
+      for (const view of ['rings', 'wheel', 'traces', 'wave', 'rain', 'interference', 'parallel']) {
         setView(view);
         const t0 = performance.now();
         for (let i = 0; i < 5; i++) renderFrame(clock() + i * 0.016);
@@ -332,7 +345,7 @@ function magnitude(samples, rate, hz) {
       }
       room.enabled = true;
       const roomTimes = [];
-      for (const view of ['rings', 'traces', 'rain']) {
+      for (const view of ['rings', 'wheel', 'traces', 'rain']) {
         setView(view);
         for (let i = 0; i < 12; i++) renderFrame(clock() + i * 0.016);
         const t0 = performance.now();

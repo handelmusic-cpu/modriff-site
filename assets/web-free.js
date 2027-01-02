@@ -28,7 +28,7 @@
     modharp: { on: true, store: '', name: 'mõdHärp', free: 'Major and minor chords and two rhythms are free here.',
       adds: 'The app has seventh chords and the richer ones made from them, all seven rhythms, MIDI out and an instrument for other music apps.' },
     viz: { on: true, store: '', name: 'mõdRatio', free: 'Every chord, three views and up to eight lanes are free here.',
-      adds: 'The app has all eight views, the mirror room, the kaleidoscope, 64 lanes and video clips.' },
+      adds: 'The app has all nine views, the mirror room, the kaleidoscope, 64 lanes and video clips.' },
     modfxy: { on: true, store: '', name: 'mõdFXY', free: 'Six effect patches on your song or microphone are free here.',
       adds: 'The app has every effect, your own patches, recording, and an effect for other music apps.' },
     modchords: { on: true, store: '', name: 'mõdChörds', free: 'Every key, three flavours, three rhythms and songs of eight chords are free here.',
