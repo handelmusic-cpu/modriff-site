@@ -66,6 +66,35 @@ function draw(canvas, color, track, muted) {
   }
 }
 
+// On a ring: a tap plays, a flick up edits, a flick sideways clears, two fingers
+// stop or start it. Everything happens as the finger lifts, as a tap does.
+function gestures(ring, { tap, up, side, two }) {
+  const down = new Map();
+  let most = 0, moved = null, skip = false;
+  ring.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    if (!down.size) { most = 0; moved = null; skip = false; }
+    down.set(e.pointerId, [e.clientX, e.clientY]);
+    most = Math.max(most, down.size);
+    ring.setPointerCapture(e.pointerId);
+  });
+  const lift = e => {
+    const from = down.get(e.pointerId);
+    if (!from) return;
+    down.delete(e.pointerId);
+    const x = e.clientX - from[0], y = e.clientY - from[1];
+    if (Math.hypot(x, y) > 34) moved = Math.abs(x) > Math.abs(y) ? 'side' : y < 0 ? 'up' : 'none';
+    if (down.size || e.type === 'pointercancel') return;
+    skip = most > 1 || !!moved;
+    if (most > 1) two();
+    else if (moved === 'up') up();
+    else if (moved === 'side') side();
+  };
+  ring.addEventListener('pointerup', lift);
+  ring.addEventListener('pointercancel', lift);
+  ring.onclick = e => { if (skip && e.detail) { skip = false; return; } tap(); };
+}
+
 export function buildPads(perform, edit, mix) {
   const byId = id => document.getElementById(id);
   const pads = instruments.map((name, i) => {
@@ -91,7 +120,8 @@ export function buildPads(perform, edit, mix) {
     byId('lanes').append(lane);
     const pad = { name, mute: false, solo: false, level: .8, color: colors[i], panel, row, lane };
     const ring = panel.querySelector('.ring'), bed = lane.querySelector('.bed');
-    ring.onclick = bed.onclick = () => perform('pad', i);
+    bed.onclick = () => perform('pad', i);
+    gestures(ring, { tap:() => perform('pad', i), up:() => edit(i), side:() => perform('clear', i), two:() => perform('toggle', i) });
     for (const el of [panel, row, lane]) {
       el.style.setProperty('--c', colors[i]);
       el.querySelector('.title').onclick = () => edit(i);
@@ -118,16 +148,22 @@ export function buildPads(perform, edit, mix) {
       pad.name = name;
       pad.set({ level:.8 });
     };
-    pad.paint = (track, solo, bar) => {
-      const { state, fraction, bars, wait } = track;
+    pad.paint = (track, solo, bar, loose = null) => {
+      const { state, fraction, bars, wait, open, closing } = track;
       const silent = !audible(pad, solo);
       const taking = ['armed','record','overdub'].includes(state);
       const readout = state === 'empty' ? '+' : wait ? Math.ceil(wait * 4 / bar)
+        : loose !== null && state === 'record' ? loose.toFixed(1) + ' s'
+        : open && !closing && state === 'overdub' ? '+'
+        : open && state === 'record' ? String(bars)
         : taking ? Math.min(bars, Math.floor(fraction * bars) + 1) + '/' + bars
         : bars + (bars === 1 ? ' bar' : ' bars');
-      const key = [state, readout, silent, pad.mute, pad.solo, pad.name].join('|');
+      const key = [state, readout, silent, pad.mute, pad.solo, pad.name, open, closing].join('|');
       const changed = key !== pad.last;
       if (changed) {
+        const goes = open && !closing && !wait;
+        const action = goes ? 'Finish' : actions[state];
+        const caption = goes ? state === 'record' ? 'Tap to end' : 'Layering' : closing ? 'Closing' : captions[state];
         for (const el of [panel, row, lane]) {
           el.querySelector('.title span').textContent = pad.name;
           el.querySelector('.title').setAttribute('aria-label', 'Edit ' + pad.name);
@@ -146,18 +182,18 @@ export function buildPads(perform, edit, mix) {
           el.dataset.state = state;
         }
         for (const el of [ring, bed]) {
-          el.setAttribute('aria-label', actions[state] + ' ' + pad.name);
-          el.title = actions[state] + ' ' + pad.name + ' (' + (i + 1) + ')';
+          el.setAttribute('aria-label', action + ' ' + pad.name);
+          el.title = action + ' ' + pad.name + ' (' + (i + 1) + ')';
         }
         lane.querySelector('.title small:last-child').textContent = silent && track.active && !taking ? 'Muted'
-          : state === 'empty' ? 'Empty' : ['playing', 'stopped'].includes(state) ? readout : captions[state];
+          : state === 'empty' ? 'Empty' : ['playing', 'stopped'].includes(state) ? readout : caption;
         bed.querySelector('span').textContent = state === 'empty' ? '+ Record' : state === 'armed'
           ? (track.hasClip ? 'Layer in ' : 'Starts in ') + readout : state === 'queued' ? 'Starts on the bar'
           : state === 'stopping' ? 'Stops on the bar' : '';
         const center = panel.querySelector('.face strong');
         center.classList.toggle('plus', state === 'empty');
         center.textContent = readout;
-        panel.querySelector('.face span').textContent = silent && track.active && !taking ? 'Muted' : captions[state];
+        panel.querySelector('.face span').textContent = silent && track.active && !taking ? 'Muted' : caption;
         pad.last = key;
       }
       if (changed || fraction !== pad.fraction || taking) {

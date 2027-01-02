@@ -112,7 +112,7 @@ test('a tempo change after clearing cannot restore an off-grid take', () => {
   const { engine, run, rec, bar, send, tracks } = setup();
   rec(); run(2 * bar, .25);
   send('stop'); send('clear');
-  assert.ok(engine.undo);
+  assert.ok(engine.past.length);
   send('settings', { bpm: 110, click: false, route: 'both', clickLevel: 1 });
   send('undo');
   assert.equal(tracks[0].clip, null);
