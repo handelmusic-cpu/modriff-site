@@ -87,7 +87,9 @@ function projectShape(){
     pickupBeats,
     bpm:parseInt(document.getElementById('bpm-inp').value)||80,
     repeatStartMeasures,
-    repeatEndMeasures
+    repeatEndMeasures,
+    tempoMarks,
+    rehearsalMarks
   };
 }
 // A detached copy, for storing in a project or writing to a file.
@@ -201,6 +203,8 @@ function applyProject(d){
   document.getElementById('bpm-inp').value=d.bpm||80;
   repeatStartMeasures=d.repeatStartMeasures?d.repeatStartMeasures.slice():[];
   repeatEndMeasures=d.repeatEndMeasures?d.repeatEndMeasures.slice():[];
+  tempoMarks=cleanMarks(d.tempoMarks); rehearsalMarks=cleanRehearsal(d.rehearsalMarks);
+  liftNoteTempos();
   syncKeyTimeUI();
   applyKeyHue();   // loading a song in a new key repaints the chord palette
   relabelNoteButtons();
@@ -442,13 +446,18 @@ function scoreMidiBytes(only){
     mBeat+=measureBeatsOf(allM,mi);
   });
   const tempoMap=buildTempoMap(playOrder,allM,bpm);
-  let lastBpm=null;
-  tempoMap.forEach(pt=>{
-    const b=Math.round(pt.bpm);
+  let lastBpm=null, from=null;
+  const tempoEvent=(beat,bpm)=>{
+    const b=Math.round(bpm);
     if(b===lastBpm) return;
     lastBpm=b;
     const mpq=Math.round(60000000/Math.max(1,b));
-    meta.push({tick:Math.round(pt.beat*PPQ),bytes:[0xFF,0x51,0x03,(mpq>>16)&255,(mpq>>8)&255,mpq&255]});
+    meta.push({tick:Math.round(beat*PPQ),bytes:[0xFF,0x51,0x03,(mpq>>16)&255,(mpq>>8)&255,mpq&255]});
+  };
+  tempoMap.forEach(pt=>{
+    // MIDI has no gradual change, so a rit. or accel. is a step every half beat.
+    if(pt.linearFrom!=null) for(let b=pt.linearFrom+.5;b<pt.beat-1e-6;b+=.5) tempoEvent(b,from+(pt.bpm-from)*(b-pt.linearFrom)/(pt.beat-pt.linearFrom));
+    tempoEvent(pt.beat,pt.bpm); from=pt.bpm;
   });
   meta.sort((a,b)=>a.tick-b.tick);
   const t0=[]; let metaLast=0;
@@ -556,7 +565,6 @@ const CLEF_XML={treble:['G',2],bass:['F',4],alto:['C',3],tenor:['C',4],percussio
 const XML_DIVISIONS=48;   // divisions per quarter note; 48 covers triplets and 32nds
 function keyFifthsOf(keyId){ return MAJOR_TO_FIFTHS[KMAP[keyId]?.vfSig]??0; }
 function buildMusicXML(){
-  const bpm=parseInt(document.getElementById('bpm-inp').value)||80;
   const title=projects.find(p=>p.id===currentProjId)?.name||'Score';
   const allM=parts.map(p=>toMeasures(p.notes));
   const numM=Math.max(...allM.map(m=>m.length),1);
@@ -617,10 +625,13 @@ function buildMusicXML(){
         }
       }
       if(attrs.length) out.push('<attributes>'+attrs.join('')+'</attributes>');
-      if(mi===0&&pi===0) out.push('<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>'+bpm+'</per-minute></metronome></direction-type><sound tempo="'+bpm+'"/></direction>');
+      let upTo=0, beat=0;          // the score's marks go in the top part, each at its beat
+      const marksTo=b=>{ if(!pi&&b>upTo){ out.push(marksXML(mi,upTo,b)); upTo=b; } };
+      marksTo(.01);
       prevKey=kid; prevSig=ts.sig;
 
       (allM[pi][mi]||[]).forEach((n,li)=>{
+        marksTo(beat+.01); beat+=noteBeats(n,mi);
         if(bar.at[li]) out.push('<attributes>'+xmlClef(bar.at[li])+'</attributes>');
         if(n.repeatBars){
           // No stored notes to write; emit a whole-measure rest so the bar
@@ -637,9 +648,8 @@ function buildMusicXML(){
           return;
         }
         // Directions attach at the point they appear in the stream, so a
-        // dynamic or tempo word has to be written before the note it marks.
+        // dynamic has to be written before the note it marks.
         if(n.dyn&&!n.tieFrom) out.push('<direction placement="below"><direction-type><dynamics><'+n.dyn+'/></dynamics></direction-type></direction>');
-        if(n.tempo&&!n.tieFrom) out.push('<direction placement="above"><direction-type><words font-style="italic">'+esc(n.tempo)+'</words></direction-type></direction>');
         // Spelled exactly as it is drawn — including whatever enharmonic the
         // user chose — with alter derived from the pitch rather than re-guessed.
         const disp=displayKeys(n,part,mi);
@@ -684,6 +694,7 @@ function buildMusicXML(){
           out.push('<note>'+bits.join('')+'</note>');
         });
       });
+      marksTo(Infinity);
       // Repeat barlines
       if(repeatStartMeasures.includes(mi)) out.push('<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>');
       if(repeatEndMeasures.includes(mi))   out.push('<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>');
@@ -732,8 +743,13 @@ function buildPrintSystems(partsSubset){
   const svgBlocks=[];
 
   systems.forEach(measureIdxs=>{
+   const startOffsets=partOffsets.slice();
+   // Twice only when a mark has to clear very high notes: the second time with more room.
+   for(let top=22,pass=0;pass<2;pass++){
+    startOffsets.forEach((o,pi)=>{ partOffsets[pi]=o; });
+    const markBars=[];
     const sysW=FX+measureIdxs.reduce((s,mi)=>s+mws[mi],0)+20;
-    const sysH=TP+numP*PG+20;
+    const sysH=top+numP*PG+20;
     const div=document.createElement('div');
     const renderer=new Renderer(div,Renderer.Backends.SVG);
     renderer.resize(sysW,sysH);
@@ -747,7 +763,7 @@ function buildPrintSystems(partsSubset){
       const staves=partsSubset.map((p,pi)=>{
         const inst=IMAP[p.instId]||IMAP['piano'];
         const cl=clefs[pi](mi);
-        const sy=TP+pi*PG;
+        const sy=top+pi*PG;
         const st=new Stave(x,sy,mw);
         if(inst.staffLines===1)st.setConfigForLines([{visible:false},{visible:false},{visible:true},{visible:false},{visible:false}]);
         if(first){ st.addClef(cl.open).addKeySignature(partVfSig(p,mi)).addTimeSignature(timeSigAt(mi).sig); }
@@ -775,6 +791,7 @@ function buildPrintSystems(partsSubset){
         const noteData=allM[pi][mi]||[];
         const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOffsets[pi],clefs[pi](mi),partsSubset[pi],timeSigAt(mi),mi);
         noteRefs(vfRefs[pi],noteData,vfNotes,st);
+        if(!pi) markBars.push({bar:mi,stave:st,notes:markNotes(noteData,vfNotes,mi)});
         partOffsets[pi]+=noteData.length;
       });
       x+=mw;
@@ -795,10 +812,15 @@ function buildPrintSystems(partsSubset){
       drawTiesAndSlurs(ctx,part,vfRefs[pi]);
     });
 
+    const room=drawMarks(ctx,markBars,VF);
+    if(!pass&&room>top+STAVE_LINE){ top=Math.ceil(room-STAVE_LINE); continue; }
+
     const svg=div.querySelector('svg');
     svg.setAttribute('width',sysW);
     svg.removeAttribute('style');
     svgBlocks.push(svg.outerHTML);
+    break;
+   }
   });
   return svgBlocks;
 }
@@ -829,7 +851,7 @@ function exportPDF(scope){
     </style></head><body>
     <h1>${esc(title)}</h1>
     <h2>${esc(subtitle)}</h2>
-    <div class="meta">Key: ${KMAP[currentKeyId]?.label||currentKeyId} &nbsp;·&nbsp; ${currentTimeSig.sig} &nbsp;·&nbsp; ♩ = ${parseInt(document.getElementById('bpm-inp').value)||80}</div>
+    <div class="meta">Key: ${KMAP[currentKeyId]?.label||currentKeyId} &nbsp;·&nbsp; ${currentTimeSig.sig}</div>
     ${systemsHTML}
     </body></html>`;
   printDocument(doc);
@@ -883,7 +905,8 @@ function parseMIDI(buf){
   if(rstr(4)!=='MThd')throw new Error('Not a MIDI file');
   rd32(); rd16(); const ntrk=rd16(); const div=rd16();
   const ppq=(div&0x8000)?480:div;
-  let tempo=500000, timeSig='4/4', keySig=null;
+  let timeSig='4/4', keySig=null;
+  const tempos=[];
   const tracks=[];
   for(let t=0;t<ntrk;t++){
     if(rstr(4)!=='MTrk')throw new Error('Bad MIDI track');
@@ -895,7 +918,7 @@ function parseMIDI(buf){
       if(status<0x80){status=running;}else{p++;running=status;}
       const type=status&0xF0;
       if(status===0xFF){ const mt=rd8(); const ml=vlqRead(); const ms=p;
-        if(mt===0x51)tempo=(dv.getUint8(p)<<16)|(dv.getUint8(p+1)<<8)|dv.getUint8(p+2);
+        if(mt===0x51)tempos.push({tick,mpq:((dv.getUint8(p)<<16)|(dv.getUint8(p+1)<<8)|dv.getUint8(p+2))||500000});
         else if(mt===0x58){const nn=dv.getUint8(p),dd=dv.getUint8(p+1);timeSig=nn+'/'+Math.pow(2,dd);}
         // First key signature wins: sf is sharps (+) or flats (−), mi 1 for minor.
         else if(mt===0x59&&ml>=2&&!keySig){keySig={fifths:dv.getInt8(p),mode:dv.getUint8(p+1)?'minor':'major'};}
@@ -909,7 +932,9 @@ function parseMIDI(buf){
     }
     p=end; if(events.length){ events.name=name; events.drums=events.every(e=>e.ch===9); tracks.push(events); }
   }
-  return {ppq,tempo,timeSig,keySig,tracks};
+  // The song's tempo is the one it opens with, not the last one in the file.
+  tempos.sort((a,b)=>a.tick-b.tick);
+  return {ppq,tempo:tempos[0]?.mpq||500000,tempos,timeSig,keySig,tracks};
 }
 // A channel-10 track as a Drum Set part. Hits are snapped to a sixteenth-note grid and hits at
 // the same moment are one stroke (a chord on the staff). A stroke lasts until the next one,
@@ -1024,7 +1049,7 @@ function midiToData(parsed){
     const nm=(events.name||'').trim();
     outParts.push({notes:nd,name:nm.length<=24?nm:''});
   });
-  return {bpm,timeSig:parsed.timeSig,keyId,parts:outParts};
+  return {bpm,timeSig:parsed.timeSig,keyId,parts:outParts,tempoMarks:midiTempoMarks(parsed.tempos||[],ppq,parsed.timeSig)};
 }
 
 // ---- MusicXML ----
@@ -1059,7 +1084,7 @@ function parseMusicXML(text){
     const nm=sp.querySelector('part-name')?.textContent.trim();
     if(id&&nm) partNames[id]=nm;
   });
-  const outParts=[];
+  const outParts=[], found=[];   // marks at absolute beats, from whichever part has them
   partEls.forEach(partEl=>{
     // key = "staff/voice"; each holds {notes, cursor} in divisions.
     const lines=new Map(), staffClefs={};   // {staff: [{beat, clef}]}
@@ -1080,6 +1105,11 @@ function parseMusicXML(text){
           const clef=({G:'treble',G2:'treble',F:'bass',F4:'bass',C3:'alto',C:'alto',C4:'tenor'})[name], staff=x.getAttribute('number')||'1';
           if(clef) (staffClefs[staff]=staffClefs[staff]||[]).push({beat:cursor/divisions,clef});
         });
+        if(tag==='direction'||tag==='sound'){
+          const d=readDirection(c), at=(cursor+(parseFloat(c.querySelector('offset')?.textContent)||0))/divisions;
+          if(d&&!found.some(f=>Math.abs(f.at-at)<1e-3&&f.kind===d.kind&&!d.rehearsal===!f.rehearsal)) found.push({...d,at});
+          return;
+        }
         if(tag!=='note') return;
         const nEl=c;
         const staff=nEl.querySelector('staff')?.textContent.trim()||'1';
@@ -1155,7 +1185,8 @@ function parseMusicXML(text){
       outParts.push({notes:l.notes,slurs:l.slurs,clef:first?.clef,clefs:cs.filter(c=>c.beat>=1e-3),staff:l.staff,name:pname&&!multi?pname:(pname?pname+' v'+l.voice:null)});
     });
   });
-  return {keyId,timeSig,bpm,parts:outParts};
+  const marks=placeMarks(found,timeSig);
+  return {keyId,timeSig,bpm:marks.bpm||bpm,parts:outParts,tempoMarks:marks.tempoMarks,rehearsalMarks:marks.rehearsalMarks};
 }
 
 // A .mxl is a ZIP holding the score XML — and it is what MuseScore saves by
@@ -1225,7 +1256,8 @@ function importToProject(name,data){
     const nm=pp.name||(clef==='bass'?'Bass':(i===0?'Treble':'Part '+(i+1)));
     return {id:i+1,name:nm,instId:'piano',clef,notes:pp.notes,hairpins:[],slurs:pp.slurs||[],clefs:pp.clefs||[],transpose:0};
   });
-  const proj={parts:newParts,pid:newParts.length+1,apIdx:0,keyId:data.keyId||'C',timeSig:data.timeSig||'4/4',bpm:data.bpm||80};
+  const proj={parts:newParts,pid:newParts.length+1,apIdx:0,keyId:data.keyId||'C',timeSig:data.timeSig||'4/4',bpm:data.bpm||80,
+    tempoMarks:data.tempoMarks||[],rehearsalMarks:data.rehearsalMarks||{}};
   const id='p'+Date.now();
   projects.push({id,name:name||'Imported',data:proj,updated:Date.now()});
   currentProjId=id; saveAll(); applyProject(proj); resetHistory(); renderProjectsList(); switchTab('notes');

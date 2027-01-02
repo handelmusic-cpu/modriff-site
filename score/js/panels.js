@@ -420,6 +420,7 @@ function switchSubTab(name){
   document.querySelectorAll('.subtab-btn').forEach((b,i)=>b.classList.toggle('on',SUBTABS[i]===name));
   document.querySelectorAll('.subpanel').forEach(p=>p.classList.remove('on'));
   document.getElementById('sub-'+name).classList.add('on');
+  document.getElementById('marks-hint').style.display=name==='tempo'?'none':'';   // tempo belongs to the score
   syncEditorsToSelection();
 }
 
@@ -518,12 +519,6 @@ function highlightArts(arr){
   document.getElementById('art-0').classList.toggle('on', !arr || !arr.length);
   (arr||[]).forEach(a=>{ if(ART_BTN_ID[a]) document.getElementById(ART_BTN_ID[a]).classList.add('on'); });
 }
-function highlightTempo(t){
-  document.querySelectorAll('.tempo-btn').forEach(b=>b.classList.remove('on'));
-  if(!t){document.getElementById('tw-none').classList.add('on');return;}
-  const el=document.getElementById('tw-'+t)||document.getElementById('tc-'+t);
-  if(el)el.classList.add('on');
-}
 // Rolls (tremolo/buzz/press) are single-select, like dyn/tempo.
 const RUD_BTN_ID={trem1:'rud-r2',trem2:'rud-r4',trem3:'rud-r8',buzz:'rud-buzz',press:'rud-press'};
 function highlightRud(v){
@@ -539,7 +534,7 @@ function syncEditorsToSelection(){
   const n=currentEditableNote();
   highlightDyn(n?n.dyn:pendingDyn);
   highlightArts(n?n.arts:pendingArts);
-  highlightTempo(n?n.tempo:pendingTempo);
+  syncTempoUI();
   highlightRud(n?n.rud:pendingRud);
   highlightSticking(n?n.sticking:pendingSticking);
   const li=document.getElementById('lyric-inp');
@@ -585,15 +580,10 @@ function clearArts(){
   if(n){ n.arts=[]; render(); updateSelectionUI(); return; }
   pendingArts=[]; highlightArts(pendingArts);
 }
-function setTempo(t){
-  const n=currentEditableNote();
-  if(n){ n.tempo=t; render(); updateSelectionUI(); return; }
-  pendingTempo=t; highlightTempo(t);
-}
 function clearPending(){
-  pendingLyric='';pendingDyn=null;pendingArts=[];pendingTempo=null;pendingRud=null;
+  pendingLyric='';pendingDyn=null;pendingArts=[];pendingRud=null;
   document.getElementById('lyric-inp').value='';
-  highlightDyn(pendingDyn); highlightArts(pendingArts); highlightTempo(pendingTempo); highlightRud(pendingRud);
+  highlightDyn(pendingDyn); highlightArts(pendingArts); highlightRud(pendingRud);
 }
 document.getElementById('lyric-inp').addEventListener('input', function(){
   const n=currentEditableNote();
@@ -602,7 +592,7 @@ document.getElementById('lyric-inp').addEventListener('input', function(){
 
 // Grace notes (flam/drag/ruff): arm, then tap letters below to queue — they
 // attach to the next note entered. Only settable at entry time, not
-// retroactively on an already-placed note (unlike dyn/arts/tempo/rud above).
+// retroactively on an already-placed note (unlike dyn/arts/rud above).
 // Turning grace mode off does NOT clear the queue — the whole point is to
 // arm it, tap out the grace notes, disarm it, then tap the main note (a
 // normal entry) which picks up and attaches the queued grace notes.

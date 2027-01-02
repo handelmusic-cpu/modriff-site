@@ -61,7 +61,7 @@ want="${1:-all}"
 if [ "$want" = all ] || [ "$want" = score ]; then
   sync_app score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/marks.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   install_suite score/js/suite.js
   # The site's visit counter (assets/site.js: Cloudflare, cookieless, only on modriff.com) and the
@@ -78,7 +78,7 @@ if [ "$want" = lab-score ]; then
   src="$src_root/Mobile-Notation"
   sync_app lab/score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/marks.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   branch="$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
   printf 'Mobile-Notation %s %s\n' "$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo unknown)" "$branch" > "$here/lab/score/.source"

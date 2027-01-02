@@ -494,7 +494,7 @@ let apIdx=0;
 
 let currentKeyId='C';
 let selDur='q', selAcc='key', selOct=0, dotted=false, tupletMode=false, tupletN=3, tupletCount=0;
-let pendingLyric='', pendingDyn=null, pendingArts=[], pendingTempo=null, pendingRud=null, pendingSticking=null;
+let pendingLyric='', pendingDyn=null, pendingArts=[], pendingRud=null, pendingSticking=null;
 let graceMode=false, graceDur='8', pendingGraceNotes=[];
 let hairpinPending=null;
 let chordBuildMode=false;
@@ -528,6 +528,7 @@ let selectedNoteSuppressed=false;
 // Repeats are a whole-piece structural property (the ensemble repeats
 // together), not per-part — measure indices where a repeat barline draws.
 let repeatStartMeasures=[], repeatEndMeasures=[];
+let tempoMarks=[], rehearsalMarks={};   // the score's own marks: see marks.js
 // Select mode (copyMode): the next two note taps pick the corners of a passage.
 // clipboard holds the last copied notes (persists across part switches so you
 // can paste into a different staff, and across pastes).

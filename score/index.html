@@ -259,8 +259,8 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
    since both are already red. */
 .tb.rec.recording{background:#ff5140;color:#fff;box-shadow:0 0 0 3px rgba(255,81,64,.45);animation:recPulse 1s ease-in-out infinite;}
 @keyframes recPulse{0%,100%{opacity:1;}50%{opacity:.45;}}
-#bpm-wrap{display:inline-flex;align-items:center;gap:5px;font-size:15px;color:var(--text3);}
-#bpm-inp{width:58px;min-height:36px;background:var(--bg);border:1.5px solid var(--border);border-radius:6px;color:var(--text2);padding:4px 6px;font-size:16px;text-align:center;}
+.bpm-wrap{display:inline-flex;align-items:center;gap:5px;font-size:15px;color:var(--text3);}
+#bpm-inp,#tempo-num{width:58px;min-height:36px;background:var(--bg);border:1.5px solid var(--border);border-radius:6px;color:var(--text2);padding:4px 6px;font-size:16px;text-align:center;}
 .pill{font-size:12px;font-weight:700;padding:5px 10px;border-radius:10px;background:var(--ctl);color:var(--text2);cursor:pointer;flex-shrink:0;white-space:nowrap;}
 
 /* ── The tab strip ──────────────────────────────────────────────────────
@@ -429,6 +429,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
 .art-btn.on{background:var(--accent);border-color:var(--accent);color:#fff;}
 
 /* Tempo */
+[data-mark]{cursor:pointer;}
 .tempo-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-bottom:4px;}
 .tempo-btn{padding:7px 2px;border:1.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text2);font-size:11px;font-style:italic;cursor:pointer;min-height:34px;touch-action:manipulation;}
 .tempo-btn:active{opacity:.7;}
@@ -785,7 +786,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
     <button class="subtab-btn"    onclick="switchSubTab('lyrics')">Lyrics</button>
     <button class="subtab-btn"    onclick="switchSubTab('rud')" aria-label="Drum rudiments">Drums</button>
   </div>
-  <div class="hint" style="margin-bottom:6px">If a note is selected on the staff, these apply to that note. Otherwise they'll attach to the next note you enter.</div>
+  <div id="marks-hint" class="hint" style="margin-bottom:6px">If a note is selected on the staff, these apply to that note. Otherwise they'll attach to the next note you enter.</div>
 
   <div id="sub-lyrics" class="subpanel">
     <div class="row"><span style="font-size:10px;color:var(--muted3)">Syllable:</span></div>
@@ -842,29 +843,41 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   </div>
 
   <div id="sub-tempo" class="subpanel">
-    <div class="sec">Tempo words</div>
-    <div class="tempo-grid">
-      <button class="tempo-btn" id="tw-Grave"       onclick="setTempo('Grave')">Grave</button>
-      <button class="tempo-btn" id="tw-Largo"       onclick="setTempo('Largo')">Largo</button>
-      <button class="tempo-btn" id="tw-Adagio"      onclick="setTempo('Adagio')">Adagio</button>
-      <button class="tempo-btn" id="tw-Andante"     onclick="setTempo('Andante')">Andante</button>
-      <button class="tempo-btn" id="tw-Moderato"    onclick="setTempo('Moderato')">Moderato</button>
-      <button class="tempo-btn" id="tw-Allegretto"  onclick="setTempo('Allegretto')" style="font-size:8px">Allegretto</button>
-      <button class="tempo-btn" id="tw-Allegro"     onclick="setTempo('Allegro')">Allegro</button>
-      <button class="tempo-btn" id="tw-Vivace"      onclick="setTempo('Vivace')">Vivace</button>
-      <button class="tempo-btn" id="tw-Presto"      onclick="setTempo('Presto')">Presto</button>
-      <button class="tempo-btn" id="tw-Prestissimo" onclick="setTempo('Prestissimo')" style="font-size:7px">Prestissimo</button>
-      <button class="tempo-btn" id="tw-none"        onclick="setTempo(null)" style="font-style:normal;font-size:9px">none</button>
+    <div class="sec">Tempo at <span id="tempo-where">bar 1</span></div>
+    <div class="row">
+      <button class="chip" onclick="stepTempoNumber(-5)" aria-label="Slower">−</button>
+      <label class="bpm-wrap">♩ =<input type="number" id="tempo-num" value="80" min="20" max="320" inputmode="numeric" aria-label="Beats per minute from this bar"></label>
+      <button class="chip" onclick="stepTempoNumber(5)" aria-label="Faster">+</button>
+      <button class="chip" id="tempo-show" onclick="toggleTempoNumber()" style="font-size:11px">Print ♩ =</button>
+      <button class="chip" onclick="setTempo(null)" style="font-size:11px">Remove</button>
     </div>
-    <div class="sec">Tempo changes</div>
     <div class="tempo-grid">
-      <button class="tempo-btn" id="tc-accel."      onclick="setTempo('accel.')">accel.</button>
-      <button class="tempo-btn" id="tc-poco accel." onclick="setTempo('poco accel.')" style="font-size:7px">poco accel.</button>
-      <button class="tempo-btn" id="tc-rit."        onclick="setTempo('rit.')">rit.</button>
-      <button class="tempo-btn" id="tc-ritard."     onclick="setTempo('ritard.')">ritard.</button>
-      <button class="tempo-btn" id="tc-rall."       onclick="setTempo('rall.')">rall.</button>
-      <button class="tempo-btn" id="tc-a tempo"     onclick="setTempo('a tempo')" style="font-style:normal">a tempo</button>
+      <button class="tempo-btn" data-w="Grave" onclick="setTempo('Grave')">Grave</button>
+      <button class="tempo-btn" data-w="Largo" onclick="setTempo('Largo')">Largo</button>
+      <button class="tempo-btn" data-w="Lento" onclick="setTempo('Lento')">Lento</button>
+      <button class="tempo-btn" data-w="Adagio" onclick="setTempo('Adagio')">Adagio</button>
+      <button class="tempo-btn" data-w="Andante" onclick="setTempo('Andante')">Andante</button>
+      <button class="tempo-btn" data-w="Moderato" onclick="setTempo('Moderato')">Moderato</button>
+      <button class="tempo-btn" data-w="Allegretto" onclick="setTempo('Allegretto')" style="font-size:8px">Allegretto</button>
+      <button class="tempo-btn" data-w="Allegro" onclick="setTempo('Allegro')">Allegro</button>
+      <button class="tempo-btn" data-w="Vivace" onclick="setTempo('Vivace')">Vivace</button>
+      <button class="tempo-btn" data-w="Presto" onclick="setTempo('Presto')">Presto</button>
+      <button class="tempo-btn" data-w="Prestissimo" onclick="setTempo('Prestissimo')" style="font-size:7px">Prestissimo</button>
+      <button class="tempo-btn" onclick="askTempoWords()" style="font-style:normal">Other…</button>
     </div>
+    <div class="hint">Goes above the top staff at the start of the selected note’s bar, for the whole score.</div>
+    <div class="sec">From the selected note</div>
+    <div class="tempo-grid">
+      <button class="tempo-btn" data-w="accel." onclick="setTempo('accel.')">accel.</button>
+      <button class="tempo-btn" data-w="poco accel." onclick="setTempo('poco accel.')" style="font-size:7px">poco accel.</button>
+      <button class="tempo-btn" data-w="rit." onclick="setTempo('rit.')">rit.</button>
+      <button class="tempo-btn" data-w="ritard." onclick="setTempo('ritard.')">ritard.</button>
+      <button class="tempo-btn" data-w="rall." onclick="setTempo('rall.')">rall.</button>
+      <button class="tempo-btn" data-w="a tempo" onclick="setTempo('a tempo')">a tempo</button>
+      <button class="tempo-btn" data-w="Tempo I" onclick="setTempo('Tempo I')">Tempo I</button>
+    </div>
+    <div class="hint">A rit. or accel. lasts until the next tempo mark. “a tempo” goes back to the last one, “Tempo I” to the opening.</div>
+    <div id="tempo-list" class="row" style="flex-wrap:wrap;gap:4px;margin:3px 0"></div>
   </div>
 
   <div id="sub-rud" class="subpanel">
@@ -902,7 +915,7 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   <div class="row" style="margin-bottom:6px">
     <span class="lbl" style="min-width:48px">Tempo</span>
     <button class="chip" onclick="stepBpm(-5)" aria-label="Slower">−</button>
-    <label id="bpm-wrap">♩ =<input type="number" id="bpm-inp" value="80" min="20" max="320" inputmode="numeric" aria-label="Beats per minute"></label>
+    <label class="bpm-wrap">♩ =<input type="number" id="bpm-inp" value="80" min="20" max="320" inputmode="numeric" aria-label="Beats per minute"></label>
     <button class="chip" onclick="stepBpm(5)" aria-label="Faster">+</button>
   </div>
   <div class="row" style="margin-bottom:4px">
@@ -931,6 +944,13 @@ body:has(#loop-btn.on) .tb.play{box-shadow:inset 0 0 0 2px var(--accent);}
   <div class="key-minor-grid" id="key-minor-grid"></div>
   <div class="sec">Time signature</div>
   <div class="time-grid" id="time-grid"></div>
+  <div class="sec">Rehearsal marks</div>
+  <div class="row">
+    <button class="chip" id="reh-btn" onclick="toggleRehearsal()" style="font-size:11px">Add rehearsal mark</button>
+    <button class="chip" onclick="nameRehearsal()" style="font-size:11px">Name it…</button>
+  </div>
+  <div id="reh-list" class="row" style="flex-wrap:wrap;gap:4px;margin:3px 0"></div>
+  <div class="hint">A boxed letter at the start of the selected note’s bar. They letter themselves A, B, C in order.</div>
   <div class="sec">Repeats</div>
   <div class="row">
     <button class="chip" onclick="toggleRepeatStart()" style="font-size:11px">‖: Start Repeat Here</button>
@@ -1110,6 +1130,7 @@ if(typeof Vex==='undefined'||typeof Tone==='undefined'){
 <script src="js/panels.js"></script>
 <script src="js/editing.js"></script>
 <script src="js/render.js"></script>
+<script src="js/marks.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/io.js"></script>
 <script src="js/suite.js"></script>
