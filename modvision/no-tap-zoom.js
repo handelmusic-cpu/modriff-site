@@ -27,6 +27,8 @@
   var CONTROL = 'button,input,select,textarea,label,summary,[onclick],[role=button],[role=slider],[role=tab],[draggable=true]';
   ['gesturestart', 'gesturechange'].forEach(function (n) {
     document.addEventListener(n, function (e) {
+      // Already zoomed in: let it through anywhere, or a screen full of controls has no way back out.
+      if (window.visualViewport && window.visualViewport.scale > 1.01) return;
       var t = e.target;
       if (t && t.closest && t.closest(CONTROL)) e.preventDefault();
     }, { passive: false });
