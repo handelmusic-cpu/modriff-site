@@ -1,9 +1,10 @@
 /* mõdChörds' sound: one mõdSïnth (../modsinth/engine, mõdRïff's own engine), playing chords. Notes are either now
  * (a key under a finger) or at a time on the audio clock (the song). If this browser refuses the engine's worklet, a
- * plain two-oscillator voice takes over, so a key is never silent. */
+ * plain two-oscillator voice takes over, so a key is never silent. In the app the same engine is native (native.js) and
+ * this page's copy only stands by. */
 (function () {
   'use strict';
-  var MS = window.MS, SOUNDS = [
+  var MS = window.MS, N = window.ModChordsNative, native = false, SOUNDS = [
     ['Keys', ['Soft E-Piano', 'Warm Keys', 'Bright E-Piano', 'Grand Pad Keys', 'Vibraphone', 'Music Box']],
     ['Plucked', ['Nylon Pluck', 'Harp', 'Kora']],
     ['Long', ['Velvet', 'Full Strings', 'Glacier', 'Analog Choir', 'Jazz Organ', 'Reed Organ']]
@@ -33,7 +34,11 @@
     setLevel();
   }
   // Every sound at about the same loudness (levels.js), with headroom for five or six notes at once.
-  function setLevel() { if (out) out.gain.setTargetAtTime(level * (eng && eng.plain ? .8 : ((MS.WEB_TRIM || {})[name] || 1) * .9), ctx.currentTime, .02); }
+  function setLevel() {
+    var v = level * (eng && eng.plain ? .8 : ((MS.WEB_TRIM || {})[name] || 1) * .9);
+    if (out) out.gain.setTargetAtTime(v, ctx.currentTime, .02);
+    if (native) N.level(v);
+  }
 
   function Plain() {   // the stand-in
     var on = {}; this.plain = this.ready = true;
@@ -49,10 +54,14 @@
     this.setTempo = function () {};
   }
 
+  function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
+
   // Must be called from a tap: it makes the AudioContext.
   function start() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return starting; }
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}   // iOS: past the silent switch
+    // On the web, 'playback': past the iPhone's silent switch. It also stops other apps' music, so not in the app, where
+    // this page makes no sound of its own.
+    session(N ? 'ambient' : 'playback');
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     out = ctx.createGain(); out.gain.value = 0;
     limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = .002; limiter.release.value = .12;
@@ -63,13 +72,18 @@
     // still load its own file. When that fails, the engine tries its other ways in.
     starting = (ctx.audioWorklet ? ctx.audioWorklet.addModule(url).then(function () { ctx._msDspLoad = Promise.resolve('direct'); }, function () {}) : Promise.resolve())
       .then(function () { return e.init(ctx, out); })
-      .then(function () { eng = e; load(); }, function (err) { console.warn('mõdChörds: plain sound,', err); eng = new Plain(); setLevel(); });
+      .then(function () { return N ? N.engine(e) : false; })
+      .then(function (ok) {
+        native = ok; if (N && !ok) session('playback');
+        if (ok) out.disconnect();   // the page's effects have nothing to play, so they stop using the battery
+        eng = e; load();
+      }, function (err) { console.warn('mõdChörds: plain sound,', err); session('playback'); eng = new Plain(); setLevel(); });
     return starting;
   }
 
   window.ModChordsAudio = {
     SOUNDS: SOUNDS, start: start,
-    get ctx() { return ctx; }, get ready() { return !!eng; }, get plain() { return !!(eng && eng.plain); },
+    get ctx() { return ctx; }, get ready() { return !!eng; }, get native() { return native; }, get plain() { return !!(eng && eng.plain); },
     now: function () { return ctx ? ctx.currentTime : 0; },
     on: function (n, vel, at) { if (!eng) return 0; var id = ++nid; eng.noteOnAt(n, vel, at || ctx.currentTime, id); return id; },
     off: function (n, id, at) { if (eng && id) eng.noteOffAt(n, at || ctx.currentTime, id); },

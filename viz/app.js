@@ -569,6 +569,7 @@ function previewNotes(frequencies, isScale, when) {
 
 function cancelVoices() {
   if (!audio) return;
+  audio.hush?.();
   const now = audio.currentTime;
   for (const voice of voices) {
     if (voice.start > now) {
@@ -588,6 +589,8 @@ function cancelVoices() {
 }
 
 function playVoice(when, frequency, duration, type, peak, attack) {
+  // In the app its own engine sings it (native.js).
+  if (audio.voice) { audio.voice(when, frequency, duration, peak, attack); return; }
   const oscillator = audio.createOscillator();
   const gain = audio.createGain();
   oscillator.type = type;
@@ -1680,6 +1683,7 @@ const videoExport = setupVideoExport({
   },
   prepareSound: async () => {
     if (!await readyAudio() || !await preparePulseAudio()) throw new Error("Studio sound is unavailable. Turn off Include sound to export a silent clip.");
+    await audio.prepareClip?.();
     return { audio, masterOutput };
   },
   startPlayback: (includeSound) => {

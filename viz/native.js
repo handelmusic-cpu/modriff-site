@@ -1,6 +1,6 @@
 /* native.js: what mõdRatio does only inside the iPhone, iPad and Mac app (modriff repo,
  * ios/apps/modpulsar). On the web it returns at once. Native plugins are called by name
- * (ModShell). It adds: saving a clip through the share sheet (a web view ignores a blob
+ * (ModShell). It adds: the sound, played by the app's own engine; saving a clip through the share sheet (a web view ignores a blob
  * download link), Ableton Link tempo, and haptics on the strikes. */
 (function () {
   'use strict';
@@ -9,6 +9,84 @@
   var $ = function (s) { return document.querySelector(s); };
   var call = function (plugin, method, args) { return cap.nativePromise(plugin, method, args || {}); };
   var warn = function (e) { console.warn('mõdRatio native', e && e.message || e); };
+
+  // ---- The sound. app.js drives a worklet through a port; here the port leads to the engine, which runs the
+  // same pulses in C++ (modriff repo, native/modsynth/pulsetrain) and mixes with other apps' music. The page
+  // makes no sound, so this stands in for the few Web Audio calls it makes. If the engine does not start they
+  // are left as they were, and the page plays as on the web.
+  var Web = window.AudioContext || window.webkitAudioContext, WebNode = window.AudioWorkletNode;
+  function audioSession(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { warn(e); } }
+  function engineContext() {
+    var asks = [], port = { onmessage: null }, polling = false, on = false, last = null, clip = null;
+    var time = function () { return performance.now() / 1000; };
+    function phase(p) {
+      if (p && p.revision && port.onmessage) port.onmessage({ data: { type: 'phase', revision: p.revision, cycle: p.cycle, rate: p.rate, time: time() + (p.atMs - Date.now()) / 1000 } });
+    }
+    function ask(op, values) {
+      if (asks.push([op].concat(values)) === 1) Promise.resolve().then(function () { var all = asks; asks = []; call('ModEngine', 'pulse', { asks: all }).catch(warn); });
+    }
+    async function poll() {                                  // the picture follows the sound, while there is any
+      if (polling) return;
+      polling = true;
+      while (on) {
+        await call('ModEngine', 'pulse').then(phase, warn);
+        await new Promise(function (go) { setTimeout(go, 50); });
+      }
+      polling = false;
+    }
+    port.postMessage = function (m) {
+      if (clip) clip.port.postMessage(m);
+      if (m.type === 'speed') ask(1, [m.rate]);
+      else if (m.type === 'volume') { on = m.enabled; ask(2, [on ? 1 : 0]); if (on) poll(); }
+      else if (m.type === 'voicing') { var notes = m.pitchNotes || []; ask(3, [m.pulse ? 1 : 0, notes.length].concat(notes)); if (last) { last.pulse = m.pulse; last.pitchNotes = m.pitchNotes; } }
+      else {
+        last = Object.assign({}, m);
+        ask(0, [m.revision, m.cycle, m.rate, m.targetRate, m.pulse ? 1 : 0, m.addOvertones ? 1 : 0, m.ratios.length].concat(m.ratios, m.ratios.map(function (r, i) { return m.pitchNotes ? m.pitchNotes[i] : 0; })));
+      }
+    };
+    var plain = function () { return { connect: function () {}, disconnect: function () {} }; };
+    var master = plain(), first = true;
+    master.disconnect = function () { if (clip) { clip.context.close(); clip = null; } };     // the clip is done
+    return {
+      state: 'running', destination: {}, port: port,
+      get currentTime() { return time(); },
+      getOutputTimestamp: function () { return { performanceTime: performance.now(), contextTime: time() }; },
+      resume: function () { return Promise.resolve(); },
+      createDynamicsCompressor: plain,
+      createGain: function () { return first ? (first = false, master) : plain(); },
+      audioWorklet: { addModule: function () { return Promise.resolve(); } },
+      voice: function (when, hz, seconds, peak, attack) { ask(4, [when - time(), hz, seconds, peak, attack]); },
+      hush: function () { ask(5, []); },
+      // A clip is recorded by the page, so its sound comes from the page's own worklet, which plays the very same
+      // samples into the recording and nowhere else.
+      prepareClip: async function () {
+        var context = new Web({ sampleRate: 48000 });
+        await context.audioWorklet.addModule('./pulse-processor.js?v=r2');
+        var node = new WebNode(context, 'continuous-pulses', { numberOfInputs: 0, outputChannelCount: [2] });
+        clip = { context: context, node: node, port: node.port };
+        await context.resume();
+      },
+      createMediaStreamDestination: function () {
+        var out = clip.context.createMediaStreamDestination(), mine = clip;
+        mine.node.connect(out);
+        // Already playing: join in where the engine is.
+        if (on && last) call('ModEngine', 'pulse').then(function (p) {
+          mine.port.postMessage(Object.assign({}, last, { cycle: p.cycle + p.rate * (Date.now() - p.atMs) / 1000, rate: p.rate, targetRate: p.rate }));
+          mine.port.postMessage({ type: 'volume', enabled: true });
+        }).catch(warn);
+        return out;
+      }
+    };
+  }
+  call('ModEngine', 'start').then(function () {
+    audioSession('ambient');                                      // the page itself is silent: leave other apps' music alone
+    var master = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1], [5, 0], [8, 0]].map(function (m) { return { t: 'master', part: 0, i: m[0], v: m[1] }; });
+    call('ModEngine', 'post', { msgs: master }).catch(warn);
+    window.AudioContext = function () { return engineContext(); };
+    window.AudioWorkletNode = function (context, name, options) {
+      return context.port ? { port: context.port, connect: function () {} } : new WebNode(context, name, options);
+    };
+  }).catch(warn);
 
   // Full screen in the app, so the page's own safe-area padding keeps it clear of the notch.
   var viewport = $('meta[name="viewport"]');

@@ -1,5 +1,6 @@
 /* mõdFXY's sound: a song and a microphone, each sent through the effects or round them, then a
- * safety limiter, the speakers, and a recorder that writes a WAV. The effects are engine/fx.js. */
+ * safety limiter, the speakers, and a recorder that writes a WAV. The effects are engine/fx.js.
+ * In the app the app's own engine does all of it (nativeAudio below); this page then only decodes. */
 (function () {
   'use strict';
 
@@ -68,7 +69,9 @@ registerProcessor('modfxy-recorder', ModFxyRecorder);`;
     return Math.abs(best.bpm - Math.round(best.bpm)) <= 0.5 ? Math.round(best.bpm) : best.bpm;
   }
 
-  window.ModFxyAudio = function () {
+  const TRIM = Math.pow(10, -2.85 * 0.6 / 20);     // the make-up gain a browser's compressor adds at -3 dB, 20:1, taken back
+
+  function webAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     let ctx = null, engine = null, ready = null, fxIn, sum, meter, tap, take = null;
     let state = null, bpm = 120;
@@ -92,7 +95,7 @@ registerProcessor('modfxy-recorder', ModFxyRecorder);`;
       // browser's compressor adds make-up gain of its own; `trim` takes exactly that back.
       const limit = ctx.createDynamicsCompressor(), trim = ctx.createGain();
       limit.threshold.value = -3; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.12;
-      trim.gain.value = Math.pow(10, -2.85 * 0.6 / 20);
+      trim.gain.value = TRIM;
       meter = ctx.createAnalyser(); meter.fftSize = 1024;
       sum.connect(limit); limit.connect(trim); trim.connect(meter); trim.connect(ctx.destination);
       strip(song); strip(mic);
@@ -184,5 +187,88 @@ registerProcessor('modfxy-recorder', ModFxyRecorder);`;
       },
       recording: () => !!take
     });
+  }
+
+  // The same, played by the app's engine: suite/deck.js. No AudioContext is ever made.
+  function nativeAudio(deck, call) {
+    // PadFxKey in padfx.h: the effects in the page's own order.
+    const { PARAMS } = window.ModFxyEngine(null, null, null), KEYS = Object.keys(PARAMS).filter(k => !PARAMS[k].src);
+    const way = { song: { level: 0.8, fx: true }, mic: { level: 0.8, fx: true } };
+    let state = null, bpm = 120, song = null, at = 0, take = null;
+    const api = { onended: null, onmiclost: null };
+    deck.onended = () => { at = 0; if (api.onended) api.onended(); };
+    deck.onmiclost = () => { if (api.onmiclost) api.onmiclost(); };
+    deck.master(TRIM, -3, 20);
+    function pad() {
+      if (!state) return;
+      const p = state.pad, [a, b] = state.stat, key = k => KEYS.indexOf(k);
+      deck.pad([key(p.x), key(p.y), p.pos.x, p.pos.y, p.engaged ? 1 : 0, p.flt || 0, state.sends.main.mix,
+        p.engaged || p.tail ? state.release : 0, key(a.k), a.v, key(b.k), b.v, bpm]);
+    }
+    const send = which => deck.level(which, way[which].level, way[which].fx);
+    async function drain() {
+      const r = await call('ModEngine', 'captureRead');
+      for (const s of r.streams || []) {
+        if (s.id !== 0) continue;
+        const raw = atob(s.data), bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const f = new Float32Array(bytes.buffer), n = f.length / 2;
+        if (n && take) take.push([f.subarray(0, n), f.subarray(n)]);
+      }
+    }
+    return Object.assign(api, {
+      start: async () => true, findTempo, context: () => null, engine: () => null,
+      meter: () => ({ fftSize: 1, getFloatTimeDomainData(a) { a[0] = deck.peak(); } }),
+      setState(F) { state = F; pad(); }, setTempo(v) { bpm = v; pad(); },
+      async open(bytes) {
+        const buffer = await new OfflineAudioContext(2, 1, deck.sampleRate).decodeAudioData(bytes);
+        deck.pause();
+        await deck.load(buffer);
+        song = { duration: buffer.duration }; at = 0;
+        return buffer;
+      },
+      hasSong: () => !!song, playing: deck.playing, position: () => deck.playing() ? deck.position() : at,
+      duration: () => song ? song.duration : 0,
+      async play() { if (song && !deck.playing()) deck.play(at >= song.duration - 0.02 ? 0 : at); },
+      pause() { if (!deck.playing()) return; at = deck.position(); deck.pause(); },
+      seek(t) { if (!song) return; at = Math.max(0, Math.min(song.duration - 0.01, t)); if (deck.playing()) deck.seek(at); },
+      setLoop: on => { api.repeat = on; deck.loop(on); }, looping: () => api.repeat,
+      micOn: () => deck.mic(true), micOff: () => { deck.mic(false); }, micLive: deck.micLive,
+      setLevel(which, v) { way[which].level = v; send(which); }, setThrough(which, on) { way[which].fx = on; send(which); },
+      async recordStart() {
+        await call('ModEngine', 'captureStart', { mask: 1 });
+        take = [];
+        (async () => { while (take) { await new Promise(go => setTimeout(go, 250)); if (take) await drain(); } })().catch(e => console.warn('mõdFXY recorder', e));
+      },
+      async recordStop() {
+        await call('ModEngine', 'captureStop'); await drain();
+        const blocks = take; take = null;
+        return blocks.length ? wav(blocks, deck.sampleRate) : null;
+      },
+      recording: () => !!take
+    });
+  }
+
+  /* On the web, webAudio. In the app, the engine's; or, if that does not start, the page's own after all, told what had
+   * been asked for by then. */
+  window.ModFxyAudio = function () {
+    const native = window.ModFxyNative;
+    if (!native || !native.deck) return webAudio();
+    let real = nativeAudio(native.deck, native.call);
+    const said = {}, face = {};
+    const settled = native.deck.up.then(ok => {
+      if (ok) return;
+      real = webAudio(); native.webSound();
+      real.onended = () => face.onended && face.onended(); real.onmiclost = () => face.onmiclost && face.onmiclost();
+      Object.values(said).forEach(([name, args]) => real[name](...args));
+    });
+    real.onended = () => face.onended && face.onended(); real.onmiclost = () => face.onmiclost && face.onmiclost();
+    Object.keys(real).forEach(name => {
+      if (typeof real[name] !== 'function' || /^on/.test(name) && name !== 'open') return;
+      const later = /^(start|open|play|micOn|recordStart|recordStop)$/.test(name), kept = /^set/.test(name);
+      face[name] = later ? async (...args) => { await settled; return real[name](...args); }
+        : (...args) => { if (kept) said[name + (/Level|Through/.test(name) ? args[0] : '')] = [name, args]; return real[name](...args); };
+    });
+    return face;
   };
 })();

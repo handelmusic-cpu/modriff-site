@@ -78,6 +78,7 @@
   var tracks = [], parked = [], focus = 0;
   var ctx = null, master = null, starting = null;
   var bpm = 110, swing = 0;
+  var solo = { on: false, root: 0, scale: 'major', notes: null };   // the Solo strip: see "The Solo strip" below
 
   function newTrack(spec) {
     var tr = {
@@ -167,7 +168,7 @@
     clearTimeout(saveT);
     saveT = setTimeout(function () {
       tracks.forEach(collect);
-      var out = { v: 2, bpm: bpm, swing: swing, focus: focus, view: view, user: user, cat: libCat, master: saved.master, midi: saved.midi,
+      var out = { v: 2, bpm: bpm, swing: swing, focus: focus, view: view, user: user, cat: libCat, solo: solo, master: saved.master, midi: saved.midi,
         tracks: tracks.map(trackSpec).concat(parked) };
       try { localStorage.setItem(STORE, JSON.stringify(out)); } catch (e) {}
     }, 400);
@@ -217,8 +218,8 @@
   function start() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return starting; }
     // In a browser: 'playback', which sounds with the silent switch on. In the app that would stop the music another
-    // app is playing (WebKit's playback session never mixes), and the app's own engine, which plays every synth but
-    // Mega, has a session that mixes and ignores the switch. So the page's session is 'ambient' there: it mixes too.
+    // app is playing (WebKit's playback session never mixes), and the app's own engine, which plays every synth,
+    // has a session that mixes and ignores the switch. So the page's session is 'ambient' there: it mixes too.
     try { if (navigator.audioSession) navigator.audioSession.type = window.__modApp ? 'ambient' : 'playback'; } catch (e) {}
     status('Waking the synths…');
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -292,16 +293,6 @@
 
   /* ── Sounds ─────────────────────────────────────────────────────────── */
 
-  // In the app Mega is the one voice the page plays, and a page that lets other apps' music play obeys the silent
-  // switch. Said once a visit, or a silent phone looks like a broken sound.
-  var megaTold = false;
-  function megaHint() {
-    if (!window.__modApp || window.__modMacApp || megaTold) return;
-    megaTold = true;
-    var text = 'If you hear nothing, turn silent mode off: Mega sounds follow it.';
-    status(text); setTimeout(function () { if ($('status') && $('status').textContent === text) status(''); }, 5000);
-  }
-
   // spec: {kind:'ms', name} | {kind:'mega', name} | {kind:'user', i} | {kind:'roll'}
   function setSound(tr, spec) {
     govHush();
@@ -313,7 +304,7 @@
       makeEngine(tr);
       if (ctx) wire(tr).then(refreshAll);
     }
-    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); megaHint(); }
+    if (spec.kind === 'mega') { tr.name = spec.name; tr.mega = JSON.parse(JSON.stringify(megaBy[spec.name])); tr.mega.trim = WT['mega:' + spec.name] || 1; tr.eng.load(tr.mega); }
     else if (spec.kind === 'user') {
       var u = user[spec.i]; tr.name = u.name;
       if (u.kind === 'mega') { tr.mega = JSON.parse(JSON.stringify(u.mega)); tr.eng.load(tr.mega); (u.macros || []).forEach(function (v, i) { if (i) tr.eng.setMacro(i, v); }); }
@@ -363,7 +354,8 @@
   }
   function stop() {
     if (!seq.playing) return;
-    seq.playing = false; clearInterval(seq.timer); seq.queue = [];
+    seq.playing = false; seq.away = false; clearInterval(seq.timer); seq.queue = [];
+    if (window.modSinthMark) window.modSinthMark(-1);
     seq.timers.forEach(clearTimeout); seq.timers.clear();
     // Notes already handed to the engines (up to the lookahead) still play and end on their own;
     // this catches anything left held.
@@ -371,7 +363,8 @@
     paintTransport(); drawGrid();
   }
   function pump() {
-    var ahead = ctx.currentTime + 0.12;
+    if (seq.away) return;   // the app plays it while the page is off the screen (app.js), and says where it got to
+    var ahead = ctx.currentTime + 0.12, from = seq.step;
     while (seq.nextT < ahead) {
       var gs = seq.step, t = seq.nextT + (gs % 2 ? swing * stepDur() * 0.5 : 0), sd = stepDur();
       tracks.forEach(function (tr) {
@@ -390,7 +383,15 @@
       if (seq.queue.length > 64) seq.queue.shift();
       seq.step++; seq.nextT += sd;
     }
+    if (seq.step !== from && window.modSinthMark) window.modSinthMark(seq.step, seq.nextT);
     if (seq.movesDirty) { seq.movesDirty = false; save(); if (view === 'seq') drawGrid(); }
+  }
+  // Back on the screen: go on from `step`, sounding at `t`. The step before it is put on the playhead's list, which
+  // the grid and recording read before the next one is scheduled.
+  function resync(step, t) {
+    seq.step = step; seq.nextT = t; seq.away = false;
+    seq.queue = [{ step: Math.max(0, step - 1), t: t - stepDur() }];
+    pump();
   }
   // Notes need lookahead, but a touch, an edit or Clear can arrive before the beat.
   // Sample the controls and read the lanes together, once per sounding step.
@@ -473,7 +474,7 @@
     if (view === 'edit') buildEditor();
     if (view === 'seq') drawGrid();
     if (view === 'mix') paintMix();
-    $('octv').textContent = 'C' + (Math.floor(cur().kb / 12) - 1);
+    paintOct();
   }
 
   /* ── Track bar ──────────────────────────────────────────────────────── */
@@ -1078,7 +1079,7 @@
       if (ctx) tracks.forEach(unwire);
       loadProject(j);
       if (ctx) tracks.reduce(function (p, tr) { return p.then(function () { return wire(tr); }); }, Promise.resolve()).then(refreshAll);
-      save(); refreshAll();
+      buildKeys(); save(); refreshAll();
     }).catch(function (err) { status('That file is not a mõdSïnth project.'); console.warn(err); });
     e.target.value = '';
   });
@@ -1087,6 +1088,9 @@
 
   var kb = $('kb'), keyEls = {}, byPointer = new Map(), byKey = new Map();
   function buildKeys() {
+    kb.hidden = solo.on; $('solo').hidden = !solo.on;
+    paintSolo();
+    if (solo.on) { buildSolo(); return; }
     kb.innerHTML = ''; keyEls = {};
     var w = kb.clientWidth || 800, whites = Math.max(8, Math.min(22, Math.floor(w / 46))), ww = w / whites, n = cur().kb, i = 0;
     while (i < whites) {
@@ -1098,8 +1102,10 @@
     }
     kb.style.setProperty('--lit', cur().colour);
     (cur().held || []).forEach(function (m) { lightKey(m, true); });
-    $('octv').textContent = 'C' + (Math.floor(cur().kb / 12) - 1);
+    paintOct();
   }
+  // The octave you are in, named by its lowest C, or on the Solo strip by its home note.
+  function paintOct() { var n = solo.on ? soloHome() : cur().kb; $('octv').textContent = (solo.on ? noteName(n) : 'C') + (Math.floor(n / 12) - 1); }
   function lightKey(n, on) { if (keyEls[n]) keyEls[n].classList.toggle('on', on); }
   function stillHeld(n) {
     var a = Array.from(byPointer.values()).concat(Array.from(byKey.values()));
@@ -1133,6 +1139,171 @@
   kb.addEventListener('pointerup', lift);
   kb.addEventListener('pointercancel', lift);
 
+  /* ── The Solo strip: mõdRïff's, locked to a key and a scale ─────────── */
+
+  // One key and scale for the whole project (it is the song's), whichever synth is being played. `notes` is a choice of
+  // your own, in semitones from the root so it moves with the key; null means the scale's own notes.
+  // engine/scales.js holds mõdRïff's scales, families and note names.
+  var SC = MS.SCALES, SK_GAP = 4, soloNotes = [], soloKw = 44, soloPos = 0, soloFor = '';
+  function cleanNotes(a) {
+    if (!Array.isArray(a)) return null;
+    a = a.filter(function (n, i) { return Number.isInteger(n) && n >= 0 && n < 12 && a.indexOf(n) === i; }).sort(function (x, y) { return x - y; });
+    return a.length ? a : null;
+  }
+  function takeSolo(s) {
+    if (!s) return;
+    solo.on = !!s.on;
+    solo.root = Number.isInteger(s.root) && s.root >= 0 && s.root < 12 ? s.root : 0;
+    solo.scale = Object.prototype.hasOwnProperty.call(SC.scales, s.scale) ? s.scale : 'major';
+    solo.notes = cleanNotes(s.notes);
+  }
+  function scaleSteps() { return SC.scales[solo.scale].steps; }
+  function soloSteps() { return solo.notes || scaleSteps(); }
+  function soloHome() { return cur().kb + (solo.root <= 5 ? solo.root : solo.root - 12); }
+  // Sharps or flats: whichever gives the scale more letters of its own (F major has a B♭, not an A♯); where that does
+  // not decide it, the key signature, a scale with a minor third counting as its relative major.
+  function noteName(n) {
+    var st = scaleSteps();
+    var letters = function (names) { return new Set(st.map(function (s) { return names[(solo.root + s) % 12][0]; })).size; };
+    var d = letters(SC.flat) - letters(SC.sharp), kr = st.indexOf(3) >= 0 && st.indexOf(4) < 0 ? (solo.root + 3) % 12 : solo.root;
+    return (d > 0 || (d === 0 && [7, 2, 9, 4, 11].indexOf(kr) < 0) ? SC.flat : SC.sharp)[((n % 12) + 12) % 12];
+  }
+
+  function buildSolo() {
+    var host = $('solo-keys'), tr = cur(), home = soloHome(), steps = soloSteps(), w = host.clientWidth || 360, o;
+    host.innerHTML = ''; keyEls = {}; soloNotes = [];
+    // Four octaves and the note that closes them: one below home, three above.
+    for (o = -1; o < 3; o++) steps.forEach(function (s) { soloNotes.push(home + s + o * 12); });
+    soloNotes.push(home + 36 + steps[0]);
+    // As wide as lets one octave show on a phone, two on anything wider.
+    var show = (w >= 600 ? 2 : 1) * steps.length + 1;
+    soloKw = Math.max(26, Math.min(80, (w - SK_GAP * (show - 1)) / show));
+    $('solo').style.setProperty('--lit', tr.colour);
+    $('solo').style.setProperty('--kp', SC.pastel[solo.root]);
+    soloNotes.forEach(function (n) {
+      var el = document.createElement('div');
+      el.className = 'sk' + ((n - home) % 12 === 0 ? ' root' : ''); el.dataset.note = n; el.style.width = soloKw + 'px';
+      el.appendChild(document.createTextNode(noteName(n)));
+      var i = document.createElement('i'); i.textContent = Math.floor(n / 12) - 1; el.appendChild(i);
+      host.appendChild(el); keyEls[n] = el;
+    });
+    (tr.held || []).forEach(function (m) { lightKey(m, true); });
+    // New notes open at home; the same notes at another size (a turned phone, another view) stay where you had them.
+    var sig = soloNotes.join();
+    if (sig !== soloFor) { soloFor = sig; soloPos = steps.length; }
+    soloScroll(soloPos * (soloKw + SK_GAP));
+    paintOct();
+  }
+  function soloScroll(px) {
+    var host = $('solo-keys'), win = $('solo-win');
+    host.scrollLeft = px;
+    var sw = host.scrollWidth, cw = host.clientWidth;
+    if (!cw) return;
+    soloPos = host.scrollLeft / (soloKw + SK_GAP);
+    win.style.left = 100 * host.scrollLeft / sw + '%'; win.style.width = 100 * cw / sw + '%';
+    $('solo-range').style.visibility = sw - cw < 2 ? 'hidden' : '';
+    $('solo-range').setAttribute('aria-valuenow', Math.round(100 * host.scrollLeft / Math.max(1, sw - cw)));
+  }
+  (function () {
+    var bar = $('solo-range'), id = null, grab = 0;
+    function to(e) { var r = bar.getBoundingClientRect(); soloScroll(((e.clientX - r.left) / r.width - grab) * $('solo-keys').scrollWidth); }
+    bar.addEventListener('pointerdown', function (e) {
+      var r = bar.getBoundingClientRect(), w = $('solo-win').getBoundingClientRect();
+      // On the lit window it moves from where you took it; beside it, it comes to your finger.
+      grab = (e.clientX >= w.left && e.clientX <= w.right ? e.clientX - w.left : w.width / 2) / r.width;
+      id = e.pointerId; bar.setPointerCapture(id); e.preventDefault(); to(e);
+    });
+    bar.addEventListener('pointermove', function (e) { if (e.pointerId === id) to(e); });
+    ['pointerup', 'pointercancel'].forEach(function (t) { bar.addEventListener(t, function (e) { if (e.pointerId === id) id = null; }); });
+  })();
+
+  // Which note is under a finger, from its place along the strip alone: a finger that drifts above or below the keys
+  // still plays, and the gap between two keys belongs to the one before it.
+  function soloHit(e) {
+    var host = $('solo-keys'), r = host.getBoundingClientRect();
+    var x = Math.max(0, Math.min(r.width - 1, e.clientX - r.left)) + host.scrollLeft;
+    var i = Math.max(0, Math.min(soloNotes.length - 1, Math.floor(x / (soloKw + SK_GAP))));
+    return { n: soloNotes[i], vel: 0.45 + 0.5 * clamp01((e.clientY - r.top) / r.height) };
+  }
+  $('solo-keys').addEventListener('pointerdown', function (e) {
+    e.preventDefault(); start();
+    var h = soloHit(e);
+    this.setPointerCapture(e.pointerId);
+    byPointer.set(e.pointerId, h.n); noteOn(cur(), h.n, h.vel);
+  });
+  $('solo-keys').addEventListener('pointermove', function (e) {
+    if (!byPointer.has(e.pointerId)) return;
+    var h = soloHit(e), was = byPointer.get(e.pointerId), tr = cur();
+    if (h.n === was) return;
+    // The new note first and the old one let go a moment later, so a mono sound finds a key still down and slides to
+    // the new pitch instead of starting over (mõdRïff's MEL_SLIDE_LAG).
+    byPointer.set(e.pointerId, h.n); noteOn(tr, h.n, h.vel);
+    setTimeout(function () { if (!stillHeld(was)) noteOff(tr, was); }, 40);
+  });
+  $('solo-keys').addEventListener('pointerup', lift);
+  $('solo-keys').addEventListener('pointercancel', lift);
+
+  function setSolo(ch) {
+    releaseAll();
+    takeSolo(Object.assign({}, solo, ch));
+    buildKeys(); save();
+  }
+  function paintSolo() {
+    $('as-piano').setAttribute('aria-pressed', solo.on ? 'false' : 'true');
+    $('as-solo').setAttribute('aria-pressed', solo.on ? 'true' : 'false');
+    $('solo-ctl').hidden = !solo.on;
+    $('solo-key').value = solo.root; $('solo-scale').value = solo.scale;
+    $('solo-notes').classList.toggle('on', !!solo.notes);
+    var on = soloSteps();
+    [].forEach.call($('notes-row').children, function (b, i) {
+      b.textContent = noteName(solo.root + i);
+      b.setAttribute('aria-pressed', on.indexOf(i) >= 0 ? 'true' : 'false'); b.classList.toggle('on', on.indexOf(i) >= 0);
+    });
+  }
+  SC.keys.forEach(function (k, i) { $('solo-key').add(new Option(k, i)); });
+  SC.families.forEach(function (f) {
+    var g = document.createElement('optgroup'); g.label = f.name;
+    f.ids.forEach(function (id) { g.appendChild(new Option(SC.scales[id].label, id)); });
+    $('solo-scale').appendChild(g);
+  });
+  for (var deg = 0; deg < 12; deg++) (function (i) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+    b.addEventListener('click', function () {
+      var a = soloSteps().slice(), at = a.indexOf(i);
+      if (at < 0) a.push(i); else if (a.length > 1) a.splice(at, 1);   // the last note stays: an empty strip plays nothing
+      setSolo({ notes: a });
+    });
+    $('notes-row').appendChild(b);
+  })(deg);
+  $('as-piano').addEventListener('click', function () { setSolo({ on: false }); });
+  $('as-solo').addEventListener('click', function () { setSolo({ on: true }); });
+  $('solo-key').addEventListener('change', function () { setSolo({ root: +this.value }); this.blur(); });
+  // A scale picked from the list shows its own notes, whatever was picked by hand before.
+  $('solo-scale').addEventListener('change', function () { setSolo({ scale: this.value, notes: null }); this.blur(); });
+  $('solo-notes').addEventListener('click', function () { releaseAll(); $('notes-sheet').hidden = false; });
+  $('notes-close').addEventListener('click', function () { $('notes-sheet').hidden = true; });
+  $('notes-sheet').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+  $('notes-scale').addEventListener('click', function () { setSolo({ notes: null }); });
+  $('notes-all').addEventListener('click', function () { setSolo({ notes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }); });
+  // The two notes a pentatonic leaves out depend on the third: 4 and 7 over a major one, 2 and 6 over a minor one. A
+  // scale that is not seven notes has no such pair, so it stays as it is.
+  $('notes-penta').addEventListener('click', function () {
+    var st = scaleSteps();
+    setSolo({ notes: st.length !== 7 ? st : (st[2] === 4 ? [0, 1, 2, 4, 5] : [0, 2, 3, 4, 6]).map(function (i) { return st[i]; }) });
+  });
+
+  // With the strip up, the home row is the strip's notes in order and the row above it the note between two of them,
+  // where there is room for one, as in mõdRïff.
+  var HOME_ROW = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Quote'];
+  var UPPER_ROW = ['KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'BracketLeft', 'BracketRight'];
+  function typedNote(code) {
+    if (!solo.on) return KEYMAP[code] == null ? null : cur().kb + KEYMAP[code];
+    var st = soloSteps(), at = function (i) { return soloHome() + st[i % st.length] + 12 * Math.floor(i / st.length); };
+    var i = HOME_ROW.indexOf(code); if (i >= 0) return at(i);
+    i = UPPER_ROW.indexOf(code);
+    return i >= 0 && at(i + 1) - at(i) > 1 ? at(i) + 1 : null;
+  }
+
   var KEYMAP = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9,
     KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16 };
   window.addEventListener('keydown', function (e) {
@@ -1143,12 +1314,11 @@
     if (e.code === 'KeyZ') { octave(-1); return; }
     if (e.code === 'KeyX') { octave(1); return; }
     if (/^Digit[1-6]$/.test(e.code) && +e.code.slice(5) <= tracks.length) { setFocus(+e.code.slice(5) - 1); return; }
-    var off = KEYMAP[e.code];
-    if (off == null) return;
+    var n = typedNote(e.code);
+    if (n == null) return;
     e.preventDefault();
     if (e.repeat || byKey.has(e.code)) return;
     start();
-    var n = cur().kb + off;
     byKey.set(e.code, n); noteOn(cur(), n, 0.8);
   });
   window.addEventListener('keyup', function (e) {
@@ -1232,6 +1402,7 @@
       tracks.push(newTrack(t));
     });
     if (!tracks.length) tracks.push(newTrack({ name: 'Warm Keys' }));
+    takeSolo(p.solo);   // a project from before the strip has none, and leaves the key you are in
     bpm = p.bpm || 110; swing = p.swing || 0;
     focus = Math.min(p.focus || 0, tracks.length - 1);
   }
@@ -1263,7 +1434,7 @@
     play: play, stop: stop, seq: seq, light: function () { return LIGHT; }, ctx: function () { return ctx; }, master: function () { return master; }, setView: setView, flips: flips,
     // For the app layer (app.js): the free tier's sound set, a repaint after an unlock, the tempo Link follows,
     // the sound on the focused synth as a file, starting the audio, and the status line.
-    featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, setBpm: setBpm, start: start, status: status,
+    featured: FEATURED, view: function () { return view; }, bpm: function () { return bpm; }, swing: function () { return swing; }, audible: audible, resync: resync, setBpm: setBpm, start: start, status: status,
     updateSlots: updateSlots, refresh: function () { refreshAll(); if (!$('lib').hidden) paintLibrary(); },
     soundFile: function () { var tr = cur(); collect(tr); return tr.kind === 'mega' ? { v: 1, name: shown(tr.name), kind: 'mega', mega: tr.mega, macros: tr.macros }
       : { v: 1, name: shown(tr.name), kind: 'ms', patchName: tr.patchName, edits: tr.edits, motion: tr.motion }; },

@@ -291,7 +291,7 @@ function renderPartsList(){
       // own click handler must not fire and steal the active part underneath.
       sl.oninput=e=>{ e.stopPropagation(); setPartVolume(i,+e.target.value); sl.setAttribute('aria-valuetext',e.target.value+' percent'); };
       sl.onclick=e=>e.stopPropagation();
-      vr.appendChild(el('span','pvol-icon',p.muted?'🔇':'🔊'));
+      vr.appendChild(el('span','pvol-icon',p.muted?'Muted':'Volume'));
       vr.appendChild(sl);
       vr.appendChild(val);
       ul.appendChild(vr);
@@ -394,7 +394,7 @@ function renderPrintButtons(){
   if(!row)return;
   row.innerHTML='';
   const mk=(label,arg)=>{
-    const b=el('button','chip','🖨 '+label);
+    const b=el('button','chip','Print '+label);
     b.style.fontSize='11px';
     b.onclick=()=>exportPDF(arg);
     return b;

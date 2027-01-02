@@ -12,9 +12,10 @@
      for exactly those (expected-note check), never transcribing chords blind.
 
    API: MKListen.start(ctx) -> Promise; .stop(); .onNote = fn({t, midi});
-        .expectChord(midis|null); .onChord = fn({t, ok, found, extras}); .sens. */
+        .expectChord(midis|null); .onChord = fn({t, ok, found, extras}); .sens.
+   In the app, .open supplies the microphone instead (js/engine.js). */
 (function (root) {
-  var ctx = null, stream = null, src = null, an = null, anF = null, tbuf, fbuf, sbuf, sprev, sr = 48000, running = false;
+  var stream = null, src = null, close = null, an = null, anF = null, tbuf, fbuf, sbuf, sprev, sr = 48000, running = false;
   var micOpenedAt = 0, floorDb = -70, fluxHist = [], lastAttack = -1e9, pending = null, ring = [], chordWant = null, want1 = null;
   var api = { onNote: null, onChord: null, onLevel: null, sens: 7, events: [] };
 
@@ -23,11 +24,10 @@
   function median(a) { var c = a.slice().sort(function (x, y) { return x - y; }); return c.length ? c[c.length >> 1] : 0; }
   function binOf(f) { return f * anF.fftSize / sr; }
 
-  function frame() {
-    if (!running) return;
+  function frame() { if (!running) return; look(performance.now()); requestAnimationFrame(frame); }
+  function look(now) {
     if (an.getFloatTimeDomainData) an.getFloatTimeDomainData(tbuf);
     else { var u = new Uint8Array(tbuf.length); an.getByteTimeDomainData(u); for (var k = 0; k < u.length; k++) tbuf[k] = (u[k] - 128) / 128; }
-    var now = performance.now();
     var shortDb = rmsDb(tbuf, tbuf.length - 512, tbuf.length), fullDb = rmsDb(tbuf, tbuf.length - 2048, tbuf.length);
     if (shortDb < floorDb) floorDb = shortDb; else floorDb += 0.03;
     var gate = Math.max(floorDb + 10, -62);
@@ -66,7 +66,6 @@
         if (best) { var ev = { t: p.t, midi: best.m }; api.events.push(ev); if (api.onNote) api.onNote(ev); }
       }
     }
-    requestAnimationFrame(frame);
   }
 
   // lvl[b] = how far bin b now stands above the background; gain[b] = how many dB it rose
@@ -111,25 +110,32 @@
     return { found: found, extras: extras };
   }
 
-  api.start = function (audioCtx) {
+  // `a` (4096) and `f` (8192) are analysers; `now` is the time of the newest sample they have, on performance.now()'s clock.
+  function begin(rate, a, f, now) {
+    sr = rate; an = a; anF = f;
+    tbuf = new Float32Array(an.fftSize); fbuf = new Float32Array(anF.frequencyBinCount);
+    sbuf = new Float32Array(an.frequencyBinCount); sprev = new Float32Array(an.frequencyBinCount).fill(-120);
+    ring = []; fluxHist = []; pending = null; floorDb = -70; lastAttack = -1e9;
+    micOpenedAt = now; running = true;
+  }
+  api.open = null;   // fn(begin, look) -> Promise of a fn that closes it
+  api.start = function (ctx) {
     if (running) return Promise.resolve();
+    if (api.open) return api.open(begin, function (now) { if (running) look(now); }).then(function (shut) { close = shut; });
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
       return Promise.reject(new Error("insecure"));
-    ctx = audioCtx;
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
       .then(function (s) {
-        stream = s; sr = ctx.sampleRate;
+        stream = s;
         src = ctx.createMediaStreamSource(stream);
-        an = ctx.createAnalyser(); an.fftSize = 4096; an.smoothingTimeConstant = 0; src.connect(an);
-        anF = ctx.createAnalyser(); anF.fftSize = 8192; anF.smoothingTimeConstant = 0; src.connect(anF);
-        tbuf = new Float32Array(an.fftSize); fbuf = new Float32Array(anF.frequencyBinCount);
-        sbuf = new Float32Array(an.frequencyBinCount); sprev = new Float32Array(an.frequencyBinCount).fill(-120);
-        ring = []; fluxHist = []; pending = null; floorDb = -70; lastAttack = -1e9;
-        micOpenedAt = performance.now(); running = true; requestAnimationFrame(frame);
+        var nodes = [4096, 8192].map(function (size) { var n = ctx.createAnalyser(); n.fftSize = size; n.smoothingTimeConstant = 0; src.connect(n); return n; });
+        begin(ctx.sampleRate, nodes[0], nodes[1], performance.now());
+        requestAnimationFrame(frame);
       });
   };
   api.stop = function () {
     running = false; pending = null; chordWant = null; want1 = null;
+    if (close) { close(); close = null; }
     try { if (src) src.disconnect(); } catch (e) {}
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
     stream = null; src = null;

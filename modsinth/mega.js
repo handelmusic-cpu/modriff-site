@@ -64,6 +64,17 @@
   function cutHz(c) { return 80 * Math.pow(200, Math.max(0, Math.min(1, c))); }
   function clone(p) { var c = JSON.parse(JSON.stringify(p)); delete c.label; delete c.group; return c; }
 
+  /* A patch as the list of numbers the app's engine takes (native/modsynth/megasynth.h, MegaPatch::Field): waves, LFO
+     shapes and destinations go as their place in the lists above. Anything a saved patch leaves out is the default. */
+  function numbers(p) {
+    var at = function (list, v) { return Math.max(0, list.findIndex(function (x) { return x[0] === v; })); };
+    var shapes = [['sine'], ['triangle'], ['sawtooth'], ['square']];
+    p = Object.assign(P('', '', {}), p);
+    var out = [at(WAVES, p.type), p.voices, p.spread, p.sub, p.noise, p.q, p.drive, p.cut, p.swp, p.a, p.d, p.s, p.r, p.vol];
+    [p.lfo1, p.lfo2].forEach(function (l) { l = l || OFF; out.push(at(LFO_DESTS, l.dest), at(shapes, l.shape), l.rate || 1, l.depth || 0); });
+    return out.map(Number);
+  }
+
   var noiseBufs = new WeakMap(), waveBufs = new WeakMap();
   function noiseBuf(ctx) {
     var b = noiseBufs.get(ctx);
@@ -321,6 +332,7 @@
     });
   };
 
+  Mega.numbers = numbers;
   MS.Mega = Mega;
   MS.MEGA_PRESETS = PRESETS;
   MS.MEGA_SCHEMA = SCHEMA;

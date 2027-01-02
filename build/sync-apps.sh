@@ -61,7 +61,7 @@ want="${1:-all}"
 if [ "$want" = all ] || [ "$want" = score ]; then
   sync_app score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   install_suite score/js/suite.js
   # The site's visit counter (assets/site.js: Cloudflare, cookieless, only on modriff.com) and the
@@ -78,7 +78,7 @@ if [ "$want" = lab-score ]; then
   src="$src_root/Mobile-Notation"
   sync_app lab/score Mobile-Notation \
     index.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png icon-maskable-512.png \
-    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/boot.js \
+    js/core.js js/panels.js js/editing.js js/render.js js/audio.js js/io.js js/suite.js js/native.js js/engine.js js/boot.js \
     lib/vexflow.js lib/Tone.js samples
   branch="$(git -C "$src" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
   printf 'Mobile-Notation %s %s\n' "$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo unknown)" "$branch" > "$here/lab/score/.source"
@@ -170,6 +170,8 @@ b = s.find('/* ── Library sheet', a)
 if a < 0 or b < 0: sys.exit('mõdSïnth panel CSS not found in modriff/index.html: look for its heading comment')
 pathlib.Path(sys.argv[2]).write_text('/* Copied from modriff/index.html by build/sync-apps.sh modsinth. Do not edit. */\n' + s[a:b], encoding='utf-8')
 PYCSS
+  # The Solo strip's scales, note names and key colours, out of mõdRïff's own tables.
+  node "$here/build/modsinth/make-scales.cjs" "$src_root/modriff/index.html" "$dst/scales.js"
   printf 'modriff %s\n' "$(git -C "$src_root/modriff" rev-parse --short HEAD 2>/dev/null || echo unknown)" > "$dst/.source"
   echo "modsinth/engine/ <- modriff/modsynth ($(ls "$dst" | wc -l | tr -d ' ') files)"
 fi

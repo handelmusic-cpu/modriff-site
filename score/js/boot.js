@@ -69,10 +69,10 @@ document.addEventListener('keydown', e=>{
 // Guided tour (hybrid walkthrough + spotlight on the real controls)
 // ═══════════════════════════════════════════════════════
 const TOUR=[
-  {title:'Welcome to mõdStäff 🎵', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
+  {title:'Welcome to mõdStäff', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
   {tab:'notes', sel:'#note-grid', title:'Write notes', text:'Tap a letter (C–B) to add that note. Each one lands in the octave closest to the note before it, so melodies flow naturally. The last button adds a rest.'},
   {tab:'notes', sel:'#score-wrap', title:'The cursor', text:'Tap a note on the staff to select it (it turns blue). New notes insert right after it — so you can add music in the middle, not just the end. Tap an empty spot to drop the blue cursor where the next note will go.'},
-  {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Select a note and this bar appears with everything for it: lengths, ↑½ ↓½ and ♯ ♭ ♮ for pitch (on a chord, pick one note and only it moves), ↻ Repeat, ⇢Rest and 🗑. Press 2–9 to add an interval above it (Shift for below).'},
+  {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Select a note and this bar appears with everything for it: lengths, ↑½ ↓½ and ♯ ♭ ♮ for pitch (on a chord, pick one note and only it moves), ↻ Repeat, ⇢Rest and Delete. Press 2–9 to add an interval above it (Shift for below).'},
   {tab:'notes', sel:'#tab-bar', title:'The tabs', text:'Each tab opens its tools just above it. They also show where you are: the note length you’re writing, the part, the key and time. Tap the open tab again to fold it away and give the staff more room.'},
   {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note. “Octave” shifts notes up or down.'},
   {tab:'notes', sel:'#acc-row', title:'Sharps & flats', text:'“Key” follows the key signature automatically; ♯ ♭ ♮ force an accidental on the notes you enter.'},
@@ -82,7 +82,7 @@ const TOUR=[
   {tab:'score', sel:'#panel-score', title:'Key, time & tempo', text:'Set the tempo, key and time signature, and add repeats — repeat barlines and “repeat previous measure” (%) symbols that actually play back.'},
   {sel:'.tb.play', title:'Play it back', text:'Play and stop your song here. The staff scrolls to follow along as it plays.'},
   {tab:'proj', sel:'#panel-proj', title:'Your songs', text:'Tap the song’s name to get here. Songs auto-save; you can also save a file, import MIDI or MusicXML, export, and print the full score or one part.'},
-  {sel:'#menu-btn', title:'Everything else', text:'Select a passage, clear, loop, light mode, staff size and this tour again all live under ···. Now go make some music. 🎉'}
+  {sel:'#menu-btn', title:'Everything else', text:'Select a passage, clear, loop, light mode, staff size and this tour again all live under ···. Now go make some music.'}
 ];
 let tourIdx=0, tourActive=false;
 function startTour(){

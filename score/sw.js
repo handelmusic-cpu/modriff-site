@@ -35,6 +35,7 @@ const SHELL_FILES = [
   './js/boot.js',
   './js/suite.js',
   './js/native.js',
+  './js/engine.js',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',

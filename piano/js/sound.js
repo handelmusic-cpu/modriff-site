@@ -26,6 +26,8 @@
   }
 
   var api = {}, pedal = false, held = [];
+  api.nearest = nearestSample;
+  api.url = function (s) { return BASE + fileFor(s); };
   // Call from a tap: Safari only starts audio from one.
   api.init = function () {
     if (!ctx) {
@@ -46,7 +48,7 @@
 
   function loadOne(s) {
     if (buffers[s] || loading[s]) return loading[s] || Promise.resolve();
-    loading[s] = fetch(BASE + fileFor(s)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    loading[s] = fetch(BASE + fileFor(s)).then(function (r) { if (!r.ok && r.status !== 0) throw new Error(r.status); return r.arrayBuffer(); })   // 0: see engine.js
       .then(function (ab) { return new Promise(function (ok, bad) { ctx.decodeAudioData(ab, ok, bad); }); })
       .then(function (buf) { buffers[s] = buf; })
       .catch(function () { /* that note falls back to a soft synth tone */ });

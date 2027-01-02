@@ -2,7 +2,8 @@
    it defines an empty MKNative, and on modriff.com locks what the app sells (assets/web-free.js).
    In the app it adds the purchase (free: the first tunes, free play and scales; one unlock:
    every other tune, your own files and chord charts), MIDI through CoreMIDI (WebKit has no
-   Web MIDI), haptics, keeping the screen on, and app wording. Loaded before app.js, which
+   Web MIDI), haptics, keeping the screen on, and app wording; the sound and the microphone
+   are js/engine.js. Loaded before app.js, which
    reads navigator.requestMIDIAccess as it starts. */
 (function (root) {
   "use strict";
@@ -34,7 +35,7 @@
   function call(plugin, method, args) { return C.nativePromise(plugin, method, args || {}); }
   function quiet(p) { p.catch(function () {}); }
   function log() { if (root.__modDebug) console.log.apply(console, ["[mk]"].concat([].slice.call(arguments))); }
-  N.log = log;
+  N.log = log; N.call = call;
 
   // ── the purchase ──
   var owned = (root.__modOwnedCached || []).indexOf("unlock") >= 0, price = "";
