@@ -88,6 +88,85 @@ function drawPulseRings(cycle, project, rates, speed, now) {
   });
 }
 
+// The pulses shown on a lane's ring: those within half a lap of the line. With whole
+// pulse counts that is the same set of places every lap. In equal tuning a lap never
+// closes, and each point moves while it is at the far side from the line.
+function wheelPulses(cycle, rate) {
+  const first = Math.floor((cycle - 0.5) * rate + 1e-9) + 1;
+  const last = Math.floor((cycle + 0.5) * rate + 1e-9);
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+}
+
+const wheelCache = new Map();
+function wheelGeometry(project, laneCount) {
+  const slot = project.cacheSlot ?? "original";
+  const key = [width, height, state.camera.yaw, state.camera.pitch, laneCount, project.cacheRevision].join("/");
+  const cached = wheelCache.get(slot);
+  if (cached?.key === key) return cached;
+  const maxRadius = Math.min(1.72, (width / scale) * 0.4);
+  const spacing = Math.min(0.42, maxRadius * 0.79 / laneCount);
+  const place = (radius, turn) => project([radius * Math.sin(TAU * turn), radius * Math.cos(TAU * turn), 0]);
+  const rings = Array.from({ length: laneCount }, (_, lane) => {
+    const radius = maxRadius - lane * spacing;
+    const at = (turn) => place(radius, turn);
+    return { at, length: TAU * radius * scale, outline: Array.from({ length: 73 }, (_, tick) => at(tick / 72)) };
+  });
+  const geometry = {
+    key, rings, center: project([0, 0, 0]), hand: (turn) => place(maxRadius + 0.12, turn),
+    marker: Math.min(6.5, Math.max(1.2, scale * spacing * 0.23)),
+  };
+  wheelCache.set(slot, geometry);
+  return geometry;
+}
+
+// Every pulse is a fixed point on its lane's ring; one line turns once a cycle.
+function drawPulseWheel(cycle, project, rates, speed) {
+  const { rings, center, hand, marker } = wheelGeometry(project, rates.length);
+  const motion = legibleMotion(speed);
+  // The line's afterimage: about 60 ms of travel, a full disc once it laps that fast.
+  const sweep = Math.min(1, Math.max(0.05, speed * 0.06));
+  const wedges = 12;
+  for (let i = 0; i < wedges; i++) {
+    const from = cycle - sweep * (1 - i / wedges);
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y);
+    for (let step = 0; step <= 6; step++) {
+      const edge = hand(from + sweep / wedges * step / 6);
+      ctx.lineTo(edge.x, edge.y);
+    }
+    ctx.fillStyle = `rgba(214,218,240,${0.11 * ((i + 1) / wedges * motion + 0.5 * (1 - motion))})`;
+    ctx.fill();
+  }
+  rings.forEach(({ at, length, outline }, lane) => {
+    const rate = rates[lane];
+    // Points shrink to fit a busy ring; closer than about 3 px they are a solid band.
+    const gap = length / rate;
+    const size = Math.min(marker, gap * 0.3);
+    const separate = gap >= 3;
+    path(outline, rgba(lane, separate ? 0.3 : 0.62), separate ? 1 : Math.max(1, marker));
+    if (separate) {
+      ctx.beginPath();
+      for (const pulse of wheelPulses(cycle, rate)) {
+        const point = at(pulse / rate);
+        ctx.moveTo(point.x + size, point.y);
+        ctx.arc(point.x, point.y, size, 0, TAU);
+      }
+      ctx.fillStyle = rgba(lane, 0.72);
+      ctx.fill();
+    }
+    const hz = rate * speed;
+    const pulse = Math.floor(cycle * rate + 1e-9);
+    const hit = strikeGlow(Math.max(0, cycle * rate - pulse), state.playing ? hz : Infinity) * legibleMotion(hz);
+    if (hit < 0.03) return;
+    const struck = at(pulse / rate);
+    glow(struck.x, struck.y, marker * 6.5, rgba(lane, hit * 0.8));
+    circle(struck.x, struck.y, Math.max(size, marker * 0.6) * (1 + hit * 0.5), rgba(lane, 1));
+    circle(struck.x, struck.y, marker * 0.55, `rgba(255,255,255,${hit})`);
+  });
+  path([center, hand(cycle)], `rgba(232,235,250,${0.15 + 0.75 * motion})`, 1.8);
+  circle(center.x, center.y, 2.6, "#e8ebfa");
+}
+
 function greatestCommonDivisor(a, b) {
   return b ? greatestCommonDivisor(b, a % b) : a;
 }

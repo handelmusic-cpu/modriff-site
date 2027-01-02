@@ -88,7 +88,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     },
     async viz() {
       const p = await open('viz/', { size: { width: 1200, height: 900 } });
-      ok(await shutOptions(p, '#scene-view') === 5, 'mõdRatio: five of eight views are shut');
+      ok(await shutOptions(p, '#scene-view') === 6, 'mõdRatio: six of nine views are shut');
       await p.asks('#room-toggle', 'the mirror room asks', /mirror room/); await p.asks('#kaleido-toggle', 'the kaleidoscope asks', /kaleidoscope/);
       await p.click('#tab-clip'); await p.asks('#record-clip', 'a clip asks', /clip/);
       await p.click('.quick-mode [data-mode="rhythm"]'); for (let i = 0; i < 6; i++) await p.click('#quick-lanes-up');
