@@ -403,11 +403,34 @@ function velocityMap(part){
   });
   return out;
 }
-// How long a note actually sounds, as a fraction of its written value.
-function articulationHold(n){
-  let m=0.94;   // the small gap that has always separated consecutive notes
-  (n.arts||[]).forEach(a=>{ const e=ART_EFFECT[a]; if(e) m*=e[1]; });
+// How long a note actually sounds, as a fraction of its written value. Under a slur it runs
+// right up to the next one, and a staccato dot there only lifts it.
+function articulationHold(n,slurred){
+  let m=slurred?1:0.94;   // the small gap that has always separated consecutive notes
+  (n.arts||[]).forEach(a=>{ const e=ART_EFFECT[a]; if(e) m*=slurred&&a==='a.'?.7:e[1]; });
   return Math.max(.05,m);
+}
+// What to strike for each note of a part, ties and slurs taken in: a tied pitch sounds once,
+// for the length of the whole chain. Returns strikes(item, the item played before it) ->
+// {hold, groups:[{midis, beats}]}, for items from toMeasures(). The one before matters
+// because a repeat can land on the far end of a tie, which then has to be struck after all.
+function strikesFor(part){
+  const notes=part.notes||[], more=notes.map(()=>new Map()), from=notes.map(()=>new Set()), slurred=new Set();
+  for(let i=notes.length-2;i>=0;i--) tiedHeads(notes,i).forEach(([k])=>{
+    const m=notes[i].midiVals[k];
+    if(notes[i].rud||notes[i+1].rud) return;         // rolls: each note is its own roll
+    more[i].set(m,durBeats(notes[i+1].dur)+(more[i+1].get(m)||0)); from[i+1].add(m);
+  });
+  (part.slurs||[]).forEach(s=>{ for(let i=s.start;i<s.end;i++) slurred.add(i); });
+  return (n,before)=>{
+    const i=n.srcIdx, tied=before!=null&&before===i-1?from[i]:null, by=new Map();
+    n.midiVals.forEach(m=>{
+      if(tied?.has(m)) return;
+      const beats=(n.soundBeats??durBeats(n.dur))+(more[i]?.get(m)||0);
+      by.set(beats,(by.get(beats)||[]).concat(m));
+    });
+    return {hold:articulationHold(n,slurred.has(i)),groups:[...by].map(([beats,midis])=>({beats,midis}))};
+  };
 }
 // Tempo across the piece, as {beat, bpm} points in playback order. Marks are
 // read from every part, since a tempo word belongs to the music, not a staff.
@@ -689,7 +712,12 @@ function toggleAudition(){
   auditionEnabled=!auditionEnabled;
   document.getElementById('audition-pill')?.classList.toggle('on',auditionEnabled);
 }
+// True from a preview until the task that asked for it ends: what sounds as you enter or
+// change a note must not sound twice because that also selected it (see hearSelection).
+let _justHeard=false;
 async function auditionPreview(midiVals,instId,partIdx){
+  // A microtask, not a timer: fast key repeats can beat a timer and would go unheard.
+  _justHeard=true; queueMicrotask(()=>{ _justHeard=false; });
   if(!auditionEnabled||!midiVals||!midiVals.length)return;
   // Auditioning through the same mix as playback, so a part turned down stays
   // turned down while you write into it.
@@ -827,7 +855,8 @@ async function playScore(){
     // velocity layers in these sample sets, the two are the same sound.
     const gain=partGain(pi);
     const vels=velocityMap(part).map(v=>Math.max(0,Math.min(1,v*gain)));
-    let bt=0;
+    const strikes=strikesFor(part);
+    let bt=0, before=null;
     playOrder.forEach(mi=>{
       const measureNotes=resolveMeasureNotes(allM[pi],mi);
       measureNotes.forEach(n=>{
@@ -836,16 +865,18 @@ async function playScore(){
         // still sound once, for its whole value — so only the head of a tie
         // is struck, and it is held for the note's full length rather than
         // the length of the piece that happens to sit in this bar.
-        const soundBeats=(n.soundBeats!=null)?n.soundBeats:beats;
         if(!n.rest&&!n.repeatBars&&!n.tieFrom&&(n.midiVals||[]).length){
           const absT=at(bt);
           const vel=(n.srcIdx!=null&&vels[n.srcIdx]!=null)?vels[n.srcIdx]:DEFAULT_VEL;
-          const hold=articulationHold(n);
-          const toneNotes=n.midiVals.map(m=>Tone.Frequency(m,'midi').toNote());
-          const mainNotes=toneNotes.length===1?toneNotes[0]:toneNotes;
+          // Starting on the far end of a tie, it is struck: nothing is ringing yet.
+          const {hold,groups}=strikes(n,Math.abs(absT-cursorTime)<1e-3?null:before);
           // Drum set fires each note by staff position to its own drum voice,
           // so a chord of kick+snare+hat all sound together and distinctly.
-          const fire=(d,time,v)=>{ if(inst.drumset){ n.midiVals.forEach(m=>drumsetHit(m,d,time,v)); } else hit(mainNotes,d,time,v); };
+          const fire=(d,time,v,midis=n.midiVals)=>{
+            if(inst.drumset){ midis.forEach(m=>drumsetHit(m,d,time,v)); return; }
+            const names=midis.map(m=>Tone.Frequency(m,'midi').toNote());
+            hit(names.length===1?names[0]:names,d,time,v);
+          };
           // Grace notes (flam/drag/ruff): quick quiet taps just before the main hit.
           const graceList=n.grace||[];
           const GRACE_GAP=.035;
@@ -864,11 +895,13 @@ async function playScore(){
             // Plain seconds (not a Tone.js Time-string like '8n') so arbitrary
             // N-tuplet ratios play at the right length — Tone's own 't' shorthand
             // only understands the 2:3 triplet case.
-            const soundSecs=at(bt+soundBeats)-absT;
-            if(absT>=cursorTime) Tone.getTransport().schedule(time=>fire(soundSecs*hold,time,vel),'+'+(absT-cursorTime));
+            if(absT>=cursorTime) groups.forEach(g=>{
+              const soundSecs=at(bt+g.beats)-absT;
+              Tone.getTransport().schedule(time=>fire(soundSecs*hold,time,vel,g.midis),'+'+(absT-cursorTime));
+            });
           }
         }
-        bt+=beats;
+        bt+=beats; before=n.srcIdx;
       });
     });
     maxT=Math.max(maxT,at(bt));

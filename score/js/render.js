@@ -147,6 +147,44 @@ function partClefFor(p){
   return p.clef||(inst.clef==='percussion'?'percussion':(inst.clef||'treble'));
 }
 
+// ── Clefs part-way through ──────────────────────────────
+// p.clef is the one a staff opens with; p.clefs holds the changes as {beat, clef}, counted
+// in beats from the start like everything else that has to outlive an edit.
+const CLEFS=[['treble','Treble'],['bass','Bass'],['alto','Alto'],['tenor','Tenor']];
+// The middle of the staff, where a rest belongs.
+const REST_KEY={treble:'b/4',bass:'d/3',alto:'c/4',tenor:'a/3',percussion:'b/4'};
+const CLEF_PX=26;
+// The clef in force for music starting at `beat`, including one that starts there.
+function clefAt(p,beat){
+  let c=partClefFor(p);
+  (p.clefs||[]).forEach(x=>{ if(x.beat<=beat+1e-3) c=x.clef; });
+  return c;
+}
+// For every bar: the clef it opens in, changes before its notes ({index in bar: clef}), and
+// one that belongs at its end. A change on a barline is written before the line, so the
+// player sees it coming.
+function clefLayout(p,ms){
+  const changes=p.clefs||[]; let k=0, beat=0, cur=partClefFor(p);
+  const due=()=>{ const was=cur; while(k<changes.length&&changes[k].beat<=beat+1e-3) cur=changes[k++].clef; return cur!==was; };
+  const bars=ms.map((m,mi)=>{
+    const bar={open:cur,at:{},end:null};
+    m.forEach((n,li)=>{ if(due()){ if(li) bar.at[li]=cur; else bar.open=cur; } beat+=noteBeats(n,mi); });
+    if(due()) bar.end=cur;
+    return bar;
+  });
+  return mi=>bars[mi]||{open:cur,at:{},end:null};
+}
+function clefPx(layouts,mi){ return Math.max(0,...layouts.map(l=>{ const b=l(mi); return CLEF_PX*(Object.keys(b.at).length+(b.end?1:0)); })); }
+// A clef on a bit of staff, for its button.
+function drawClefPicture(host,clef){
+  const {Renderer,Stave}=Vex.Flow;
+  try{
+    const r=new Renderer(host,Renderer.Backends.SVG); r.resize(54,66);
+    const st=new Stave(2,-26,50); st.setBegBarType(Vex.Flow.Barline.type.NONE); st.setEndBarType(Vex.Flow.Barline.type.NONE);
+    st.addClef(clef).setContext(r.getContext()).draw();
+  }catch(e){}
+}
+
 const BASE_MW=190, PX_PER_NOTE=46, FX=115, PG=90, TP=22;
 // Where every system starts. It was 10, but VexFlow draws a piano brace
 // ~14px left of its stave, so the brace was cut off at the edge of the page.
@@ -167,7 +205,7 @@ const MIN_NOTE_PX=46, ACC_PX=18, DOT_PX=10;
 // EDGE_PAD before its barline (see the Formatter call in drawVoice), so the
 // measure has to be that much wider or the last note lands on the barline.
 const EDGE_PAD=30;
-function calcMW(allM, mi){
+function calcMW(allM, mi, clefs){
   let maxW=0;
   for(const pm of allM){
     const md=pm[mi]||[]; let units=0, floor=0;
@@ -183,7 +221,7 @@ function calcMW(allM, mi){
   }
   // A bar that opens with a new key or metre has to fit those glyphs before
   // its first note, or the change crowds the music it introduces.
-  let extra=0;
+  let extra=clefPx(clefs||[],mi);
   if(sigChangeAt(mi)) extra+=28;
   if(keyChangeAt(mi)) extra+=14+11*Math.max(Math.abs(partFifths(parts[0],mi)),Math.abs(partFifths(parts[0],mi-1)));
   // A short bar gets a proportionally smaller floor, so a one-beat pickup is
@@ -214,7 +252,9 @@ function focusMeasureIndex(){
 // Which measures are worth painting, given the scroll position. Measure x
 // positions come from the full layout, so the SVG keeps its true width and
 // scrolling geometry is identical whether or not a measure was drawn.
+let _drawAll=false;
 function measureWindow(measureXs,mws,numM){
+  if(_drawAll) return {first:0,last:numM-1,fFirst:0,fLast:numM-1};
   const wrap=document.getElementById('score-wrap');
   const cw=wrap?.clientWidth||900, sl=wrap?.scrollLeft||0;
   const lo=sl-cw*RENDER_MARGIN, hi=sl+cw*(1+RENDER_MARGIN);
@@ -281,18 +321,17 @@ function render(){
 }
 function drawScore(){
   const VF=Vex.Flow;
-  const{Renderer,Stave,StaveNote,Voice,Formatter,Accidental,StaveConnector,Beam,Annotation,Articulation,StaveHairpin,StaveTie,Dot,Barline}=VF;
+  const{Renderer,Stave,StaveNote,Voice,Formatter,Accidental,StaveConnector,Beam,Annotation,Articulation,StaveHairpin,Barline}=VF;
   const div=document.getElementById('score-div');
   div.innerHTML='';
-  notePositions=[];
+  notePositions=[]; beamMates.clear();
 
   const allM=parts.map(p=>toMeasures(p.notes));
   const numM=Math.max(...allM.map(m=>m.length),1);
   const numP=parts.length;
-  const kd=KMAP[currentKeyId];
-  const partClefs=parts.map(partClefFor);
+  const clefs=parts.map((p,pi)=>clefLayout(p,allM[pi]));
 
-  const mws=Array.from({length:numM},(_,mi)=>calcMW(allM,mi));
+  const mws=Array.from({length:numM},(_,mi)=>calcMW(allM,mi,clefs));
   justifyToViewport(mws);
   const totalW=SYS_X+FX+mws.reduce((a,b)=>a+b,0)+30;
   const totalH=TP+numP*PG+30;
@@ -315,7 +354,6 @@ function drawScore(){
 
   const vfRefs=parts.map(()=>({}));
   const partOff=new Array(numP).fill(0);
-  pendingTieOut=[]; pendingTieIn=[];
 
   // Full layout first — every measure's x and width. This is pure arithmetic
   // and cheap; it's the drawing that costs, so the window below decides what
@@ -346,17 +384,18 @@ function drawScore(){
 
     const staves=parts.map((p,pi)=>{
       const inst=IMAP[p.instId]||IMAP['piano'];
-      const cl=partClefs[pi];
+      const cl=clefs[pi](mi);
       const sy=TP+pi*PG;
       const st=new Stave(x,sy,mw);
       if(inst.staffLines===1)st.setConfigForLines([{visible:false},{visible:false},{visible:true},{visible:false},{visible:false}]);
       // The opening bar carries clef, key and metre; later bars carry only
       // what actually changes there.
-      if(first){ st.addClef(cl).addKeySignature(partVfSig(p,mi)).addTimeSignature(timeSigAt(mi).sig); }
+      if(first){ st.addClef(cl.open).addKeySignature(partVfSig(p,mi)).addTimeSignature(timeSigAt(mi).sig); }
       else{
         if(keyChangeAt(mi)) st.addKeySignature(partVfSig(p,mi),partVfSig(p,mi-1));
         if(sigChangeAt(mi)) st.addTimeSignature(timeSigAt(mi).sig);
       }
+      if(cl.end) st.addEndClef(cl.end,'small');
       if(repeatStartMeasures.includes(mi))st.setBegBarType(Barline.type.REPEAT_BEGIN);
       if(repeatEndMeasures.includes(mi))st.setEndBarType(Barline.type.REPEAT_END);
       st.setContext(ctx).draw();
@@ -376,8 +415,8 @@ function drawScore(){
 
     staves.forEach((st,pi)=>{
       const noteData=allM[pi][mi]||[];
-      const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOff[pi],partClefs[pi],parts[pi],timeSigAt(mi),mi);
-      noteData.forEach((it,li)=>{if(vfNotes[li])vfRefs[pi][(it.srcIdx!=null)?it.srcIdx:partOff[pi]+li]={vfNote:vfNotes[li],stave:st};});
+      const vfNotes=drawVoice(ctx,st,noteData,mw,VF,pi,partOff[pi],clefs[pi](mi),parts[pi],timeSigAt(mi),mi);
+      noteRefs(vfRefs[pi],noteData,vfNotes,st);
       partOff[pi]+=noteData.length;
     });
     x+=mw;
@@ -395,17 +434,8 @@ function drawScore(){
     });
   });
 
-  // Ties that cross a barline: match each note leaving a bar with the same
-  // note arriving in the next one. Both ends exist only when both bars are
-  // inside the render window, which is why this runs after the whole loop.
-  pendingTieOut.forEach(o=>{
-    const i=pendingTieIn.find(v=>v.partIdx===o.partIdx&&v.srcIdx===o.srcIdx);
-    if(!i)return;
-    try{
-      new StaveTie({first_note:o.vfNote,last_note:i.vfNote,first_indices:[0],last_indices:[0]})
-        .setContext(ctx).draw();
-    }catch(e){}
-  });
+  // After the whole loop, because a tie or slur can have its ends in different bars.
+  parts.forEach((part,pi)=>drawTiesAndSlurs(ctx,part,vfRefs[pi]));
 
   // A label may run as far as the first notehead of bar 1 on its own staff
   // or the one above (whose low notes and down-stems share the gap it sits
@@ -483,16 +513,95 @@ function drawPartLabels(svg,xPx,capFor){
   });
   return widest;
 }
-let pendingTieOut=[], pendingTieIn=[];
-let _gutterW=0;
+// ── Ties and slurs ──────────────────────────────────────
+// What was drawn for each note of a part: refs[noteIdx] = {pieces, vfNote, stave}. A note
+// split at a barline is several pieces; vfNote is its last one.
+function noteRefs(refs,noteData,vfNotes,stave){
+  noteData.forEach((it,li)=>{
+    if(!vfNotes[li]) return;
+    const r=refs[it.srcIdx]||(refs[it.srcIdx]={pieces:[]});
+    r.pieces.push({vfNote:vfNotes[li],tieFrom:it.tieFrom,tieTo:it.tieTo}); r.vfNote=vfNotes[li]; r.stave=stave;
+  });
+}
+// The heads of notes[i] that are tied into the next note: [[its index, the next one's], …].
+function tiedHeads(notes,i){
+  const a=notes[i], b=notes[i+1];
+  if(!a?.tie||!isPitched(a)||!isPitched(b)) return [];
+  return a.midiVals.map((m,k)=>[k,b.midiVals.indexOf(m)]).filter(x=>x[1]>=0);
+}
+// An end that is not drawn (the next system on paper, off screen here) leaves half a tie.
+// In a chord the upper ones curve up and the lower ones down.
+function drawTie(ctx,a,b,heads){
+  if(!heads.length||(!a&&!b)) return;
+  const up=Math.floor(heads.length/2), sets=heads.length>1?[[heads.slice(-up),-1],[heads.slice(0,-up),1]]:[[heads,0]];
+  sets.forEach(([hs,way])=>{
+    try{
+      const t=new Vex.Flow.StaveTie({first_note:a,last_note:b,first_indices:hs.map(h=>h[0]),last_indices:hs.map(h=>h[1])});
+      if(way) t.setDirection(way);
+      t.setContext(ctx).draw();
+    }catch(e){}
+  });
+}
+function drawTiesAndSlurs(ctx,part,refs){
+  const notes=part.notes;
+  Object.keys(refs).map(Number).forEach(i=>{
+    const r=refs[i], n=notes[i]; if(!n||!isPitched(n)) return;
+    const all=n.midiVals.map((_,k)=>[k,k]), P=r.pieces;
+    if(P[0].tieFrom) drawTie(ctx,null,P[0].vfNote,all);
+    P.forEach((p,k)=>{ if(p.tieTo) drawTie(ctx,p.vfNote,P[k+1]?.vfNote||null,all); });
+    if(!P[P.length-1].tieTo) drawTie(ctx,r.vfNote,refs[i+1]?.pieces[0].vfNote||null,tiedHeads(notes,i));
+    if(i&&!refs[i-1]) drawTie(ctx,null,P[0].vfNote,tiedHeads(notes,i-1));
+  });
+  (part.slurs||[]).forEach(s=>{ if(isPitched(notes[s.start])&&isPitched(notes[s.end])) drawSlur(ctx,notes,refs,s); });
+}
+// Drawn here rather than by VexFlow's Curve, which knows only its two ends and runs
+// straight through a high note between them. On the notehead side, unless the stems go both
+// ways, when it is above; lifted until it clears everything under it.
+function drawSlur(ctx,notes,refs,{start,end}){
+  const seen=[];
+  for(let i=start;i<=end;i++) (refs[i]?.pieces||[]).forEach(p=>{ if(!notes[i].rest) seen.push({i,vn:p.vfNote}); });
+  if(!seen.length) return;
+  const up=seen.some(q=>q.vn.getStemDirection()<0), s=up?-1:1;
+  try{
+    const pt=q=>{
+      const ys=q.vn.getYs(), head=up?Math.min(...ys):Math.max(...ys);
+      const stemThere=q.vn.hasStem()&&(q.vn.getStemDirection()>0)===up;
+      const y=stemThere?q.vn.getStemExtents().topY:head;
+      const marks=q.vn.getModifiers().filter(m=>m.getCategory()==='Articulation'&&(m.getPosition()===3)===up).length;
+      return {x:q.vn.getAbsoluteX()+6,y:y+s*(6+marks*9)};
+    };
+    const pts=seen.map(pt), a={...pts[0]}, b={...pts[pts.length-1]};
+    if(!refs[start]) a.x-=24;                        // it began on the line before
+    if(!refs[end]) b.x+=24;                          // and this one goes on
+    const w=Math.max(1,b.x-a.x); let h=Math.min(22,7+w*.06);
+    pts.slice(1,-1).forEach(q=>{
+      const t=Math.max(.08,Math.min(.92,(q.x-a.x)/w)), base=a.y+(b.y-a.y)*t;
+      h=Math.max(h,Math.min(64,((q.y-base)*s+2)/(3*t*(1-t))));
+    });
+    const c1=[a.x+w*.25,a.y+(b.y-a.y)*.25+s*h], c2=[a.x+w*.75,a.y+(b.y-a.y)*.75+s*h];
+    ctx.openGroup('slur');
+    ctx.beginPath(); ctx.moveTo(a.x,a.y);
+    ctx.bezierCurveTo(c1[0],c1[1],c2[0],c2[1],b.x,b.y);
+    ctx.bezierCurveTo(c2[0],c2[1]+s*2.6,c1[0],c1[1]+s*2.6,a.x,a.y);
+    ctx.closePath(); ctx.fill(); ctx.closeGroup();
+  }catch(e){ console.warn('Slur:',e.message); }
+}
+let _gutterW=0, _gutterKey='';
+// The bar at the left edge of the view, whose clef and key the frozen copy shows.
+function gutterBar(){
+  const sl=(document.getElementById('score-wrap')?.scrollLeft||0)+_gutterW;
+  let mi=0; while(mi+1<measureXs.length&&measureXs[mi+1]<=sl) mi++;
+  return mi;
+}
+const gutterSig=(p,mi)=>clefLayout(p,toMeasures(p.notes))(mi).open+partVfSig(p,mi);
 function renderClefGutter(){
   const host=document.getElementById('clef-gutter');
   if(!host)return;
   host.innerHTML='';
   if(!parts.length){ host.style.display='none'; return; }
   const VF=Vex.Flow, {Renderer,Stave,StaveConnector}=VF;
-  const kd=KMAP[currentKeyId];
-  const numP=parts.length;
+  const numP=parts.length, mi=gutterBar(), sigs=parts.map(p=>gutterSig(p,mi));
+  _gutterKey=sigs.join();
   const PROBE=260;  // generous stave width; the host clips to what's used
   // Text can only be measured while it is laid out. The overlay is usually
   // display:none when this runs, so the label measured 0 and the gutter was
@@ -510,7 +619,7 @@ function renderClefGutter(){
       const inst=IMAP[p.instId]||IMAP['piano'];
       const st=new Stave(SYS_X,TP+pi*PG,PROBE);
       if(inst.staffLines===1)st.setConfigForLines([{visible:false},{visible:false},{visible:true},{visible:false},{visible:false}]);
-      st.addClef(partClefFor(p)).addKeySignature(partVfSig(p));
+      const sig=partVfSig(p,mi); st.addClef(sigs[pi].slice(0,-sig.length)).addKeySignature(sig);
       st.setContext(ctx).draw();
       endX=Math.max(endX,st.getNoteStartX());
       return st;
@@ -553,6 +662,8 @@ function onScoreScroll(){
     if(!measureXs.length||!measureWs.length)return;
     const w=measureWindow(measureXs,measureWs,measureXs.length);
     if(windowKey(w)!==_lastWindow) redraw();
+    const mi=gutterBar();
+    if((Object.keys(keyChanges).length||parts.some(p=>p.clefs?.length))&&parts.map(p=>gutterSig(p,mi)).join()!==_gutterKey) renderClefGutter();
   });
 }
 document.getElementById('score-wrap').addEventListener('scroll',onScoreScroll,{passive:true});
@@ -763,16 +874,24 @@ function stopPlayhead(){
   if(ph) ph.style.display='none';
 }
 
-function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
+// 'part:note' -> every note under the same beam, for flipping them together.
+const beamMates=new Map();
+// clefs: one bar of clefLayout().
+function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clefs,part,ts,mi){
   const hl=rangeHighlight();
-  const{StaveNote,Voice,Formatter,Accidental,Beam,Annotation,Articulation,Dot,Tremolo,Ornament,GraceNote,GraceNoteGroup,RepeatNote,Tuplet}=VF;
+  const{StaveNote,Voice,Formatter,Accidental,Beam,Annotation,Articulation,Dot,Tremolo,Ornament,GraceNote,GraceNoteGroup,RepeatNote,Tuplet,ClefNote}=VF;
   if(!noteData.length)return[];
-  let vfNotes;
+  // Drum music is written stems up, whatever the height (VexFlow would turn a high cymbal's
+  // stem down).
+  const inst=part&&IMAP[part.instId], kitPart=!!inst?.drumset, stemsUp=!!inst&&(kitPart||inst.unpitched||inst.pitchedDrum);
+  const midClefs={};
+  let vfNotes, clef=clefs.open;
   try{
     vfNotes=noteData.map((n,li)=>{
       const globalIdx=(n.srcIdx!=null)?n.srcIdx:partOffset+li;
       // A measure-repeat marker replaces the whole measure with one glyph —
       // give it a 'w' duration so it fills the voice like a full measure would.
+      if(clefs.at[li]){ clef=clefs.at[li]; midClefs[li]=new ClefNote(clef,'small'); }
       if(n.repeatBars) return new RepeatNote(n.repeatBars,{duration:'w'});
       const isSelected=selectedNote&&selectedNote.partIdx===partIdx&&selectedNote.noteIdx===globalIdx;
       const inRange=!!(hl&&hl.keys.has(partIdx+':'+globalIdx));
@@ -783,12 +902,9 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
       // Written pitch for a transposing part; the stored spelling otherwise.
       const disp=part?displayKeys(n,part,mi):{keys:n.keys,vfAccs:n.vfAccs};
       // On a drum set staff, cymbals and hi-hats are written with x noteheads (DRUM_X_POS).
-      let keys=disp.keys;
-      const kit=!!(part && IMAP[part.instId]?.drumset);
-      if(kit && !n.rest) keys=keys.map((k,i)=>DRUM_X_POS.has((n.midiVals||[])[i])?k+'/x2':k);
-      // Drum music is written stems up, whatever the height (VexFlow would turn a high
-      // cymbal's stem down).
-      const sn=new StaveNote(kit&&!n.rest?{keys,duration:stripTuplet(n.dur),clef,stem_direction:1,auto_stem:false}:{keys,duration:stripTuplet(n.dur),clef});
+      let keys=n.rest?[REST_KEY[clef]||'b/4']:disp.keys;
+      if(kitPart && !n.rest) keys=keys.map((k,i)=>DRUM_X_POS.has((n.midiVals||[])[i])?k+'/x2':k);
+      const sn=new StaveNote({keys,duration:stripTuplet(n.dur),clef,...(n.rest||stemsUp?{stem_direction:1}:{auto_stem:true})});
       const one=isSelected&&selectedNote.pitchIdx!=null&&!n.rest&&keys.length>1;
       if(one){
         // One note of a chord picked out: only its head lights up.
@@ -839,8 +955,9 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
     });
   }catch(e){console.warn('Note create:',e.message);return[];}
 
-  // Tuplets: consecutive runs of exactly N notes sharing the same tuplet size
-  // (set via the N-tuplet toggle/stepper) become one bracketed group. Must
+  // Tuplets: consecutive runs of exactly N equal notes sharing the same tuplet size
+  // (set via the N-tuplet toggle/stepper) become one bracketed group; a run of mixed
+  // lengths (a quarter and an eighth in a triplet) closes where its time comes out even. Must
   // happen before addTickables() below — Tuplet() rewrites each note's tick
   // duration to the N:notesOccupied ratio, which the Voice/Formatter then
   // relies on for layout.
@@ -851,11 +968,19 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
       const num=noteData[ti].repeatBars?0:tupletNumOf(noteData[ti].dur);
       if(num){
         let tj=ti;
-        while(tj<noteData.length && !noteData[tj].repeatBars && tupletNumOf(noteData[tj].dur)===num && (tj-ti)<num) tj++;
+        const member=k=>k<noteData.length && !noteData[k].repeatBars && tupletNumOf(noteData[k].dur)===num;
+        const len=k=>durBeats(noteData[k].dur);
+        while(member(tj) && (tj-ti)<num) tj++;
+        let whole=tj-ti===num;
+        for(let k=ti+1;whole&&k<tj;k++) if(Math.abs(len(k)-len(ti))>1e-6) whole=false;
+        if(!whole){
+          let sum=0, k=ti;
+          while(member(k)){ sum+=len(k++); if(Math.abs(sum*4-Math.round(sum*4))<1e-4){ tj=k; whole=true; break; } }
+        }
         // VexFlow 4's Tuplet options are snake_case (num_notes/notes_occupied);
         // camelCase is silently ignored and falls back to a default 2:notes_occupied
         // ratio, so this must match exactly.
-        if(tj-ti===num) tuplets.push(new Tuplet(vfNotes.slice(ti,tj),{num_notes:num,notes_occupied:tupletOccupied(num)}));
+        if(whole) tuplets.push(new Tuplet(vfNotes.slice(ti,tj),{num_notes:num,notes_occupied:tupletOccupied(num)}));
         ti=tj;
       } else ti++;
     }
@@ -864,34 +989,32 @@ function drawVoice(ctx,stave,noteData,mw,VF,partIdx,partOffset,clef,part,ts,mi){
   try{
     const vts=ts||currentTimeSig;
     const voice=new Voice({numBeats:vts.vfB,beatValue:vts.vfV}).setMode(2);
-    voice.addTickables(vfNotes);
+    voice.addTickables(vfNotes.flatMap((v,li)=>midClefs[li]?[midClefs[li],v]:[v]));
+    // Beams first: they settle which way the stems go, which the marks and the spacing need.
+    // It gets the whole bar, not just the short notes, or it counts the beats wrong and
+    // beams two eighths across the quarter between them.
+    let beams=noteData.some(n=>n.repeatBars)?[]:Beam.generateBeams(vfNotes,{groups:Beam.getDefaultBeamGroups(vts.sig),...(stemsUp?{stem_direction:1}:{})});
+    const beamed=new Set();
+    beams=beams.map(b=>{
+      const own=b.getNotes(), lis=own.map(v=>vfNotes.indexOf(v)), ids=[...new Set(lis.map(li=>noteData[li].srcIdx))];
+      lis.forEach(li=>beamed.add(li)); ids.forEach(i=>beamMates.set(partIdx+':'+i,ids));
+      if(!lis.some(li=>noteData[li].flip)) return b;
+      const way=-own[0].getStemDirection();
+      own.forEach(v=>v.setStemDirection(way));
+      return new Beam(own);
+    });
+    noteData.forEach((n,li)=>{ if(n.flip&&!n.rest&&!beamed.has(li)) vfNotes[li].setStemDirection(-vfNotes[li].getStemDirection()); });
+    // Staccato, accent and tenuto sit at the notehead; the rest stay above the staff.
+    vfNotes.forEach((v,li)=>{ if(!noteData[li].rest&&!noteData[li].repeatBars) v.getModifiers().forEach(m=>{
+      if(m.getCategory()==='Articulation'&&['a.','a>','a-'].includes(m.type)) m.setPosition(v.getStemDirection()>0?4:3); }); });
     // Width actually available to notes: the stave's own width less whatever
     // the clef/key/time signatures and any begin-repeat consumed on the left,
     // less a little breathing room before the barline.
     const leftUsed=Math.max(0,stave.getNoteStartX()-stave.getX());
-    new Formatter().joinVoices([voice]).format([voice],Math.max(60,mw-leftUsed-26));
-    const beamable=vfNotes.filter((_,i)=>{const b=decomposeDur(noteData[i].dur).base;return !noteData[i].rest&&['8','16','32'].includes(b);});
-    // A drum staff keeps its stems up under the beams too (generateBeams would re-pick them).
-    const kitPart=!!(part && IMAP[part.instId]?.drumset);
-    const beams=beamable.length>=2?Beam.generateBeams(beamable,kitPart?{stem_direction:1}:undefined):[];
+    new Formatter().joinVoices([voice]).format([voice],Math.max(60,mw-leftUsed-26-(clefs.end?CLEF_PX:0)));
     voice.draw(ctx,stave);
     beams.forEach(b=>b.setContext(ctx).draw());
     tuplets.forEach(t=>{ try{ t.setContext(ctx).draw(); }catch(e){} });
-    // Ties between the pieces of a split note. Drawn here, per measure, for
-    // pieces that sit in the same bar; the ones that straddle a barline are
-    // stitched together in drawScore(), which can see both bars.
-    for(let li=0;li+1<noteData.length;li++){
-      if(noteData[li].tieTo && noteData[li+1].tieFrom && noteData[li].srcIdx===noteData[li+1].srcIdx){
-        try{ new VF.StaveTie({first_note:vfNotes[li],last_note:vfNotes[li+1],first_indices:[0],last_indices:[0]}).setContext(ctx).draw(); }catch(e){}
-      }
-    }
-    // The last piece of a bar that ties onward, and the first that ties back,
-    // are reported so drawScore() can join them across the barline.
-    noteData.forEach((it,li)=>{
-      if(!vfNotes[li])return;
-      if(it.tieTo&&li===noteData.length-1) pendingTieOut.push({partIdx,srcIdx:it.srcIdx,vfNote:vfNotes[li],stave});
-      if(it.tieFrom&&li===0) pendingTieIn.push({partIdx,srcIdx:it.srcIdx,vfNote:vfNotes[li],stave});
-    });
     vfNotes.forEach((vn,li)=>{
       try{
         const nx=vn.getAbsoluteX();

@@ -487,7 +487,7 @@ function keyChangeAt(mi){ return mi>0 && keyChanges[mi] && keyChanges[mi]!==keyA
 let pid=1;
 function mkPart(name,instId,clef){
   const inst=IMAP[instId];
-  return{id:pid++,name,instId,clef:clef||null,notes:[],hairpins:[],transpose:(inst&&inst.transpose)||0,volume:100,muted:false};
+  return{id:pid++,name,instId,clef:clef||null,notes:[],hairpins:[],slurs:[],clefs:[],transpose:(inst&&inst.transpose)||0,volume:100,muted:false};
 }
 let parts=[mkPart('Treble','piano','treble'), mkPart('Bass','piano','bass')];
 let apIdx=0;
