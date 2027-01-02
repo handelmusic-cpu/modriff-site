@@ -62,6 +62,9 @@
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
   <symbol id="i-click" viewBox="0 0 24 24"><path d="M14 4l-1-2h-2L4 21h16l-3-9M9 17L20 4m-2 2 2 2"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6m-6-6h11a7 7 0 0 1 7 7v2"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m6-6H10a7 7 0 0 0-7 7v2"/></symbol>
+  <symbol id="i-catch" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M7 2v4h4M12 8v4l3 2"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6m6 6v-6M7.5 5v8h3V5m3 0v8h3V5"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 9l5 6m0-6-5 6"/></symbol>
@@ -99,17 +102,28 @@
     </div>
     <button id="click" aria-pressed="false" title="Metronome (C)"><svg><use href="#i-click"/></svg>Click<small id="side" hidden></small></button>
     <label class="field"><span>Length</span><select id="length" aria-label="New loop length">
-      <option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option>
+      <option value="0" selected>Free</option><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option>
     </select></label>
     <label class="field"><span>Launch</span><select id="grid" aria-label="Launch quantization">
       <option value="4">1 bar</option><option value="1">1 beat</option><option value="8">2 bars</option><option value="0">Now</option>
     </select></label>
     <button id="undo" disabled aria-label="Undo" title="Undo last take or clear (Z)"><svg><use href="#i-undo"/></svg><span>Undo</span></button>
+    <button id="redo" hidden aria-label="Redo" title="Redo (Shift + Z)"><svg><use href="#i-redo"/></svg></button>
+  </section>
+
+  <section id="perform" aria-label="Perform">
+    <button id="catch" title="Loop what you just played (X)"><svg><use href="#i-catch"/></svg>Catch</button>
+    <div class="scenes" role="group" aria-label="Scenes"><span>Scenes</span><button>A</button><button>B</button><button>C</button><button>D</button></div>
+    <button id="sounds" aria-pressed="false" aria-controls="play-in" title="Drums, keys and bass to loop"><svg><use href="#i-keys"/></svg>Sounds</button>
   </section>
 
   <section id="pads" aria-label="Loop pads"></section>
   <section id="lanes" aria-label="Timeline"></section>
   <section id="mix" aria-label="Mixer" hidden></section>
+  <section id="play-in" aria-label="Sounds" hidden>
+    <div class="sets" role="group" aria-label="Instrument"></div>
+    <div class="keys"></div>
+  </section>
   <footer>
     <div class="message"><b id="dot"></b><span role="status" id="status">Tap a ring to record. Use headphones.</span></div>
     <button id="demo"><svg><use href="#i-wave"/></svg>Play demo</button>
@@ -127,8 +141,9 @@
   </select></label>
   <label>Click level<input id="clickLevel" type="range" min="0" max="100" value="70"></label>
   <p>For a private click, send the music side to the PA. Check the split on headphones first.</p>
-  <label>Input offset <span><input id="delay" type="number" value="0" min="0" max="300" step="1" inputmode="numeric" aria-label="Input offset in milliseconds"> ms</span></label>
-  <p>If recorded hits come back late, enter the delay in milliseconds. It applies to your next take.</p>
+  <label>Input offset <span><input id="delay" type="number" placeholder="Auto" min="0" max="300" step="1" inputmode="numeric" aria-label="Input offset in milliseconds"> ms</span></label>
+  <p><span class="web">Auto uses the delay your browser reports. </span>If recorded hits still come back late, enter the delay in milliseconds. It applies to your next take.</p>
+  <label id="layerRow">Overdub<select id="layer"><option value="1">Until I tap</option><option value="0">Once round</option></select></label>
   <label>Count-in<select id="count"><option value="1">1 bar</option><option value="0">Off</option></select></label>
   <div id="linkRow" class="row-link" hidden><button id="linkOpen"><span>Ableton Link</span><b id="linkState">Disabled</b></button></div>
   <div id="unlockRow" hidden><button id="unlockOpen" class="primary">Unlock mõdLoop<span id="price"></span></button></div>
@@ -143,13 +158,23 @@
 
 <dialog id="instructions" aria-labelledby="guideTitle">
   <div class="heading"><h2 id="guideTitle">How to play</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="web">
+  <p><strong>Just play.</strong> With Length on Free, tap a ring, play, and tap again on the first beat of the repeat. Your first loop sets the tempo. Later ones close on the bar.</p>
+  <p><strong>Or play to a click.</strong> Turn Click on, set BPM and pick a length. Recording starts after the count-in and the loop closes by itself. Use headphones to keep the click out of the mic.</p>
+  <p><strong>Layer.</strong> Tap a playing ring and keep adding, round after round. Tap it again when you are done. Each round is its own step for Undo. Undo during a take throws that take away.</p>
+  <p><strong>Catch.</strong> Played something good without recording? With the mic on, Catch loops the last bars you played.</p>
+  <p><strong>Scenes.</strong> Get some loops playing and tap A to keep that set. Stop some, start others, and tap B. Then switch between them on the bar. Hold a scene to replace it.</p>
+  <p><strong>Shape it.</strong> Swipe up on a ring, or tap its name, to reverse it, change its speed or pitch, or import audio. Change BPM at any time and the loops follow. Flick a ring sideways to clear it. Tap it with two fingers to stop it.</p>
+  </div>
+  <div class="app">
   <p><strong>Start with a beat.</strong> Set BPM or tap the tempo before you start. Turn Click on to hear the count. Tempo locks while running or holding loops.</p>
   <p><strong>Record.</strong> Choose a length and tap an empty ring. Allow the mic and play after the count-in. The loop closes automatically. The mic stays ready until you tap Mic or Stop all. Use headphones to keep the click out of the mic.</p>
   <p><strong>Layer.</strong> Tap a playing ring to overdub for one cycle. Tap again during a take to cancel. One pad records at a time. Undo restores the last take or cleared loop.</p>
+  </div>
   <p><strong>See it.</strong> The rings show where each loop is. The timeline shows all of them on the same bars. The bright part is the pass you played and the dimmer part is its repeats.</p>
   <p><strong>Perform.</strong> Launch sets when a take, pad stop or restart lands. Tap a stopped ring to restart it. Stop all is immediate and discards unfinished passes. Tap a track name to rename or clear it.</p>
   <p><strong>Save.</strong> <span id="keeps">Takes stay in this tab until you reload or close it.</span> Save WAV mixes all unmuted parts over one full cycle, including stopped loops. Solo applies. The click stays out.</p>
-  <p><strong>Keys</strong> &nbsp;1–8 for pads, Shift + 1–8 to stop, Space for play or stop, C for click and Z for undo.</p>
+  <p><strong>Keys</strong> &nbsp;1–8 for pads, Shift + 1–8 to stop, Space for play or stop, C for click and Z for undo.<span class="web"> X to catch, A to ; for the sounds.</span></p>
   <p><a href="../" target="_blank" rel="noopener">More mõd apps</a> &nbsp; · &nbsp; <a href="../privacy.html" target="_blank" rel="noopener">Privacy</a></p>
 </dialog>
 
@@ -169,6 +194,14 @@
 <dialog id="edit" aria-labelledby="editTitle">
   <div class="heading"><h2 id="editTitle">Edit loop</h2><button data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <label>Track name<input id="name" maxlength="20" autocomplete="off"></label>
+  <div id="tools">
+    <div class="grid">
+      <button data-shape="reverse">Reverse</button><button data-shape="half">Half speed</button><button data-shape="double">Double speed</button>
+      <button data-shape="pitch" data-by="-1" aria-label="Down a semitone">Pitch −</button><button data-shape="pitch" data-by="1" aria-label="Up a semitone">Pitch +</button><button id="import">Import audio</button>
+    </div>
+    <input id="file" type="file" accept="audio/*" hidden>
+    <div id="counted"><span>Tempo counted wrong?</span><button data-by="0.5">Half</button><button data-by="2">Double</button></div>
+  </div>
   <div class="actions"><button id="clear" class="danger">Clear loop</button><button id="rename" class="primary">Done</button></div>
 </dialog>
 <dialog id="confirm" aria-labelledby="newTitle">

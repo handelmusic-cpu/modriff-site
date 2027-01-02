@@ -2,7 +2,7 @@
 // already connected MIDI inputs, never system-exclusive data.
 // `allowed()` gates Connect (the app's unlock); `bluetooth` opens the system's
 // Bluetooth MIDI pairing, where there is one (the app).
-export function setupPedals(perform, pads, allowed = () => true, bluetooth = null) {
+export function setupPedals(perform, pads, allowed = () => true, bluetooth = null, more = []) {
   const $ = id => document.getElementById(id);
   const status = text => $('midiStatus').textContent = text;
   if (!navigator.requestMIDIAccess) {
@@ -13,7 +13,9 @@ export function setupPedals(perform, pads, allowed = () => true, bluetooth = nul
   let mappings = {}, learning = false;
   const held = new Set();
   const actions = [...pads.map((p, i) => ['pad', i, (i + 1) + ' · ' + p.name]),
-    ['undo', null, 'Undo'], ['stop', null, 'Stop all'], ['play', null, 'Play all'], ['click', null, 'Click']];
+    ['undo', null, 'Undo'], ['stop', null, 'Stop all'], ['play', null, 'Play all'], ['click', null, 'Click'],
+    // Added at the end: a learned pedal is kept by its place in this list.
+    ...more];
   actions.forEach(([, , name], i) => $('assignment').add(new Option(name, i)));
   try { mappings = JSON.parse(localStorage.getItem('modloop-midi')) || {}; } catch {}
   function save() {

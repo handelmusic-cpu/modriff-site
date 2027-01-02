@@ -65,13 +65,20 @@ export function groove(rate, bar) {
   return parts;
 }
 
-// One cycle of the longest loop contains whole repetitions of every shorter
-// part. Mix the original takes here, so the headphone click cannot leak in.
+// The least length that holds whole repetitions of every part, or the longest
+// part where that would run past `most`.
+export function cycle(lengths, most) {
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const all = lengths.reduce((a, b) => a / gcd(a, b) * b);
+  return all <= most ? all : Math.max(...lengths);
+}
+
+// Mix the original takes here, so the headphone click cannot leak in.
 export function wav(tracks, rate) {
   const solo = tracks.some(t => t.solo);
   const mix = tracks.filter(t => t.samples && t.level && audible(t, solo));
   if (!mix.length) return null;
-  const frames = Math.max(...mix.map(t => t.samples.length));
+  const frames = cycle(mix.map(t => t.samples.length), 180 * rate);
   const buffer = new ArrayBuffer(44 + frames * 2);
   const view = new DataView(buffer);
   const ascii = (at, str) => [...str].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));

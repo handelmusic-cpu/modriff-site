@@ -1,15 +1,18 @@
 // The timeline: one row a loop on the same bars, so a one-bar loop is seen repeating
 // under a four-bar one. The first pass is bright and its repeats are dimmer, as on
 // mõdRïff's mõdLoop page.
+import { cycle } from './audio.js';
+
 const COLUMNS = 192;
 const wrap = (a, n) => ((a % n) + n) % n;
 const running = t => ['playing', 'overdub', 'stopping'].includes(t.state);
 
-// The bars across: the longest loop there is, and never fewer than four.
+// The bars across: a whole number of every loop, and never fewer than four.
 export function spanOf(tracks) {
-  let span = 4;
-  while (span < 16 && tracks.some(t => t.state !== 'empty' && t.bars > span)) span *= 2;
-  return span;
+  const bars = tracks.filter(t => t.state !== 'empty' && t.bars).map(t => Math.ceil(t.bars));
+  // Three bars under four come round together after twelve.
+  const all = cycle(bars.concat(1), 16);
+  return Math.min(32, all < 4 ? all === 3 ? 6 : 4 : all);
 }
 
 // Which of COLUMNS columns sound: [height 0-1, first pass or a repeat].
